@@ -36,4 +36,5 @@ Kind: other.
 
 - Each rendered repository gets the change with the copier update of the release that holds it. Renovate runs that update, so it has no follow-up issue.
 - A caller that a person wrote, such as `.github/workflows/pr-title-caller.yml` of dan-petty/infra, adds `scopes` in the change that moves its pin. That repository owns the change.
+- dan-petty/devops-cli puts its scopes into its answer `scopes` in the change that moves its title check to the workflow. That repository owns the change.
 - Pending a person: the check that a consumer passes a title with the scope `deps` and fails a title with an unknown scope needs the release and the copier update of that consumer.
