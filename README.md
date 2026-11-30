@@ -78,6 +78,23 @@ and the subject of the commit of a pull request with one commit:
 A change of a workflow input or of a template question that a caller must follow is a breaking
 change. A change of a document or of a test only is not a release: its type is `docs` or `test`.
 
+The shared Renovate preset of dan-petty/infra gives an update the prefix `chore(deps)`, which makes
+no release. A caller runs the actions and the tools of its release tag, so
+`.github/renovate.json` gives each update of a reusable workflow or of the template the prefix
+`fix(deps)`, which makes a patch release:
+
+| Update of Renovate | Prefix | Branch |
+| --- | --- | --- |
+| An action or a version in a workflow of `.github/workflows/` other than `ci.yml` | `fix(deps)` | `renovate/released-*` |
+| A tool of `mise.toml` that a reusable workflow installs, as `.github/renovate.json` names it | `fix(deps)` | `renovate/released-*` |
+| A pin in `templates/` | `fix(deps)` | `renovate/released-*` |
+| Each other update, such as one of `ci.yml`, of a Python tool or of a tool that only the checks run, and lock file maintenance | `chore(deps)` | `renovate/*` |
+
+The branch prefix `released-` keeps each group to one prefix: an update of an action that `ci.yml`
+and a reusable workflow use comes in two pull requests. When a reusable workflow starts to install
+a tool of `mise.toml`, add the tool to its rule in `.github/renovate.json`. A security update is an
+exception: the shared preset gives it the prefix `fix(deps)` in each file, so it makes a release.
+
 The release App gives the token of the job, so the checks of `ci.yml` run on the release pull
 request. A pull request that `GITHUB_TOKEN` opens starts no workflow. The job runs in the
 environment `release`, which holds the variable `RELEASE_APP_CLIENT_ID` and the secret

@@ -31,6 +31,47 @@
       "schedule": [
         "* * * * 1"
       ]
+    },
+    {
+      "description": "A caller runs the actions and the versions that a reusable workflow of its release tag names, and release-please makes no release for chore(deps), the prefix of the base preset. So such an update gets the prefix fix(deps), which makes a patch release, and its own branch prefix, so no group holds both prefixes (README.md, \"Releases\"). ci.yml is the one workflow with actions that no caller runs.",
+      "matchManagers": [
+        "github-actions"
+      ],
+      "matchFileNames": [
+        ".github/workflows/**",
+        "!.github/workflows/ci.yml"
+      ],
+      "commitMessagePrefix": "fix(deps):",
+      "additionalBranchPrefix": "released-"
+    },
+    {
+      "description": "The same release for each tool of mise.toml that a reusable workflow installs. The other tools run only in the checks of this repository.",
+      "matchManagers": [
+        "mise"
+      ],
+      "matchDepNames": [
+        "actionlint",
+        "github:helm-unittest/helm-unittest",
+        "helm",
+        "kube-linter",
+        "kubeconform",
+        "kustomize",
+        "promtool",
+        "shellcheck",
+        "trivy",
+        "yq",
+        "zizmor"
+      ],
+      "commitMessagePrefix": "fix(deps):",
+      "additionalBranchPrefix": "released-"
+    },
+    {
+      "description": "The same release for each pin of the repository template, which Copier renders at a release tag.",
+      "matchFileNames": [
+        "templates/**"
+      ],
+      "commitMessagePrefix": "fix(deps):",
+      "additionalBranchPrefix": "released-"
     }
   ]
 }
