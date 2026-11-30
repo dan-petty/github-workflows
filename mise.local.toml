@@ -1,0 +1,5 @@
+min_version = "2027.1.0"
+
+[env]
+SCRATCH_REQUIRED = { required = true }
+SHELLCHECK_OPTS = "-e SC2086"
