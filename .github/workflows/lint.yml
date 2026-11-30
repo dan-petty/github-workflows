@@ -1,0 +1,108 @@
+name: Lint
+
+# The lint of the workflows and of the shell scripts of a repository, as a reusable workflow.
+# .github/workflows/ci.yml calls it for this repository. Another repository calls it at the commit
+# <sha> of a release tag of this repository, with the tag in a comment, and Renovate updates both
+# (README.md, "Pin a release"):
+#
+#   permissions: {}
+#   jobs:
+#     workflows:
+#       name: Workflows
+#       uses: dan-petty/github-workflows/.github/workflows/lint.yml@<sha> # vX.Y.Z
+#       permissions:
+#         contents: read
+#
+# The calling job must grant contents: read. A called workflow cannot raise the permissions of its
+# caller, so without the grant the run fails at startup. The check of the caller above has the name
+# "Workflows / Lint".
+#
+# The job runs on the runner label of the input runs-on, so a caller can select its own runner. Empty
+# selects the GitHub-hosted runner ubuntu-26.04 (README.md, "Call the reusable workflows").
+#
+# The job checks out the repository of the caller, and the commit of this workflow
+# (job.workflow_sha) into .workflow-source. It installs actionlint, shellcheck and zizmor of the
+# mise.toml and mise.lock of that commit, so each caller runs the linters at the versions of its
+# tag. actionlint also runs shellcheck on the script of each run step, shellcheck checks each *.sh
+# file that git tracks, and zizmor checks .github/. Each linter reads the config file that the
+# caller keeps for it, such as .github/actionlint.yaml, .shellcheckrc and .github/zizmor.yml.
+on:
+  workflow_call:
+    inputs:
+      runs-on:
+        description: >-
+          The runner label of the job, such as the name of a runner scale set of the caller. Empty
+          selects the GitHub-hosted runner ubuntu-26.04.
+        type: string
+        default: ""
+
+permissions: {}
+
+env:
+  # No tool of the job reports usage.
+  DO_NOT_TRACK: "1"
+  MISE_USE_VERSIONS_HOST_TRACK: "false"
+
+jobs:
+  lint:
+    name: Lint
+    runs-on: ${{ inputs.runs-on || 'ubuntu-26.04' }}
+    timeout-minutes: 10
+    permissions:
+      contents: read # Check out the repository.
+
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check out the commit of this workflow
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .workflow-source
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /mise.toml
+            /mise.lock
+
+      - name: Install mise
+        uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
+        with:
+          version: "2026.11.16"
+          install: false
+          cache: false
+
+      # mise installs only the linters, at the URLs and checksums of mise.lock, and puts their
+      # folders first on PATH. A mise.toml of the caller does not change them.
+      - name: Install the linters of mise.lock
+        timeout-minutes: 3
+        working-directory: .workflow-source
+        env:
+          WORKFLOW_SHA: ${{ job.workflow_sha }}
+        run: |
+          test "$(git rev-parse HEAD)" = "$WORKFLOW_SHA"
+          mise install --locked actionlint shellcheck zizmor
+          mise bin-paths actionlint shellcheck zizmor >>"$GITHUB_PATH"
+
+      # actionlint 1.7.12, the newest release, does not know the GitHub-hosted runner ubuntu-26.04
+      # (rhysd/actionlint#723), and a caller need not have a config file that names the label.
+      # Remove the option when a release of actionlint knows the label.
+      - name: Run actionlint
+        timeout-minutes: 2
+        run: actionlint -ignore 'label "ubuntu-26.04" is unknown'
+
+      # shell: bash sets pipefail, so a failure of git ls-files also fails the step. xargs -r runs
+      # no shellcheck in a repository with no *.sh file.
+      - name: Run shellcheck
+        timeout-minutes: 2
+        shell: bash
+        run: git ls-files -z '*.sh' | xargs -0 -r shellcheck
+
+      # The audits run offline, so the result does not change with the GitHub API.
+      - name: Run zizmor
+        timeout-minutes: 2
+        run: zizmor --offline .github/

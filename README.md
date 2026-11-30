@@ -18,7 +18,7 @@ each of these values ("Private-data guard").
 
 | Path | Content |
 | --- | --- |
-| `.github/workflows/` | The reusable workflows `k8s-validate.yml`, `pr-title.yml` and `release.yml`, CI (`ci.yml`), and the callers of this repository: the title check (`pr-title-caller.yml`) and the releases (`release-caller.yml`). |
+| `.github/workflows/` | The reusable workflows `k8s-validate.yml`, `lint.yml`, `pr-title.yml` and `release.yml`, CI (`ci.yml`), and the callers of this repository: the title check (`pr-title-caller.yml`) and the releases (`release-caller.yml`). |
 | `scripts/` | The scripts that the reusable workflows run (`k8s-validate.sh`, `pr-title-scopes.sh`), and the private-data guard (`private-data-scan.sh`). |
 | `.kube-linter.yaml` | The shared kube-linter config of `k8s-validate.yml`. |
 | `copier.yml`, `templates/` | The Copier template of a new repository (`templates/repository/`) and the schema of its settings baseline ([templates/README.md](templates/README.md)). |
@@ -94,13 +94,14 @@ A repository calls a reusable workflow at the commit of a release tag ("Pin a re
 that calls it gives the permissions that the called job needs: a called workflow can only reduce
 them. Each workflow runs the actions and the tools of its own commit, so a caller gets the versions
 of its tag. This repository calls each workflow of its own commit, so its checks test them:
-`ci.yml` calls `k8s-validate.yml` with the fixtures of `tests/fixtures/`, `pr-title-caller.yml`
-calls `pr-title.yml` and `release-caller.yml` calls `release.yml`. The job YAML of `ci.yml` runs
-[zizmor](https://docs.zizmor.sh/) over the workflows: each action has a pin to a commit SHA, no job
-gets more permissions than it needs and no call passes `secrets: inherit`. `.github/zizmor.yml`
-holds its settings.
+`ci.yml` calls `k8s-validate.yml` with the fixtures of `tests/fixtures/` and calls `lint.yml`,
+`pr-title-caller.yml` calls `pr-title.yml` and `release-caller.yml` calls `release.yml`. The job
+YAML of `ci.yml` and the workflow `lint.yml` run [zizmor](https://docs.zizmor.sh/) over the
+workflows: each action has a pin to a commit SHA, no job gets more permissions than it needs and no
+call passes `secrets: inherit`. `.github/zizmor.yml` holds its settings.
 
-`k8s-validate.yml` and `pr-title.yml` take the input `runs-on`, the runner label of the called job.
+`k8s-validate.yml`, `lint.yml` and `pr-title.yml` take the input `runs-on`, the runner label of the
+called job.
 Empty, the default, selects the GitHub-hosted runner `ubuntu-26.04`. A `workflow_call` input is a
 boolean, a number or a string, so the input names one label, such as the name of a runner scale set.
 A caller with the runner name in the variable `RUNNER` passes `runs-on: ${{ vars.RUNNER }}`: when
@@ -254,6 +255,51 @@ jobs:
 A later job of the caller can publish the release with `needs: release` and
 `if: needs.release.outputs.release_created == 'true'`.
 
+### `lint.yml`
+
+`.github/workflows/lint.yml` (`on: workflow_call`) checks the workflows and the shell scripts of the
+caller. Its job runs these linters at the versions of the `mise.lock` of its own commit:
+
+| Linter | Files | Config file of the caller |
+| --- | --- | --- |
+| [actionlint](https://github.com/rhysd/actionlint) | The workflows of `.github/workflows/`, with shellcheck on the script of each `run` step | `.github/actionlint.yaml` |
+| [shellcheck](https://github.com/koalaman/shellcheck) | Each `*.sh` file that git tracks | `.shellcheckrc` |
+| [zizmor](https://docs.zizmor.sh/), offline | `.github/` | `.github/zizmor.yml` |
+
+The calling job must grant `contents: read`. A called workflow cannot raise the permissions of its
+caller, so a call with no grant under `permissions: {}` fails at startup, and actionlint does not
+report it
+([GitHub docs](https://docs.github.com/en/actions/reference/workflows-and-actions/reusing-workflow-configurations#supported-keywords-for-jobs-that-call-a-reusable-workflow)).
+
+```yaml
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+
+permissions: {}
+
+jobs:
+  workflows:
+    name: Workflows
+    uses: dan-petty/github-workflows/.github/workflows/lint.yml@<sha> # vX.Y.Z
+    permissions:
+      contents: read
+```
+
+The check of the caller above has the name `Workflows / Lint`. The call has no condition, so the
+check has this name on each run, and a ruleset can require it.
+
+actionlint gets one option, `-ignore`, for the label `ubuntu-26.04`, which actionlint 1.7.12 does
+not know. A caller that writes the label of its own runner in a workflow names it in
+`.github/actionlint.yaml` (`self-hosted-runner.labels`). The job needs no Docker. A self-hosted
+runner needs bash, git, xargs and HTTPS access to GitHub.
+
+| Input | Content |
+| --- | --- |
+| `runs-on` | The runner label of the job. Empty selects `ubuntu-26.04` ("Call the reusable workflows"). |
+
 ## Repository template
 
 `copier.yml` and `templates/repository/` are the Copier template of a new repository.
@@ -265,10 +311,10 @@ tells the questions, the files, the owner of each file and the settings baseline
 
 The repository pins each tool of the workflows and of the checks. `mise.toml` and `mise.lock` pin
 the binary tools (actionlint, gitleaks, helm, helm-unittest, jq, kube-linter, kubeconform,
-kustomize, Node, promtool, shellcheck, trivy, uv and yq), with the checksum of each download. The
-test of the template runs the Renovate release of `tests/test-repository-template.sh` with the
-`npx` of that Node. `pyproject.toml` and `uv.lock` pin the Python tools (check-jsonschema, Copier,
-pre-commit, yamllint and zizmor). Install them into one shared cache folder and into `.venv`:
+kustomize, Node, promtool, shellcheck, trivy, uv, yq and zizmor), with the checksum of each
+download. The test of the template runs the Renovate release of `tests/test-repository-template.sh`
+with the `npx` of that Node. `pyproject.toml` and `uv.lock` pin the Python tools (check-jsonschema,
+Copier, pre-commit and yamllint). Install them into one shared cache folder and into `.venv`:
 
 ```sh
 export MISE_DATA_DIR="${XDG_CACHE_HOME:-$HOME/.cache}/infra-tools/mise"
@@ -282,9 +328,10 @@ To change a version, edit `mise.toml` and run `mise lock --platform linux-x64,li
 ## Checks
 
 `.github/workflows/ci.yml` runs on each pull request, each push to `main` and each manual run
-(`workflow_dispatch`). A job runs only when a change touches the files of its tool. A manual run
-runs every job. The check `K8s` always reports, with the result of the validation job `K8s run`,
-so a ruleset can require it. To run a job locally, run its command from the repository root:
+(`workflow_dispatch`). A job runs only when a change touches the files of its tool, but the jobs
+Private-data guard and Workflows run on each event. A manual run runs every job. The check `K8s`
+always reports, with the result of the validation job `K8s run`, so a ruleset can require it. To run
+a job locally, run its command from the repository root:
 
 | Job | Command |
 | --- | --- |
@@ -292,7 +339,8 @@ so a ruleset can require it. To run a job locally, run its command from the repo
 | K8s | `KUSTOMIZE_ROOTS=tests/fixtures/k8s/tests/example HELM_CHARTS=tests/fixtures/charts/example PROMTOOL_RULES=tests/fixtures/k8s/components/example/rules/example.rules.yaml mise exec -- scripts/k8s-validate.sh all` |
 | kube-linter config | `mise exec -- tests/test-kube-linter-config.sh` |
 | K8s script | `mise exec -- tests/test-k8s-validate.sh` |
-| YAML | `.venv/bin/yamllint --strict .` and `.venv/bin/zizmor --offline .github/workflows/` |
+| Workflows / Lint | `mise exec -- actionlint`, `git ls-files -z '*.sh' \| xargs -0 -r mise exec -- shellcheck` and `mise exec -- zizmor --offline .github/` |
+| YAML | `.venv/bin/yamllint --strict .` and `mise exec -- zizmor --offline .github/workflows/` |
 | actionlint | `mise exec -- actionlint`, `mise exec -- tests/test-pr-title-scopes.sh` and `mise exec -- tests/test-ci-check-names.sh` |
 | shellcheck | `git ls-files -z '*.sh' \| xargs -0 mise exec -- shellcheck` |
 | Repository template | `mise exec -- tests/test-repository-template.sh` ([templates/README.md](templates/README.md#test)) |
