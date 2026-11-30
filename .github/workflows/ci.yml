@@ -161,6 +161,20 @@ jobs:
       promtool-rules: |
         tests/fixtures/k8s/components/example/rules/example.rules.yaml
 
+  # Scratch proof of #34. Must not merge. The workflow of main before the change, on the same files.
+  k8s-before:
+    name: K8s before
+    permissions:
+      contents: read
+    uses: dan-petty/github-workflows/.github/workflows/k8s-validate.yml@2524bb4a61362d389296465350c9415cb889b7c8 # main
+    with:
+      kustomize-roots: |
+        tests/fixtures/k8s/tests/example
+      helm-charts: |
+        tests/fixtures/charts/example
+      promtool-rules: |
+        tests/fixtures/k8s/components/example/rules/example.rules.yaml
+
   # The one check name of the Kubernetes validation. It always reports, and it fails when the
   # validation or the job changes failed or was cancelled.
   k8s:
