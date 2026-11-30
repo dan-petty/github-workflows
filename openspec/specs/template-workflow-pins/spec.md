@@ -26,5 +26,5 @@ Each caller of a reusable workflow that the repository template renders SHALL be
 - **THEN** `mise exec -- tests/test-repository-template.sh` finds each called workflow in `.github/workflows/` of this repository with `on: workflow_call`, and each secret that the release caller passes
 
 #### Scenario: A supply-chain check of the render
-- **WHEN** `.venv/bin/zizmor --offline` checks the workflows of a render of a release tag
+- **WHEN** `mise exec -- zizmor --offline` checks the workflows of a render of a release tag
 - **THEN** it reports no `unpinned-uses` finding

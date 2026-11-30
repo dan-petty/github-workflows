@@ -27,11 +27,11 @@ Kind: other.
 
 Kind: other.
 
-- [ ] 4.1 See the check `Workflows / Lint` pass on the head of the pull request
+- [x] 4.1 See the check `Workflows / Lint` pass on the head of the pull request
   - Verification: the check runs of the head commit (`uv run devops gh api repos/dan-petty/github-workflows/commits/<sha>/check-runs`)
-- [ ] 4.2 See a commit with a shellcheck finding fail `Workflows / Lint`, then remove the commit
+- [x] 4.2 See a commit with a shellcheck finding fail `Workflows / Lint`, then remove the commit
   - Verification: the same check runs for that commit
-- [ ] 4.3 See a commit that removes the grant of the job `workflows` end the run with `startup_failure`, then remove the commit
+- [x] 4.3 See a commit that removes the grant of the job `workflows` end the run with `startup_failure`, then remove the commit
   - Verification: `uv run devops gh api repos/dan-petty/github-workflows/actions/runs?head_sha=<sha>`
 
 ## Workflow follow-up
