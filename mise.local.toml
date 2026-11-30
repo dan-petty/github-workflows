@@ -1,7 +1,0 @@
-# Scratch proof of #34. Must not merge.
-min_version = "2027.1.0"
-
-[env]
-KUSTOMIZE_ROOTS = ""
-HELM_CHARTS = ""
-PROMTOOL_RULES = ""

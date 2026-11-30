@@ -1,7 +1,0 @@
-# Scratch proof of #34. Must not merge.
-apiVersion: v1
-kind: ConfigMap
-metadata:
-  name: scratch-invalid
-data:
-  number: 1

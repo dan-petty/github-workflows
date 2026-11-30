@@ -5,7 +5,6 @@ kind: Kustomization
 namespace: example
 resources:
   - ../../bases/example
-  - scratch-invalid.yaml
 components:
   - ../../components/example
 patches:
