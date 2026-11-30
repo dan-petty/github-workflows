@@ -290,6 +290,10 @@ caller. Its job runs these linters at the versions of the `mise.lock` of its own
 | [shellcheck](https://github.com/koalaman/shellcheck) | Each `*.sh` file that git tracks | `.shellcheckrc` |
 | [zizmor](https://docs.zizmor.sh/), offline | `.github/` | `.github/zizmor.yml` |
 
+mise in the job reads no mise config file of the caller, such as `mise.toml`, `.miserc.toml` or
+`.tool-versions`. So such a file cannot fail the job, change a linter or set a variable of a step.
+Set the options of a linter in its config file.
+
 The calling job must grant `contents: read`. A called workflow cannot raise the permissions of its
 caller, so a call with no grant under `permissions: {}` fails at startup, and actionlint does not
 report it
@@ -318,7 +322,13 @@ check has this name on each run, and a ruleset can require it.
 actionlint gets one option, `-ignore`, for the label `ubuntu-26.04`, which actionlint 1.7.12 does
 not know. A caller that writes the label of its own runner in a workflow names it in
 `.github/actionlint.yaml` (`self-hosted-runner.labels`). The job needs no Docker. A self-hosted
-runner needs bash, git, xargs and HTTPS access to GitHub.
+runner needs bash, git, tar, xargs, curl or wget, and HTTPS access to GitHub.
+
+zizmor fails a local call, `uses: ./...` of an action or of a reusable workflow, with the rule
+`self-repository`, which asks for the form `$/...`. actionlint 1.7.12 refuses that form
+([rhysd/actionlint#711](https://github.com/rhysd/actionlint/issues/711)). Until a release of
+actionlint knows it, keep the form `./` and ignore the rule for the file that holds the call, as
+[`.github/zizmor.yml`](.github/zizmor.yml) of this repository does.
 
 | Input | Content |
 | --- | --- |
