@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.0](https://github.com/dan-petty/github-workflows/compare/v0.2.0...v0.3.0) (2026-11-30)
+
+
+### Features
+
+* **ci:** add the reusable workflow lint.yml ([#23](https://github.com/dan-petty/github-workflows/issues/23)) ([d35eb73](https://github.com/dan-petty/github-workflows/commit/d35eb735af127298d64749e30435b01217efb623)), closes [#21](https://github.com/dan-petty/github-workflows/issues/21)
+
 ## [0.2.0](https://github.com/dan-petty/github-workflows/compare/v0.1.0...v0.2.0) (2026-11-28)
 
 
