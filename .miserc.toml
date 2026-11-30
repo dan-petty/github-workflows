@@ -1,1 +1,0 @@
-override_config_filenames = ["other.toml", "mise.local.toml"]
