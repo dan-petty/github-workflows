@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.4.1](https://github.com/dan-petty/github-workflows/compare/v0.4.0...v0.4.1) (2026-11-30)
+
+
+### Bug Fixes
+
+* **ci:** keep the caller mise config out of K8s Validate ([#44](https://github.com/dan-petty/github-workflows/issues/44)) ([85fe383](https://github.com/dan-petty/github-workflows/commit/85fe383e7ad626dd86a590a56bda71f9d1e5d4a6)), closes [#34](https://github.com/dan-petty/github-workflows/issues/34)
+
 ## [0.4.0](https://github.com/dan-petty/github-workflows/compare/v0.3.2...v0.4.0) (2026-11-30)
 
 
