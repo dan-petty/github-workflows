@@ -35,6 +35,10 @@ name: PR Title
 # The job runs on the runner label of the input runs-on, so a caller can select its own runner. Empty
 # selects the GitHub-hosted runner ubuntu-26.04 (README.md, "Call the reusable workflows").
 #
+# The workflow sets no concurrency group. A group cancels a run when a newer run replaces it, the
+# cancelled check run stays on the head commit, and Renovate then does not merge the pull request.
+# So each event gets a complete run, and each run reads the current title from the API.
+#
 # The job checks out the labels file of the caller, and the commit of this workflow
 # (job.workflow_sha) into .workflow-source. It installs the yq of the mise.toml and mise.lock of that
 # commit, and scripts/pr-title-scopes.sh of that commit reads the scopes.
@@ -63,11 +67,6 @@ jobs:
     permissions:
       contents: read # Check out the labels file of the repository.
       pull-requests: read # Read the title and the commits of the pull request.
-    # A new edit or push cancels the check of the older title. The group has the prefix
-    # github-workflows-, so it is not the group of a caller (README.md, "Call the reusable workflows").
-    concurrency:
-      group: github-workflows-pr-title-${{ github.event.pull_request.number }}
-      cancel-in-progress: true
 
     steps:
       - name: Check out the labels file of the repository

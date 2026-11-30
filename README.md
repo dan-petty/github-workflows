@@ -128,10 +128,17 @@ The called job can use a self-hosted runner of the caller only when the caller a
 have the same owner
 ([GitHub docs](https://docs.github.com/en/actions/reference/workflows-and-actions/reusing-workflow-configurations#how-reusable-workflows-use-runners)).
 
-`pr-title.yml` and `release.yml` set the concurrency of their job, with a group that starts with
-`github-workflows-`. A caller needs no concurrency group. When it sets one, the group must not start
-with `github-workflows-`: the same group in a caller and a called workflow can cancel the caller
+`release.yml` sets the concurrency of its job, with a group that starts with `github-workflows-`. A
+caller needs no concurrency group. When it sets one, the group must not start with
+`github-workflows-`: the same group in a caller and a called workflow can cancel the caller
 ([GitHub docs](https://docs.github.com/en/actions/reference/workflows-and-actions/reusing-workflow-configurations#supported-keywords-for-jobs-that-call-a-reusable-workflow)).
+
+`pr-title.yml` sets no concurrency group, and a caller of it sets none. GitHub cancels a run of a
+group when a newer run replaces it
+([GitHub docs](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/control-workflow-concurrency)).
+The cancelled check run stays on the head commit, and Renovate then does not merge the pull request.
+With no group, each event of a pull request gets a complete run, and each run reads the current
+title from the API.
 
 ### `k8s-validate.yml`
 
