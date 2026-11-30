@@ -4,8 +4,9 @@ name: CI
 # job changes finds the tools whose files a change touches (dorny/paths-filter), and a check job runs
 # only when its filter matches. A manual run (workflow_dispatch, Actions tab or
 # `gh workflow run ci.yml`) runs every job. The private-data guard runs on each event, because a
-# change to any file can add private data. Each job installs its tools from mise.toml and
-# mise.lock, and the Python tools from uv.lock, as a local run does (README.md, "Checks").
+# change to any file can add private data. The job workflows, which calls the shared lint, also runs
+# on each event. Each job installs its tools from mise.toml and mise.lock, and the Python tools from
+# uv.lock, as a local run does (README.md, "Checks").
 on:
   pull_request:
   push:
@@ -133,6 +134,16 @@ jobs:
         env:
           PRIVATE_DOMAINS: ${{ secrets.PRIVATE_DOMAINS }}
         run: mise exec -- scripts/private-data-scan.sh dir .
+
+  # The shared lint of the workflows and shell scripts, which other repositories also call
+  # (README.md, "lint.yml"). It has no condition, so it always reports the check
+  # "Workflows / Lint". The called job needs contents: read, and a called workflow cannot raise the
+  # permissions of its caller.
+  workflows:
+    name: Workflows
+    permissions:
+      contents: read
+    uses: ./.github/workflows/lint.yml
 
   # GitHub names the check of this job "K8s run / Validate" when it runs, and "K8s run" when it is
   # skipped, so a ruleset requires the job k8s below, not this one.
@@ -267,10 +278,10 @@ jobs:
           install: false
           cache: false
 
-      - name: Install uv and the Python tools of uv.lock
+      - name: Install uv, zizmor and the Python tools of uv.lock
         timeout-minutes: 5
         run: |
-          mise install --locked uv
+          mise install --locked uv zizmor
           mise exec -- uv sync --frozen
           echo "$PWD/.venv/bin" >>"$GITHUB_PATH"
 
@@ -283,7 +294,7 @@ jobs:
       # does not change with the GitHub API. .github/zizmor.yml holds the settings.
       - name: Run zizmor
         timeout-minutes: 2
-        run: zizmor --offline .github/workflows/
+        run: mise exec -- zizmor --offline .github/workflows/
 
   actions:
     name: actionlint

@@ -11,6 +11,9 @@ paths:
   .github/workflows/k8s-validate.yml:
     ignore:
       - 'property "workflow_(repository|sha)" is not defined in object type \{check_run_id: number;'
+  .github/workflows/lint.yml:
+    ignore:
+      - 'property "workflow_(repository|sha)" is not defined in object type \{check_run_id: number;'
   .github/workflows/pr-title.yml:
     ignore:
       - 'property "workflow_(repository|sha)" is not defined in object type \{check_run_id: number;'
