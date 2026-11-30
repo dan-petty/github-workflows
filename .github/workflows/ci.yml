@@ -5,8 +5,9 @@ name: CI
 # only when its filter matches. A manual run (workflow_dispatch, Actions tab or
 # `gh workflow run ci.yml`) runs every job. The private-data guard runs on each event, because a
 # change to any file can add private data. The job workflows, which calls the shared lint, also runs
-# on each event. Each job installs its tools from mise.toml and mise.lock, and the Python tools from
-# uv.lock, as a local run does (README.md, "Checks").
+# on each event. Each check job installs its tools from mise.toml and mise.lock, and the Python tools
+# from uv.lock, as a local run does. The job gate reports the one check "CI gate" with the result of
+# the check jobs (README.md, "Checks").
 on:
   pull_request:
   push:
@@ -83,7 +84,6 @@ jobs:
               - *tools
               - .github/workflows/**
               - .github/actionlint.yaml
-              - tests/test-ci-check-names.sh
             shell:
               - *tools
               - "**/*.sh"
@@ -144,7 +144,7 @@ jobs:
     uses: ./.github/workflows/lint.yml
 
   # GitHub names the check of this job "K8s run / Validate" when it runs, and "K8s run" when it is
-  # skipped, so a ruleset requires the job k8s below, not this one.
+  # skipped, so no ruleset can require it under one name. The job k8s below reports its result.
   k8s-validate:
     name: K8s run
     needs: changes
@@ -161,9 +161,8 @@ jobs:
       promtool-rules: |
         tests/fixtures/k8s/components/example/rules/example.rules.yaml
 
-  # The one check of the Kubernetes validation that a ruleset can require. It always reports, and it
-  # fails when the validation or the job changes failed or was cancelled
-  # (tests/test-ci-check-names.sh).
+  # The one check name of the Kubernetes validation. It always reports, and it fails when the
+  # validation or the job changes failed or was cancelled.
   k8s:
     name: K8s
     needs: [changes, k8s-validate]
@@ -175,17 +174,10 @@ jobs:
     steps:
       - name: Report the result of the Kubernetes validation
         timeout-minutes: 2
-        env:
-          CHANGES_RESULT: ${{ needs.changes.result }}
-          CALL_RESULT: ${{ needs.k8s-validate.result }}
-        run: |
-          echo "changes: $CHANGES_RESULT, validation: $CALL_RESULT"
-          for result in "$CHANGES_RESULT" "$CALL_RESULT"; do
-            case "$result" in
-              success | skipped) ;;
-              *) exit 1 ;;
-            esac
-          done
+        uses: re-actors/alls-green@b5b5b37504aa4183270bd3d855c52a67f212be35 # v1.3.0
+        with:
+          allowed-skips: changes, k8s-validate
+          jobs: ${{ toJSON(needs) }}
 
   k8s-config:
     name: kube-linter config
@@ -317,18 +309,14 @@ jobs:
           install: false
           cache: false
 
-      - name: Install actionlint, shellcheck and yq
+      - name: Install actionlint and shellcheck
         timeout-minutes: 3
-        run: mise install --locked actionlint shellcheck yq
+        run: mise install --locked actionlint shellcheck
 
       # actionlint also runs shellcheck on the script of each run step.
       - name: Run actionlint
         timeout-minutes: 2
         run: mise exec -- actionlint
-
-      - name: Test the check names of ci.yml
-        timeout-minutes: 2
-        run: mise exec -- tests/test-ci-check-names.sh
 
   shell:
     name: shellcheck
@@ -400,3 +388,35 @@ jobs:
       - name: Render and check the template with each answer set
         timeout-minutes: 6
         run: mise exec -- tests/test-repository-template.sh
+
+  # The one check of this workflow that the ruleset of github/repository.yaml requires. It always
+  # reports, and it fails when a needed job failed or was cancelled. Add each new check job to
+  # needs, and to allowed-skips when the job has a condition. The jobs private-data and workflows
+  # have no condition, so they must succeed. The job k8s is not needed here: it only reports the
+  # results of changes and k8s-validate.
+  gate:
+    name: CI gate
+    needs:
+      - changes
+      - private-data
+      - k8s-validate
+      - k8s-config
+      - k8s-script
+      - yaml
+      - actions
+      - shell
+      - template
+      - workflows
+    if: always()
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    permissions: {}
+
+    steps:
+      - name: Report the result of each check job
+        timeout-minutes: 2
+        uses: re-actors/alls-green@b5b5b37504aa4183270bd3d855c52a67f212be35 # v1.3.0
+        with:
+          allowed-skips: >-
+            changes, k8s-validate, k8s-config, k8s-script, yaml, actions, shell, template
+          jobs: ${{ toJSON(needs) }}
