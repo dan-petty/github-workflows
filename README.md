@@ -158,6 +158,10 @@ the file of one object. A chart folder `test-chart` is the test chart of the val
 values template under the name of that dependency. The workflow installs the tools of the
 `mise.lock` of its own commit, so a caller gets the tool versions of its tag.
 
+mise in the job reads no mise config file of the caller, such as `mise.toml`, `.miserc.toml` or
+`.tool-versions`. So such a file cannot fail the job, change a tool or set a variable of a step.
+Give the paths and the config files of the checks with the inputs below.
+
 ```yaml
 jobs:
   k8s:

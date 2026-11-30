@@ -19,12 +19,12 @@ name: K8s Validate
 #
 # The job checks out the repository of the caller, and the commit of this workflow
 # (job.workflow_sha) into .workflow-source. It installs the tools of the mise.toml and mise.lock of
-# that commit, so each caller runs the tools at the versions of its tag. Each check step runs one
-# step of scripts/k8s-validate.sh, which a local run can also run (README.md, "Checks"):
-# kustomize build and helm template into kubeconform -strict (with the CRD schemas of the datreeio
-# CRDs-catalog), kube-linter and trivy config, and helm lint, helm unittest and promtool check rules.
-# A test chart of a values template gets the template under the name of its dependency
-# (README.md, "k8s-validate.yml").
+# that commit, so each caller runs the tools at the versions of its tag. mise reads no config file
+# of the caller. Each check step runs one step of scripts/k8s-validate.sh, which a local run can
+# also run (README.md, "Checks"): kustomize build and helm template into kubeconform -strict (with
+# the CRD schemas of the datreeio CRDs-catalog), kube-linter and trivy config, and helm lint, helm
+# unittest and promtool check rules. A test chart of a values template gets the template under the
+# name of its dependency (README.md, "k8s-validate.yml").
 on:
   workflow_call:
     inputs:
@@ -83,6 +83,11 @@ jobs:
     permissions:
       contents: read
     env:
+      # mise searches for no config file in the workspace, which holds the checkout of the caller, or
+      # above it. So a mise config of the caller cannot fail the job, change a tool or set a variable
+      # of a step, such as one of the inputs below. mise still reads .workflow-source, which is below
+      # the workspace.
+      MISE_CEILING_PATHS: ${{ github.workspace }}
       KUSTOMIZE_ROOTS: ${{ inputs.kustomize-roots }}
       HELM_CHARTS: ${{ inputs.helm-charts }}
       KUBE_LINTER_CONFIG: ${{ inputs.kube-linter-config }}
@@ -110,15 +115,18 @@ jobs:
             /.kube-linter.yaml
             /scripts/k8s-validate.sh
 
+      # The job takes only the mise program from the action. env: false stops the export of the
+      # variables and PATH entries of a mise config to the later steps.
       - name: Install mise
         uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
         with:
           version: "2026.11.16"
           install: false
           cache: false
+          env: false
 
       # mise installs only the tools of the checks, at the URLs and checksums of mise.lock, and puts
-      # their folders first on PATH. A mise.toml of the caller does not change them.
+      # their folders first on PATH.
       - name: Install the tools of mise.lock
         timeout-minutes: 5
         working-directory: .workflow-source
