@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.1](https://github.com/dan-petty/github-workflows/compare/v0.3.0...v0.3.1) (2026-11-30)
+
+
+### Bug Fixes
+
+* **ci:** stop the cancelled run of the title check ([#31](https://github.com/dan-petty/github-workflows/issues/31)) ([8c6efba](https://github.com/dan-petty/github-workflows/commit/8c6efba68fd04a16fad12f74ed94e3980ff78029)), closes [#30](https://github.com/dan-petty/github-workflows/issues/30)
+
 ## [0.3.0](https://github.com/dan-petty/github-workflows/compare/v0.2.0...v0.3.0) (2026-11-30)
 
 
