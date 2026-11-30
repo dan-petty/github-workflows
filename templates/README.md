@@ -26,7 +26,7 @@ copier copy --vcs-ref vX.Y.Z --data scopes=api,worker https://github.com/dan-pet
 | --- | --- | --- |
 | `release_flow` | `false` | Make releases with release-please. With `false`, the repository gets no release workflow, no release-please files and no environment `release`. A private repository on the GitHub Free plan has no environments, and the key of the release App never goes into a repository secret (devops-cli#6773, decision D2). So the default is `false`, and the caller answers `true` for a repository with environments. |
 | `release_type` | `simple` | The release type of release-please: `simple`, `python` or `node`. Only `simple` gets `version.txt`. A `python` or `node` repository holds its version in its `pyproject.toml` or `package.json`. Copier asks it only when `release_flow` is `true`. |
-| `scopes` | empty | The Conventional Commit scopes of the repository, separated by commas. Each scope gets a label `scope/<scope>`. The template always adds `ci`, `deps` and `docs`. Copier refuses a scope that is not a lowercase name, and the scope `main` of the release pull request. |
+| `scopes` | empty | The Conventional Commit scopes of the repository, separated by commas. Each scope gets a label `scope/<scope>`, and the title check accepts it. The template always adds `ci`, `deps` and `docs`, and the title check also accepts `main` and `spec`. Copier refuses a scope that is not a lowercase name, and the scope `main` of the release pull request. |
 | `code_owner` | `@dan-petty` | The code owner of each file in `.github/CODEOWNERS`. |
 | `scope_descriptions` | `{}` | The description of a `scope/<scope>` label, by scope, as a YAML mapping, such as `{api: "The HTTP API in api/"}`. A scope with no description gets "The area `<scope>` of this repository", and `ci`, `deps` and `docs` get the description of the template. Copier refuses a scope that is not `ci`, `deps`, `docs` or a scope of `scopes`, and a description that is not a text of 1 to 100 characters with no `"` or `\`. |
 | `extra_labels` | `{}` | The labels of the repository that are not scopes, such as a label that a workflow of the repository applies, by name, each with its color and description, as a YAML mapping, such as `{needs-review: {color: "D93F0B", description: "A change that a person must review"}}`. The template writes them into `.github/labels.yml` after its own labels, in the order of the answer. Copier refuses a name of a label of the template in any case (`scope/*` comes from `scopes`, `autorelease:*` from release-please), one name twice with another letter case (GitHub ignores the letter case), a name that is not a text of 1 to 50 characters with no `"` or `\`, a label with a key other than `color` and `description`, a color that is not a text of six hexadecimal digits (write `"123456"` in quotes: with no quotes YAML reads a number), and a description that is not a text of 1 to 100 characters with no `"` or `\`. |
@@ -42,7 +42,7 @@ copier copy --vcs-ref vX.Y.Z --data scopes=api,worker https://github.com/dan-pet
 | `.github/renovate.json` | Extends `github>dan-petty/infra//renovate/base`, the shared preset of dan-petty/infra ([renovate/README.md](https://github.com/dan-petty/infra/blob/main/renovate/README.md)). The repository owns it after the first copy ("Owners"). |
 | `.github/labels.yml` | The labels of the repository only: one gray `scope/<scope>` label for each scope, with its description of `scope_descriptions`, with the release flow the two `autorelease:` labels of release-please, and then each label of `extra_labels`. The workflow labels come from devops-cli. |
 | `.github/CODEOWNERS` | `* <code_owner>`: GitHub asks the code owner to review each pull request. |
-| `.github/workflows/pr-title.yml` | Calls the reusable workflow `dan-petty/github-workflows/.github/workflows/pr-title.yml@<sha> # <template_ref>`, which checks the pull request title. `<sha>` is the commit that Copier renders (`_copier_conf.vcs_ref_hash`), the commit of the tag `<template_ref>`. |
+| `.github/workflows/pr-title.yml` | Calls the reusable workflow `dan-petty/github-workflows/.github/workflows/pr-title.yml@<sha> # <template_ref>`, which checks the pull request title. `<sha>` is the commit that Copier renders (`_copier_conf.vcs_ref_hash`), the commit of the tag `<template_ref>`. The input `scopes` holds the scopes of the answer `scopes` and `ci`, `deps`, `docs`, `main` and `spec`, each once, in sort order. The input `runs-on` gets the repository variable `RUNNER`: with no variable, the check runs on `ubuntu-26.04`. |
 | `.github/workflows/release.yml` | With the release flow: calls the reusable workflow `dan-petty/github-workflows/.github/workflows/release.yml@<sha> # <template_ref>` on each push to `main`. It gives the job token no permission and passes the secret `RELEASE_APP_PRIVATE_KEY` by name, with no `secrets: inherit`. The job of the reusable workflow runs in the environment `release`, which holds the credentials of the release App, and gets the value of the secret of the environment. |
 | `release-please-config.json`, `.release-please-manifest.json` | With the release flow: the release type, the tag `vX.Y.Z` and the first release `v0.1.0`. |
 | `version.txt` | With the release type `simple`: the version that release-please writes. |
@@ -141,7 +141,8 @@ on a clean branch.
 
 A change that a rendered repository cannot take with `copier update` and its answers is a breaking
 change: for example, a question with no default, or a question with a new name. Write it with `!`
-after the type, so the release gets the next major version ("Releases").
+after the type, so the release gets the next major version, or before `v1.0.0` the next minor
+version (README.md, "Releases").
 
 ## Test
 
@@ -159,7 +160,8 @@ checks the rendered files:
 - `check-jsonschema`: `github/repository.yaml` with `github-repository.schema.json`, and the
   release-please files with the schemas of the release-please release of the test,
 - the config validator of Renovate, in strict mode, on `.github/renovate.json`,
-- the answers in the files: the scope labels, the release type, the environment `release`, the
+- the answers in the files: the scope labels, the scopes that the title caller passes (the scope
+  of each scope label, `main` and `spec`), the release type, the environment `release`, the
   secret that the release caller passes by name, the code owner, the description of each scope
   label, each label of `extra_labels` with its color and description after the labels of the
   template (also in `.copier-answers.yml`), and the required checks: each check of
@@ -168,6 +170,8 @@ checks the rendered files:
 - each caller of a reusable workflow of `dan-petty/github-workflows`: a commit SHA of 40
   characters, with the tag (`template_ref`, else `_commit`) in a comment, and no bare tag, and no
   caller of a workflow of `dan-petty/infra`,
+- that `copier update --vcs-ref=:current:` with a new scope writes the scope into the title caller
+  and keeps the pin of each caller,
 - a render of a lightweight tag of a git repository that holds the template: each caller pins
   `git rev-parse <tag>^{commit}`. Then the repository writes its own content into each file of
   `_skip_if_exists`, and the next tag changes each file of the template. `copier update

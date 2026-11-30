@@ -10,7 +10,7 @@ The runner of the job of each reusable workflow of this repository that a caller
 The reusable workflows `k8s-validate.yml`, `lint.yml` and `pr-title.yml` SHALL declare the `string` input `runs-on`, and SHALL run their job on the runner label that the input gives.
 
 #### Scenario: A caller passes a runner label
-- **WHEN** a caller workflow passes `runs-on` to `./.github/workflows/k8s-validate.yml`, to `./.github/workflows/lint.yml` and to `./.github/workflows/pr-title.yml`
+- **WHEN** a caller workflow passes `runs-on` to `./.github/workflows/k8s-validate.yml`, to `./.github/workflows/lint.yml` and, with `scopes`, to `./.github/workflows/pr-title.yml`
 - **THEN** `mise exec -- actionlint` on that caller reports no error
 
 #### Scenario: A caller passes the name of its runner scale set
@@ -23,3 +23,18 @@ When a caller passes no `runs-on` input, or an empty value, the job SHALL run on
 #### Scenario: A caller passes no runner input
 - **WHEN** `ci.yml` calls `k8s-validate.yml` and `lint.yml`, and `pr-title-caller.yml` calls `pr-title.yml`, with no `runs-on` input
 - **THEN** the live check of the jobs of the run gives the label `ubuntu-26.04` for the jobs `K8s run / Validate`, `Workflows / Lint` and `PR title / Semantic PR title`
+
+### Requirement: The template title caller takes the runner of the variable RUNNER
+The title caller that the repository template renders SHALL pass the repository variable `RUNNER` to the input `runs-on` of `pr-title.yml`.
+
+#### Scenario: The rendered caller is valid
+- **WHEN** `mise exec -- tests/test-repository-template.sh` runs actionlint on the title caller of each render
+- **THEN** it reports no error
+
+#### Scenario: A repository with no variable
+- **WHEN** a repository with no variable `RUNNER` runs its rendered title caller
+- **THEN** the live check of the jobs of the run gives the label `ubuntu-26.04` for the job `PR title / Semantic PR title`
+
+#### Scenario: A repository with the variable
+- **WHEN** the variable `RUNNER` of a repository of the same owner names its runner scale set
+- **THEN** the live check of the jobs of the run gives that name in the labels of the job `PR title / Semantic PR title`

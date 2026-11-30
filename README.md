@@ -19,7 +19,7 @@ each of these values ("Private-data guard").
 | Path | Content |
 | --- | --- |
 | `.github/workflows/` | The reusable workflows `k8s-validate.yml`, `lint.yml`, `pr-title.yml` and `release.yml`, CI (`ci.yml`), and the callers of this repository: the title check (`pr-title-caller.yml`) and the releases (`release-caller.yml`). |
-| `scripts/` | The scripts that the reusable workflows run (`k8s-validate.sh`, `pr-title-scopes.sh`), and the private-data guard (`private-data-scan.sh`). |
+| `scripts/` | The script that the reusable workflow `k8s-validate.yml` runs (`k8s-validate.sh`), and the private-data guard (`private-data-scan.sh`). |
 | `.kube-linter.yaml` | The shared kube-linter config of `k8s-validate.yml`. |
 | `copier.yml`, `templates/` | The Copier template of a new repository (`templates/repository/`) and the schema of its settings baseline ([templates/README.md](templates/README.md)). |
 | `tests/` | The test of each script, of the template and of the check names of `ci.yml`. `tests/fixtures/` holds the Kustomize root and the Helm chart that CI gives to `k8s-validate.yml`. |
@@ -64,19 +64,20 @@ such as `template-v1.2.3` does not work for either.
 release-please reads the type of each commit on `main` since the last release. The largest change
 gives the next version. The squash commit of a pull request gets the title of the pull request, so
 write the title as a Conventional Commit. `.github/workflows/pr-title-caller.yml` calls the
-reusable workflow `pr-title.yml` of the same commit, which checks the title of each pull request
-and the subject of the commit of a pull request with one commit:
+reusable workflow `pr-title.yml` of the same commit, which checks the title of each pull request:
 
 | Commit | Next version |
 | --- | --- |
 | The first release | `v0.1.0` (`initial-version` of `release-please-config.json`) |
-| A breaking change: `!` after the type, or a `BREAKING CHANGE:` footer | The next major version. Renovate opens a major update as a separate pull request. |
+| A breaking change: `!` after the type, or a `BREAKING CHANGE:` footer | Before `v1.0.0`, the next minor version (`bump-minor-pre-major` of `release-please-config.json`). From `v1.0.0`, the next major version, which Renovate opens as a separate pull request. |
 | `feat` | The next minor version |
 | `fix`, `perf` or `revert` | The next patch version |
 | `build`, `chore`, `ci`, `docs`, `refactor`, `style` or `test` | No release of its own |
 
 A change of a workflow input or of a template question that a caller must follow is a breaking
-change. A change of a document or of a test only is not a release: its type is `docs` or `test`.
+change. Before `v1.0.0`, Renovate reads its release as a minor update, so it can come in a group
+with other updates, and the caller must follow the change in that pull request. A change of a
+document or of a test only is not a release: its type is `docs` or `test`.
 
 The shared Renovate preset of dan-petty/infra gives an update the prefix `chore(deps)`, which makes
 no release. A caller runs the actions and the tools of its release tag, so
@@ -124,6 +125,7 @@ boolean, a number or a string, so the input names one label, such as the name of
 A caller with the runner name in the variable `RUNNER` passes `runs-on: ${{ vars.RUNNER }}`: when
 the variable is not set, the value is empty
 ([GitHub docs](https://docs.github.com/en/actions/reference/workflows-and-actions/contexts#vars-context)).
+The caller of `pr-title.yml` that the repository template renders passes this value.
 The called job can use a self-hosted runner of the caller only when the caller and this repository
 have the same owner
 ([GitHub docs](https://docs.github.com/en/actions/reference/workflows-and-actions/reusing-workflow-configurations#how-reusable-workflows-use-runners)).
@@ -194,11 +196,17 @@ which always reports and fails when the call failed (`tests/test-ci-check-names.
 
 `.github/workflows/pr-title.yml` (`on: workflow_call`) checks the title of a pull request with
 [action-semantic-pull-request](https://github.com/amannn/action-semantic-pull-request): a
-Conventional Commit, with a summary of at most 60 characters ("Releases"). For a pull request with
-one commit, it also checks the subject of the commit (`validateSingleCommit`), because the squash
-commit then gets that subject. Each type of Conventional Commits is allowed, and the scope is
-optional. The scopes are the name after `scope/` of each `scope/*` label of the
-`.github/labels.yml` of the caller, and these scopes of every repository, which need no label:
+Conventional Commit, with a summary of at most 60 characters ("Releases"). Each type of
+Conventional Commits is allowed, and the scope is optional. A scope that a title gives must be in
+the input `scopes`. The job checks out no file.
+
+The workflow checks the title only, not the subject of a commit. So a repository that calls it sets
+`squash_merge_commit_title` to `PR_TITLE`, as the settings baseline of the template does
+([templates/README.md](templates/README.md#settings-baseline)). The squash commit then gets the
+title of the pull request, also when the pull request has one commit.
+
+The caller that the repository template renders passes the scopes of the Copier answer `scopes`,
+and these scopes of every repository, which need no label:
 
 | Scope | Writer |
 | --- | --- |
@@ -206,9 +214,9 @@ optional. The scopes are the name after `scope/` of each `scope/*` label of the
 | `main` | The release pull request of release-please |
 | `spec` | The plan pull request of devops-cli, such as `docs(spec)` |
 
-The job reads the labels file of the commit of the run with `scripts/pr-title-scopes.sh` of its
-own commit, so a new scope label needs no change of the workflow. When the labels file is missing,
-the job stops with an error that names it.
+A caller that a person writes lists these scopes too. To add a scope to a rendered repository,
+change the answer `scopes` (`copier update --data scopes=<scopes>`): the update writes the label and
+the caller, and the title check of that pull request reads the new list.
 
 ```yaml
 on:
@@ -224,8 +232,15 @@ jobs:
     name: PR title
     uses: dan-petty/github-workflows/.github/workflows/pr-title.yml@<sha> # vX.Y.Z
     permissions:
-      contents: read
       pull-requests: read
+    with:
+      scopes: |
+        api
+        ci
+        deps
+        docs
+        main
+        spec
 ```
 
 The type `edited` runs the check again after a change of the title. The check of the caller above
@@ -233,6 +248,7 @@ has the name `PR title / Semantic PR title`.
 
 | Input | Content |
 | --- | --- |
+| `scopes` | Required. The scopes that a title can give, one on each line. The action reads each line as a regular expression that must match the whole scope. With an empty value, a title can give each scope, so pass at least one scope. |
 | `runs-on` | The runner label of the job. Empty selects `ubuntu-26.04` ("Call the reusable workflows"). |
 
 ### `release.yml`
@@ -375,7 +391,7 @@ a job locally, run its command from the repository root:
 | K8s script | `mise exec -- tests/test-k8s-validate.sh` |
 | Workflows / Lint | `mise exec -- actionlint`, `git ls-files -z '*.sh' \| xargs -0 -r mise exec -- shellcheck` and `mise exec -- zizmor --offline .github/` |
 | YAML | `.venv/bin/yamllint --strict .` and `mise exec -- zizmor --offline .github/workflows/` |
-| actionlint | `mise exec -- actionlint`, `mise exec -- tests/test-pr-title-scopes.sh` and `mise exec -- tests/test-ci-check-names.sh` |
+| actionlint | `mise exec -- actionlint` and `mise exec -- tests/test-ci-check-names.sh` |
 | shellcheck | `git ls-files -z '*.sh' \| xargs -0 mise exec -- shellcheck` |
 | Repository template | `mise exec -- tests/test-repository-template.sh` ([templates/README.md](templates/README.md#test)) |
 

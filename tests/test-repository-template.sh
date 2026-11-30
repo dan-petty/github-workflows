@@ -17,6 +17,8 @@
 #     extra_labels after the labels of the template, the release type, the environment release,
 #     the secret that the release caller passes by name, the code owner, and the required checks:
 #     the title check of the template and each check of the answer required_checks,
+#   - the scopes that the title caller passes: the scope of each scope/* label of the render, and
+#     main and spec, each once, also after a `copier update` that adds a scope,
 #   - the pin of each caller of a reusable workflow of this repository: the commit that Copier
 #     renders, with the tag (template_ref, else _commit) in a comment, and no bare tag, and no
 #     caller of a workflow of dan-petty/infra, the earlier home of the workflows,
@@ -119,6 +121,19 @@ pinned() {
     grep -v -E "^uses: dan-petty/github-workflows/\.github/workflows/[a-z0-9-]+\.yml@[0-9a-f]{40} # ${2//./\\.}\$"
 }
 
+# title_scopes NAME: the scopes that the title caller of $work/NAME passes, on one line.
+title_scopes() {
+  yq -r '.jobs."pr-title".with.scopes // ""' "$work/$1/.github/workflows/pr-title.yml" | xargs
+}
+
+# label_scopes NAME: the scopes that the title check of $work/NAME accepts: the scope of each
+# scope/* label, and main of the release pull request and spec of the plan pull request, which need
+# no label, each once, in sort order, on one line.
+label_scopes() {
+  yq -r '[.[].name | select(test("^scope/")) | sub("^scope/"; "")] + ["main", "spec"]
+    | unique | sort | .[]' "$work/$1/.github/labels.yml" | xargs
+}
+
 # validate NAME [TAG]: the validators of each rendered file of $work/NAME. TAG is the tag in
 # the callers, by default $ref.
 validate() {
@@ -129,6 +144,8 @@ validate() {
   expect "$1: no caller of a workflow of dan-petty/infra" "" \
     "$(grep -rl 'dan-petty/infra/\.github/workflows' "$dir" || true)"
   check "$1: actionlint" actionlint "$dir"/.github/workflows/*.yml
+  expect "$1: the scopes of the title caller are those of the labels" \
+    "$(label_scopes "$1")" "$(title_scopes "$1")"
   check "$1: yamllint --strict" yamllint --strict -c "$root/.yamllint.yaml" "${yaml[@]}"
   check "$1: pre-commit validate-config" pre-commit validate-config "$dir/.pre-commit-config.yaml"
   check "$1: .devops/project.toml is TOML" python -c \
@@ -192,6 +209,7 @@ expect "defaults: no environment" "0" \
 expect "defaults: the reusable PR title workflow" \
   "dan-petty/github-workflows/.github/workflows/pr-title.yml" "$(uses defaults pr-title.yml | sed 's/@.*//')"
 expect "defaults: code owner" "* @dan-petty" "$(grep -v '^#' "$work/defaults/.github/CODEOWNERS")"
+expect "defaults: the scopes of the title caller" "ci deps docs main spec" "$(title_scopes defaults)"
 check "defaults: renovate-config-validator --strict" npx --yes --package "renovate@$RENOVATE_VERSION" \
   -- renovate-config-validator --strict "$work/defaults/.github/renovate.json"
 expect "defaults: template_ref is not in .copier-answers.yml" "null" \
@@ -325,6 +343,14 @@ for name in update recopy; do
 uses: dan-petty/github-workflows/.github/workflows/release.yml@$next # v1.1.0" "$(pins "$dir")"
 done
 
+# A repository adds a scope with `copier update` at its own tag. The update writes the scope into
+# the labels and into the title caller, which keeps its pin.
+cp -R "$work/tag" "$work/scope"
+check "scope: copier update" copier update --quiet --skip-answered --defaults --vcs-ref=:current: \
+  --data scopes=api "$work/scope"
+expect "scope: the scopes of the title caller" "api ci deps docs main spec" "$(title_scopes scope)"
+expect "scope: each caller keeps the commit of its tag" "$(pins "$work/tag")" "$(pins "$work/scope")"
+
 # A template folder that is not a git repository gives Copier no commit (_copier_conf.vcs_ref_hash
 # is None). The render fails with a message, and writes no caller with `@None`.
 mkdir "$work/plain"
@@ -385,6 +411,8 @@ for type in simple python node; do
   expect "$type: labels" \
     "scope/ci scope/deps scope/docs scope/api scope/worker autorelease: pending autorelease: tagged" \
     "$(labels "$type")"
+  expect "$type: the scopes of the title caller" "api ci deps docs main spec worker" \
+    "$(title_scopes "$type")"
   expect "$type: release type" "$type" \
     "$(jq -r '."release-type"' "$work/$type/release-please-config.json")"
 done

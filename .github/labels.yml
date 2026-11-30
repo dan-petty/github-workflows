@@ -1,9 +1,10 @@
 # The labels of this repository only. `devops repos onboard` adds each label that is missing on
 # GitHub. The workflow labels, such as type/* and status/*, come from devops-cli. Intake gives an
-# issue the scope/* label of its Conventional Commit scope, and the PR title check accepts each
-# scope of this file. In every repository it also accepts ci, deps, docs, main and spec, with or
-# without a label. Each scope/* label is gray (DCDCD6), as in devops-cli. This repository is the
-# template source, not a render of it, so a person keeps this file.
+# issue the scope/* label of its Conventional Commit scope. The PR title check accepts the scopes
+# that .github/workflows/pr-title-caller.yml lists, so add the scope of a new scope/* label there
+# too. The list also holds main and spec, which need no label. Each scope/* label is gray (DCDCD6),
+# as in devops-cli. This repository is the template source, not a render of it, so a person keeps
+# this file.
 
 - name: "scope/ci"
   color: "DCDCD6"
