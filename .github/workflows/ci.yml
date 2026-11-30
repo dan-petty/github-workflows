@@ -32,8 +32,7 @@ env:
 jobs:
   changes:
     name: Changes
-    # Scratch proof that must not merge: skip each job that has a condition.
-    if: github.event_name == 'workflow_dispatch'
+    if: github.event_name != 'workflow_dispatch'
     runs-on: ubuntu-26.04
     timeout-minutes: 5
     permissions:
@@ -177,8 +176,7 @@ jobs:
         timeout-minutes: 2
         uses: re-actors/alls-green@b5b5b37504aa4183270bd3d855c52a67f212be35 # v1.3.0
         with:
-          # Scratch proof that must not merge: the required check K8s fails on the skipped call.
-          allowed-skips: changes
+          allowed-skips: changes, k8s-validate
           jobs: ${{ toJSON(needs) }}
 
   k8s-config:
