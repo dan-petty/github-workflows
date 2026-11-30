@@ -37,7 +37,7 @@
 set -euo pipefail
 
 # renovate: datasource=npm depName=renovate
-RENOVATE_VERSION=45.6.0
+RENOVATE_VERSION=45.6.2
 # renovate: datasource=npm depName=release-please
 RELEASE_PLEASE_VERSION=17.11.2
 
