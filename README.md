@@ -22,7 +22,7 @@ each of these values ("Private-data guard").
 | `scripts/` | The script that the reusable workflow `k8s-validate.yml` runs (`k8s-validate.sh`), and the private-data guard (`private-data-scan.sh`). |
 | `.kube-linter.yaml` | The shared kube-linter config of `k8s-validate.yml`. |
 | `copier.yml`, `templates/` | The Copier template of a new repository (`templates/repository/`) and the schema of its settings baseline ([templates/README.md](templates/README.md)). |
-| `tests/` | The test of each script, of the template and of the check names of `ci.yml`. `tests/fixtures/` holds the Kustomize root and the Helm chart that CI gives to `k8s-validate.yml`. |
+| `tests/` | The test of each script and of the template. `tests/fixtures/` holds the Kustomize root and the Helm chart that CI gives to `k8s-validate.yml`. |
 | `openspec/` | The specs of the workflows and of the template, and the archived changes. |
 
 ## Pin a release
@@ -189,8 +189,12 @@ a PersistentVolumeClaim must have the Argo CD sync options `Prune=false` and `De
 `network-policy-egress-alone`: a NetworkPolicy with egress rules must not have the type `Ingress`.
 
 A ruleset cannot require the check of a call that a condition can skip: GitHub names it
-`<job> / Validate` when it runs and `<job>` when it is skipped. `ci.yml` thus has the job `K8s`,
-which always reports and fails when the call failed (`tests/test-ci-check-names.sh`).
+`<job> / Validate` when it runs and `<job>` when it is skipped. Require a gate job that needs the
+call and each job that the condition of the call reads. The gate job runs with `if: always()` and
+judges the results with [re-actors/alls-green](https://github.com/re-actors/alls-green), as the job
+`K8s` of `ci.yml` does. Name in its `allowed-skips` each needed job that a condition can skip. The
+action fails on each other skip. A gate job that does not need the job that the condition reads
+passes when that job fails, because the call is then skipped.
 
 ### `pr-title.yml`
 
@@ -379,9 +383,17 @@ To change a version, edit `mise.toml` and run `mise lock --platform linux-x64,li
 
 `.github/workflows/ci.yml` runs on each pull request, each push to `main` and each manual run
 (`workflow_dispatch`). A job runs only when a change touches the files of its tool, but the jobs
-Private-data guard and Workflows run on each event. A manual run runs every job. The check `K8s`
-always reports, with the result of the validation job `K8s run`, so a ruleset can require it. To run
-a job locally, run its command from the repository root:
+Private-data guard and Workflows run on each event. A manual run runs every job.
+
+The check `CI gate` always reports. Its job needs the job Changes and each job that runs or calls a
+check. [re-actors/alls-green](https://github.com/re-actors/alls-green) fails it when one of these
+jobs fails or is cancelled. It accepts a skip only of a job that has a condition, so Private-data
+guard and Workflows must succeed. The ruleset `main` of `github/repository.yaml` requires `CI gate`
+and the title check `PR title / Semantic PR title`. Add each new check job to the `needs` of
+`CI gate`, and to its `allowed-skips` when the job has a condition. The check `K8s` also always
+reports, with the results of the jobs Changes and `K8s run`.
+
+To run a job locally, run its command from the repository root:
 
 | Job | Command |
 | --- | --- |
@@ -391,7 +403,7 @@ a job locally, run its command from the repository root:
 | K8s script | `mise exec -- tests/test-k8s-validate.sh` |
 | Workflows / Lint | `mise exec -- actionlint`, `git ls-files -z '*.sh' \| xargs -0 -r mise exec -- shellcheck` and `mise exec -- zizmor --offline .github/` |
 | YAML | `.venv/bin/yamllint --strict .` and `mise exec -- zizmor --offline .github/workflows/` |
-| actionlint | `mise exec -- actionlint` and `mise exec -- tests/test-ci-check-names.sh` |
+| actionlint | `mise exec -- actionlint` |
 | shellcheck | `git ls-files -z '*.sh' \| xargs -0 mise exec -- shellcheck` |
 | Repository template | `mise exec -- tests/test-repository-template.sh` ([templates/README.md](templates/README.md#test)) |
 
