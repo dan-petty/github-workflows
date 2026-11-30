@@ -22,7 +22,6 @@ jobs:
     permissions:
       pull-requests: read # Read the title of the pull request.
     with:
-      runs-on: ${{ vars.RUNNER }}
       scopes: |
         ci
         deps
