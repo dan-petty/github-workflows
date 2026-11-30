@@ -8,7 +8,7 @@ Kind: other.
   - Verification: `$ mise exec -- actionlint` exits 0
   - Verification: `$ mise exec -- zizmor --offline .github/` exits 0
   - Verification: on a pull request into `main`, one commit that makes one job fail gives `CI gate` the conclusion `failure`; revert the commit
-  - Verification: on a pull request into `main` that changes only a Markdown file, `CI gate` is `success` and the jobs that a path filter skips are `skipped`
+  - Verification: on a pull request into `main`, one commit that makes the condition of the job `changes` false gives `CI gate` the conclusion `success`, and the job `changes` and each path-filtered job are `skipped`; revert the commit
 
 ## 2. The test of the Bash code goes away
 
