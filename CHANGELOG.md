@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.2](https://github.com/dan-petty/github-workflows/compare/v0.3.1...v0.3.2) (2026-11-30)
+
+
+### Bug Fixes
+
+* **ci:** keep the caller mise config out of the job Lint ([#35](https://github.com/dan-petty/github-workflows/issues/35)) ([8c7a717](https://github.com/dan-petty/github-workflows/commit/8c7a71709b163eb7b995df306033237005345fa6))
+
 ## [0.3.1](https://github.com/dan-petty/github-workflows/compare/v0.3.0...v0.3.1) (2026-11-30)
 
 
