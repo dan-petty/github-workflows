@@ -210,9 +210,6 @@ jobs:
         timeout-minutes: 3
         run: mise exec -- tests/test-kube-linter-config.sh
 
-      - name: Scratch proof that must not merge
-        run: exit 1
-
   k8s-script:
     name: K8s script
     needs: changes
