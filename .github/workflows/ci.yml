@@ -141,8 +141,6 @@ jobs:
   # permissions of its caller.
   workflows:
     name: Workflows
-    permissions:
-      contents: read
     uses: ./.github/workflows/lint.yml
 
   # GitHub names the check of this job "K8s run / Validate" when it runs, and "K8s run" when it is
