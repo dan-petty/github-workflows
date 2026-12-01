@@ -322,11 +322,11 @@ The job checks out the shared rules into `.workflow-source` at the root of the r
 shared rules skip that folder. gitleaks reads the path from the root of the repository. The shared
 rules extend the default rules of gitleaks, so the config sets no `useDefault`: gitleaks refuses
 the two together. Before the scan, the job gives the config one private address, and it fails when
-the rule `private-ipv4` does not find it. Thus a config that does not extend the shared rules, or
-that disables this rule, fails the job. An allowlist cannot target the rule `private-domain`,
-which a run with no domain does not have. Without the input, the job reads no gitleaks config file
-of the caller, such as its `.gitleaks.toml`. gitleaks still reads the `.gitleaksignore` of the
-repository and the comments `gitleaks:allow`.
+the rule `private-ipv4` does not find it. Thus a config with no such rule, such as one that only
+sets `useDefault`, or one that disables the rule, fails the job. An allowlist cannot target the rule
+`private-domain`, which a run with no domain does not have. Without the input, the job reads no
+gitleaks config file of the caller, such as its `.gitleaks.toml`. gitleaks still reads the
+`.gitleaksignore` of the repository and the comments `gitleaks:allow`.
 
 | Input | Content |
 | --- | --- |
