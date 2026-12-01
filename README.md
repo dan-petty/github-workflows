@@ -158,6 +158,14 @@ the file of one object. A chart folder `test-chart` is the test chart of the val
 values template under the name of that dependency. The workflow installs the tools of the
 `mise.lock` of its own commit, so a caller gets the tool versions of its tag.
 
+When the repository of the first dependency of a chart is an HTTP URL, the render adds it with
+`helm repo add`. Then it runs `helm dependency build` of the chart. It tries the two up to three
+times, 5 s apart, because github.com can send an expired link of a release asset, which the download
+answers with `618 jwt:expired`, and helm does not try a download again. Each failed attempt but the
+last adds a notice to the run. A chart that fails each attempt fails the job. An attempt stops at its
+first failed chart download, so a chart with three or more dependencies whose links have all expired
+fails. The `helmCharts` of a Kustomize root have one attempt.
+
 mise in the job reads no mise config file of the caller, such as `mise.toml`, `.miserc.toml` or
 `.tool-versions`. So such a file cannot fail the job, change a tool or set a variable of a step.
 Give the paths and the config files of the checks with the inputs below.
@@ -378,7 +386,9 @@ the binary tools (actionlint, gitleaks, helm, helm-unittest, jq, kube-linter, ku
 kustomize, Node, promtool, shellcheck, trivy, uv, yq and zizmor), with the checksum of each
 download. The test of the template runs the Renovate release of `tests/test-repository-template.sh`
 with the `npx` of that Node. `pyproject.toml` and `uv.lock` pin the Python tools (check-jsonschema,
-Copier, pre-commit and yamllint). Install them into one shared cache folder and into `.venv`:
+Copier, pre-commit and yamllint). `tests/test-k8s-validate.sh` also needs the `python3` of the
+system, which serves its chart repository on the loopback address. Install the pinned tools into one
+shared cache folder and into `.venv`:
 
 ```sh
 export MISE_DATA_DIR="${XDG_CACHE_HOME:-$HOME/.cache}/infra-tools/mise"
