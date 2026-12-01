@@ -17,9 +17,13 @@ on:
 
 permissions: {}
 
+# A new run of a pull request cancels the older run of that pull request. Each push run and each
+# manual run has a group of its own, so no other run cancels it or makes it wait. A push run must
+# complete: the job changes compares only the commits of its own push, so a later push run can skip
+# the checks of a cancelled run.
 concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   # No tool of the jobs reports usage. mise exec runs only the tools that the job installed.
