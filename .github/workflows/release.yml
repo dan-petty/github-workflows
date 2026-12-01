@@ -66,6 +66,10 @@ on:
 
 permissions: {}
 
+env:
+  # No tool of the job reports usage.
+  DO_NOT_TRACK: "1"
+
 jobs:
   release-please:
     name: Release Please

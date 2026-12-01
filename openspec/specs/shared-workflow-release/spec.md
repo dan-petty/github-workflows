@@ -16,3 +16,10 @@ The reusable workflow `release.yml` SHALL give the output `sha` with the output 
 #### Scenario: A run that creates a release
 - **WHEN** a run of a caller creates the release `vX.Y.Z`
 - **THEN** the live check of a later job that reads `needs.release.outputs.sha` gives the commit of `git rev-parse vX.Y.Z^{commit}`
+
+### Requirement: The release workflow turns usage reports off
+The reusable workflow `release.yml` SHALL set the environment variable `DO_NOT_TRACK` to `1` for each of its jobs.
+
+#### Scenario: The workflow sets the variable
+- **WHEN** `mise exec -- yq '.env.DO_NOT_TRACK' .github/workflows/release.yml` runs in the repository
+- **THEN** it prints `1`
