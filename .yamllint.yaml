@@ -1,12 +1,13 @@
-# yamllint settings of the YAML job of CI, which runs `yamllint --strict .` in the repository root.
-# tests/test-repository-template.sh also checks each rendered YAML file of the template with this
-# file. The rules are the default rules, with the settings that ansible-lint needs (comments, braces
-# and octal values). The templates of a Helm chart are Go templates, not YAML. The other ignored
-# path is the tool output that .gitignore covers.
+# yamllint settings of the shared lint lint.yml, which runs `yamllint --strict` on the YAML files of
+# the repository. tests/test-repository-template.sh also checks each rendered YAML file of the
+# template with this file. The rules are the default rules, with the settings that ansible-lint needs
+# (comments, braces and octal values). The templates of a Helm chart are Go templates, not YAML. The
+# other ignored paths are the tool output that .gitignore covers.
 extends: default
 
 ignore: |
   .venv/
+  node_modules/
   tests/fixtures/charts/*/templates/
 
 rules:

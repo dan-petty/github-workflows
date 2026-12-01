@@ -89,9 +89,9 @@ no release. A caller runs the actions and the tools of its release tag, so
 | Update of Renovate | Prefix | Branch |
 | --- | --- | --- |
 | An action or a version in a workflow of `.github/workflows/` other than `ci.yml` | `fix(deps)` | `renovate/released-*` |
-| A tool of `mise.toml` that a reusable workflow installs, as `.github/renovate.json` names it | `fix(deps)` | `renovate/released-*` |
+| A tool of `mise.toml`, `uv.lock` or `package-lock.json` that a reusable workflow installs, as `.github/renovate.json` names it | `fix(deps)` | `renovate/released-*` |
 | A pin in `templates/` | `fix(deps)` | `renovate/released-*` |
-| Each other update, such as one of `ci.yml`, of a Python tool or of a tool that only the checks run, and lock file maintenance | `chore(deps)` | `renovate/*` |
+| Each other update, such as one of `ci.yml` or of a tool that only the checks run, and lock file maintenance | `chore(deps)` | `renovate/*` |
 
 The branch prefix `released-` keeps each group to one prefix: an update of an action that `ci.yml`
 and a reusable workflow use comes in two pull requests. When a reusable workflow starts to install
@@ -389,18 +389,29 @@ repository this way ([templates/README.md](templates/README.md#publish-workflow)
 
 ### `lint.yml`
 
-`.github/workflows/lint.yml` (`on: workflow_call`) checks the workflows and the shell scripts of the
-caller. Its job runs these linters at the versions of the `mise.lock` of its own commit:
+`.github/workflows/lint.yml` (`on: workflow_call`) checks the workflows, the shell scripts, the
+YAML files and the Renovate config of the caller. Its job runs these linters at the versions of the
+`mise.lock`, `uv.lock` and `package-lock.json` of its own commit:
 
-| Linter | Files | Config file of the caller |
-| --- | --- | --- |
-| [actionlint](https://github.com/rhysd/actionlint) | The workflows of `.github/workflows/`, with shellcheck on the script of each `run` step | `.github/actionlint.yaml` |
-| [shellcheck](https://github.com/koalaman/shellcheck) | Each `*.sh` file that git tracks | `.shellcheckrc` |
-| [zizmor](https://docs.zizmor.sh/), offline | `.github/` | `.github/zizmor.yml` |
+| Linter | Runs | Files | Config file of the caller |
+| --- | --- | --- | --- |
+| [actionlint](https://github.com/rhysd/actionlint) | Always | The workflows of `.github/workflows/`, with shellcheck on the script of each `run` step | `.github/actionlint.yaml` |
+| [shellcheck](https://github.com/koalaman/shellcheck) | Always | Each `*.sh` file that git tracks | `.shellcheckrc` |
+| [zizmor](https://docs.zizmor.sh/), offline | Always | `.github/` | `.github/zizmor.yml` |
+| [yamllint](https://github.com/adrienverge/yamllint) `--strict` | With a yamllint config file | Each `*.yaml` and `*.yml` file that git tracks, less the files that the config ignores | `.yamllint`, `.yamllint.yaml` or `.yamllint.yml` at the root |
+| [renovate-config-validator](https://docs.renovatebot.com/config-validation/) `--strict` | With a Renovate config file | Each Renovate config file at a default location | `renovate.json`, `.renovaterc` or `.renovaterc.json` at the root, or `renovate.json` in `.github/` or `.gitlab/`, each `.json` file also as `.jsonc` or `.json5` |
+
+A caller turns on yamllint or the validator with the config file. With no such file, the job skips
+the step. With `--strict`, a warning of yamllint fails the job, and so does a Renovate config that
+needs a migration. The validator also checks the key `renovate` of a root `package.json` and a root
+`config.js`, but neither file turns the step on. It reads no preset that the config extends. npm runs
+no install script, so the validator checks each regular expression with the engine of Node, not with
+RE2, and warns about it.
 
 mise in the job reads no mise config file of the caller, such as `mise.toml`, `.miserc.toml` or
 `.tool-versions`. So such a file cannot fail the job, change a linter or set a variable of a step.
-Set the options of a linter in its config file.
+uv and npm install from the files of this repository, not from those of the caller. Set the options
+of a linter in its config file.
 
 The calling job must grant `contents: read`. A called workflow cannot raise the permissions of its
 caller, so a call with no grant under `permissions: {}` fails at startup, and actionlint does not
@@ -430,7 +441,8 @@ check has this name on each run, and a ruleset can require it.
 actionlint gets one option, `-ignore`, for the label `ubuntu-26.04`, which actionlint 1.7.12 does
 not know. A caller that writes the label of its own runner in a workflow names it in
 `.github/actionlint.yaml` (`self-hosted-runner.labels`). The job needs no Docker. A self-hosted
-runner needs bash, git, tar, xargs, curl or wget, and HTTPS access to GitHub.
+runner needs bash, git, tar, xargs, curl or wget, and HTTPS access to GitHub, to nodejs.org (the
+download of Node), to the npm registry and to PyPI.
 
 zizmor fails a local call, `uses: ./...` of an action or of a reusable workflow, with the rule
 `self-repository`, which asks for the form `$/...`. actionlint 1.7.12 refuses that form
@@ -454,20 +466,24 @@ tells the questions, the files, the owner of each file and the settings baseline
 The repository pins each tool of the workflows and of the checks. `mise.toml` and `mise.lock` pin
 the binary tools (actionlint, gitleaks, helm, helm-unittest, jq, kube-linter, kubeconform,
 kustomize, Node, promtool, shellcheck, trivy, uv, yq and zizmor), with the checksum of each
-download. The test of the template runs the Renovate release of `tests/test-repository-template.sh`
-with the `npx` of that Node. `pyproject.toml` and `uv.lock` pin the Python tools (check-jsonschema,
-Copier, pre-commit and yamllint). `tests/test-k8s-validate.sh` also needs the `python3` of the
-system, which serves its chart repository on the loopback address. Install the pinned tools into one
-shared cache folder and into `.venv`:
+download. `pyproject.toml` and `uv.lock` pin the Python tools (check-jsonschema, Copier,
+pre-commit and, in the group `lint` that `lint.yml` installs, yamllint). `package.json` and
+`package-lock.json` pin the npm packages: Renovate, whose config validator `lint.yml` and the test of
+the template run, and release-please, whose schemas that test reads.
+`tests/test-k8s-validate.sh` also needs the `python3` of the system, which serves its chart
+repository on the loopback address. Install the pinned tools into one shared cache folder, `.venv`
+and `node_modules`:
 
 ```sh
 export MISE_DATA_DIR="${XDG_CACHE_HOME:-$HOME/.cache}/infra-tools/mise"
 mise install --locked
 uv sync --frozen
+mise exec -- npm ci --ignore-scripts
 ```
 
-To change a version, edit `mise.toml` and run `mise lock --platform linux-x64,linux-arm64`, or edit
-`pyproject.toml` and run `uv lock`. Renovate proposes each update.
+To change a version, edit `mise.toml` and run `mise lock --platform linux-x64,linux-arm64`, edit
+`pyproject.toml` and run `uv lock`, or edit `package.json` and run `mise exec -- npm install`.
+Renovate proposes each update.
 
 ## Checks
 
@@ -491,8 +507,7 @@ To run a job locally, run its command from the repository root:
 | K8s run | `KUSTOMIZE_ROOTS=tests/fixtures/k8s/tests/example HELM_CHARTS=tests/fixtures/charts/example PROMTOOL_RULES=tests/fixtures/k8s/components/example/rules/example.rules.yaml mise exec -- scripts/k8s-validate.sh all` |
 | kube-linter config | `mise exec -- tests/test-kube-linter-config.sh` |
 | K8s script | `mise exec -- tests/test-k8s-validate.sh` |
-| Workflows / Lint | `mise exec -- actionlint`, `git ls-files -z '*.sh' \| xargs -0 -r mise exec -- shellcheck` and `mise exec -- zizmor --offline .github/` |
-| YAML | `.venv/bin/yamllint --strict .` |
+| Workflows / Lint | `mise exec -- actionlint`, `git ls-files -z '*.sh' \| xargs -0 -r mise exec -- shellcheck`, `mise exec -- zizmor --offline .github/`, `git ls-files -z '*.yaml' '*.yml' \| xargs -0 -r .venv/bin/yamllint --strict` and `mise exec -- node_modules/.bin/renovate-config-validator --strict` |
 | Repository template | `mise exec -- tests/test-repository-template.sh` ([templates/README.md](templates/README.md#test)) |
 
 ## Private-data guard

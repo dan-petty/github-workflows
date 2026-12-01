@@ -204,6 +204,9 @@ dev = [
     { name = "pre-commit" },
     { name = "yamllint" },
 ]
+lint = [
+    { name = "yamllint" },
+]
 
 [package.metadata]
 
@@ -214,6 +217,7 @@ dev = [
     { name = "pre-commit", specifier = "==4.7.0" },
     { name = "yamllint", specifier = "==1.38.0" },
 ]
+lint = [{ name = "yamllint", specifier = "==1.38.0" }]
 
 [[package]]
 name = "identify"
