@@ -1,13 +1,13 @@
 name: CI
 
 # The checks of this repository, on each pull request, each push to main and each manual run. The
-# job changes finds the tools whose files a change touches (dorny/paths-filter), and a check job runs
-# only when its filter matches. A manual run (workflow_dispatch, Actions tab or
-# `gh workflow run ci.yml`) runs every job. The job private-data, which calls the shared private-data
-# guard, runs on each event, because a change to any file can add private data. The job workflows,
-# which calls the shared lint, also runs on each event. Each check job installs its tools from
-# mise.toml and mise.lock, and the Python tools from uv.lock, as a local run does. The job gate
-# reports the one check "CI gate" with the result of the check jobs (README.md, "Checks").
+# job changes calls the shared path filter (changes.yml), which finds the tools whose files a change
+# touches, and a check job runs only when its filter matches. A manual run (workflow_dispatch, Actions
+# tab or `gh workflow run ci.yml`) runs every job, because each filter is then true. The job
+# private-data, which calls the shared private-data guard, runs on each event, because a change to any
+# file can add private data. The job workflows, which calls the shared lint, also runs on each event. Each
+# check job installs its tools from mise.toml and mise.lock, and the Python tools from uv.lock, as a
+# local run does. The job gate reports the one check "CI gate" with the result of the check jobs (README.md, "Checks").
 on:
   pull_request:
   push:
@@ -34,78 +34,133 @@ env:
   UV_MANAGED_PYTHON: "1"
 
 jobs:
+  # The shared path filter, which other repositories also call (README.md, "changes.yml"). It reads a
+  # pull request with the API, and a push with git. A manual run gets each filter as true, so the jobs
+  # below test only the filter.
   changes:
     name: Changes
-    if: github.event_name != 'workflow_dispatch'
+    permissions:
+      contents: read
+      pull-requests: read
+    uses: ./.github/workflows/changes.yml
+    with:
+      filters: |
+        tools: &tools
+          - .github/workflows/ci.yml
+          - mise.toml
+          - mise.lock
+        python: &python
+          - *tools
+          - pyproject.toml
+          - uv.lock
+        k8s:
+          - *tools
+          - .github/workflows/k8s-validate.yml
+          - .kube-linter.yaml
+          - scripts/k8s-validate.sh
+          - scripts/run-checks.sh
+          - tests/test-k8s-validate.sh
+          - tests/test-run-checks.sh
+          - tests/test-kube-linter-config.sh
+          - tests/fixtures/**
+        ansible:
+          - *tools
+          - .github/workflows/ansible.yml
+          - tests/fixtures/ansible/**
+        opentofu:
+          - *tools
+          - .github/workflows/opentofu.yml
+          - scripts/opentofu-check.sh
+          - tests/fixtures/opentofu/**
+          - tests/test-opentofu-check.sh
+        template:
+          - *python
+          - package.json
+          - package-lock.json
+          - .github/workflows/pr-title.yml
+          - .github/workflows/release.yml
+          - .yamllint.yaml
+          - copier.yml
+          - templates/**
+          - tests/test-repository-template.sh
+        private-data:
+          - *tools
+          - .gitleaks.toml
+          - scripts/private-data-scan.sh
+          - tests/test-private-data-scan.sh
+
+  # The fixture of the shared path filter: the filter everything matches each file, and the filter
+  # nothing needs a file that matches its two patterns, so it matches none. The job changes-output
+  # compares the output of the two calls with the result of the event (tests/test-changes-output.sh).
+  changes-fixture:
+    name: Changes fixture
+    permissions:
+      contents: read
+      pull-requests: read
+    uses: ./.github/workflows/changes.yml
+    with:
+      predicate-quantifier: every
+      filters: |
+        everything:
+          - "**"
+        nothing:
+          - "**"
+          - ".github/changes-fixture-never-exists/**"
+
+  changes-fixture-all:
+    name: Changes fixture, all
+    permissions:
+      contents: read
+      pull-requests: read
+    uses: ./.github/workflows/changes.yml
+    with:
+      predicate-quantifier: every
+      all-when-not-pull-request: true
+      filters: |
+        everything:
+          - "**"
+        nothing:
+          - "**"
+          - ".github/changes-fixture-never-exists/**"
+
+  changes-output:
+    name: Changes output
+    needs:
+      - changes-fixture
+      - changes-fixture-all
     runs-on: ubuntu-26.04
     timeout-minutes: 5
     permissions:
       contents: read
-      pull-requests: read
-    outputs:
-      k8s: ${{ steps.filter.outputs.k8s }}
-      ansible: ${{ steps.filter.outputs.ansible }}
-      opentofu: ${{ steps.filter.outputs.opentofu }}
-      template: ${{ steps.filter.outputs.template }}
-      private-data: ${{ steps.filter.outputs.private-data }}
 
     steps:
-      # A pull request gives its files through the API. A push compares the commits with git.
       - name: Check out repository
-        if: github.event_name == 'push'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          fetch-depth: 20
 
-      - name: Find the changed tools
-        id: filter
-        uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+      - name: Install mise
+        uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
         with:
-          filters: |
-            tools: &tools
-              - .github/workflows/ci.yml
-              - mise.toml
-              - mise.lock
-            python: &python
-              - *tools
-              - pyproject.toml
-              - uv.lock
-            k8s:
-              - *tools
-              - .github/workflows/k8s-validate.yml
-              - .kube-linter.yaml
-              - scripts/k8s-validate.sh
-              - scripts/run-checks.sh
-              - tests/test-k8s-validate.sh
-              - tests/test-run-checks.sh
-              - tests/test-kube-linter-config.sh
-              - tests/fixtures/**
-            ansible:
-              - *tools
-              - .github/workflows/ansible.yml
-              - tests/fixtures/ansible/**
-            opentofu:
-              - *tools
-              - .github/workflows/opentofu.yml
-              - scripts/opentofu-check.sh
-              - tests/fixtures/opentofu/**
-              - tests/test-opentofu-check.sh
-            template:
-              - *python
-              - package.json
-              - package-lock.json
-              - .github/workflows/pr-title.yml
-              - .github/workflows/release.yml
-              - .yamllint.yaml
-              - copier.yml
-              - templates/**
-              - tests/test-repository-template.sh
-            private-data:
-              - *tools
-              - .gitleaks.toml
-              - scripts/private-data-scan.sh
-              - tests/test-private-data-scan.sh
+          version: "2026.12.0"
+          install: false
+          cache: false
+
+      - name: Install yq and jq
+        timeout-minutes: 3
+        run: mise install --locked yq jq
+
+      - name: Test the scripts of the workflow
+        timeout-minutes: 2
+        run: mise exec -- tests/test-changes-steps.sh
+
+      - name: Compare the output of the calls with the event
+        timeout-minutes: 2
+        env:
+          EVENT: ${{ github.event_name }}
+          DEFAULT: ${{ needs.changes-fixture.outputs.changes }}
+          ALL: ${{ needs.changes-fixture-all.outputs.changes }}
+        run: tests/test-changes-output.sh "$EVENT" "$DEFAULT" "$ALL"
 
   # The shared private-data guard, which other repositories also call (README.md,
   # "private-data.yml"). It has no condition, so it always reports the check
@@ -122,7 +177,7 @@ jobs:
     name: Private-data rules
     needs: changes
     if: >-
-      !cancelled() && (github.event_name == 'workflow_dispatch' || needs.changes.outputs.private-data == 'true')
+      !cancelled() && fromJSON(needs.changes.outputs.changes)['private-data']
     runs-on: ubuntu-26.04
     timeout-minutes: 10
     permissions:
@@ -165,7 +220,7 @@ jobs:
     name: K8s run
     needs: changes
     if: >-
-      !cancelled() && (github.event_name == 'workflow_dispatch' || needs.changes.outputs.k8s == 'true')
+      !cancelled() && fromJSON(needs.changes.outputs.changes).k8s
     permissions:
       contents: read
     uses: ./.github/workflows/k8s-validate.yml
@@ -184,7 +239,7 @@ jobs:
     name: K8s repository checks
     needs: changes
     if: >-
-      !cancelled() && (github.event_name == 'workflow_dispatch' || needs.changes.outputs.k8s == 'true')
+      !cancelled() && fromJSON(needs.changes.outputs.changes).k8s
     permissions:
       contents: read
     uses: ./.github/workflows/k8s-validate.yml
@@ -207,7 +262,7 @@ jobs:
     name: Ansible
     needs: changes
     if: >-
-      !cancelled() && (github.event_name == 'workflow_dispatch' || needs.changes.outputs.ansible == 'true')
+      !cancelled() && fromJSON(needs.changes.outputs.changes).ansible
     permissions:
       contents: read
     uses: ./.github/workflows/ansible.yml
@@ -221,7 +276,7 @@ jobs:
     name: Ansible targets
     needs: changes
     if: >-
-      !cancelled() && (github.event_name == 'workflow_dispatch' || needs.changes.outputs.ansible == 'true')
+      !cancelled() && fromJSON(needs.changes.outputs.changes).ansible
     permissions:
       contents: read
     uses: ./.github/workflows/ansible.yml
@@ -234,7 +289,7 @@ jobs:
     name: kube-linter config
     needs: changes
     if: >-
-      !cancelled() && (github.event_name == 'workflow_dispatch' || needs.changes.outputs.k8s == 'true')
+      !cancelled() && fromJSON(needs.changes.outputs.changes).k8s
     runs-on: ubuntu-26.04
     timeout-minutes: 10
     permissions:
@@ -265,7 +320,7 @@ jobs:
     name: K8s script
     needs: changes
     if: >-
-      !cancelled() && (github.event_name == 'workflow_dispatch' || needs.changes.outputs.k8s == 'true')
+      !cancelled() && fromJSON(needs.changes.outputs.changes).k8s
     runs-on: ubuntu-26.04
     timeout-minutes: 10
     permissions:
@@ -303,7 +358,7 @@ jobs:
     name: OpenTofu run
     needs: changes
     if: >-
-      !cancelled() && (github.event_name == 'workflow_dispatch' || needs.changes.outputs.opentofu == 'true')
+      !cancelled() && fromJSON(needs.changes.outputs.changes).opentofu
     permissions:
       contents: read
     uses: ./.github/workflows/opentofu.yml
@@ -318,7 +373,7 @@ jobs:
     name: OpenTofu script
     needs: changes
     if: >-
-      !cancelled() && (github.event_name == 'workflow_dispatch' || needs.changes.outputs.opentofu == 'true')
+      !cancelled() && fromJSON(needs.changes.outputs.changes).opentofu
     runs-on: ubuntu-26.04
     timeout-minutes: 10
     permissions:
@@ -351,7 +406,7 @@ jobs:
     name: Repository template
     needs: changes
     if: >-
-      !cancelled() && (github.event_name == 'workflow_dispatch' || needs.changes.outputs.template == 'true')
+      !cancelled() && fromJSON(needs.changes.outputs.changes).template
     runs-on: ubuntu-26.04
     timeout-minutes: 10
     permissions:
@@ -399,6 +454,9 @@ jobs:
     name: CI gate
     needs:
       - changes
+      - changes-fixture
+      - changes-fixture-all
+      - changes-output
       - private-data
       - private-data-rules
       - k8s-validate
@@ -422,6 +480,6 @@ jobs:
         uses: re-actors/alls-green@b5b5b37504aa4183270bd3d855c52a67f212be35 # v1.3.0
         with:
           allowed-skips: >-
-            changes, private-data-rules, k8s-validate, k8s-repository-checks, ansible, ansible-targets, opentofu,
+            private-data-rules, k8s-validate, k8s-repository-checks, ansible, ansible-targets, opentofu,
             opentofu-script, k8s-config, k8s-script, template
           jobs: ${{ toJSON(needs) }}

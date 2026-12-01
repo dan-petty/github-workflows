@@ -1,0 +1,176 @@
+name: Changes
+
+# The path filter of a repository, as a reusable workflow. It finds the filters whose files a change
+# touches, so a later job runs only when its filter matches. .github/workflows/ci.yml calls it for this
+# repository. Another repository calls it at the commit <sha> of a release tag of this repository, with
+# the tag in a comment, and Renovate updates both (README.md, "Pin a release"):
+#
+#   permissions: {}
+#   jobs:
+#     changes:
+#       name: Changes
+#       uses: dan-petty/github-workflows/.github/workflows/changes.yml@<sha> # vX.Y.Z
+#       permissions:
+#         contents: read
+#         pull-requests: read
+#       with:
+#         filters: |
+#           k8s:
+#             - "k8s/**"
+#     k8s:
+#       needs: changes
+#       if: >-
+#         !cancelled() && fromJSON(needs.changes.outputs.changes).k8s
+#
+# The calling job must grant contents: read and pull-requests: read. A called workflow cannot raise the
+# permissions of its caller, so without the grant the run fails at startup. The calling job must also
+# run on each event: a skipped job gives an empty output, and fromJSON('') is an error. The check of the caller
+# above has the name "Changes / Changes".
+#
+# The workflow reads the changed files of each event in one way, and the caller needs no condition for
+# the event:
+# - A pull request (pull_request, pull_request_target): the REST API gives the files, so the job needs
+#   no checkout.
+# - A push and a merge group: git compares the commits of the event, so the job checks out the
+#   repository with the history of the input fetch-depth. A push of more commits than that depth fails
+#   the job, as it fails a job that checks out the repository itself.
+# - Each other event, such as a manual run or a schedule, has no base to compare with: each filter is
+#   true. So is the push of a tag, which has no base either. The input all-when-not-pull-request gives
+#   the same result for a push and a merge group.
+# - dorny/paths-filter runs in each case, and the result step turns its outputs into one JSON object.
+#   With no comparison, the job gives the action the base HEAD, which lists no changed file, so the
+#   action reads the names of the filters from its own parser of the YAML text, and the result step
+#   sets each name to true.
+#
+# The job runs on the runner label of the input runs-on, so a caller can select its own runner. Empty
+# selects the GitHub-hosted runner ubuntu-26.04 (README.md, "Call the reusable workflows"). The result
+# step runs jq, which each GitHub-hosted runner holds.
+on:
+  workflow_call:
+    inputs:
+      filters:
+        description: >-
+          The filters as YAML text, in the format of dorny/paths-filter: each key is a filter name,
+          and its value is a list of glob patterns. A filter named changes fails the job. The text is not the path
+          of a file.
+        type: string
+        required: true
+      predicate-quantifier:
+        description: >-
+          How a file matches a filter: some (at least one pattern), every (all patterns) or
+          some-with-excludes (at least one pattern and no negated pattern).
+        type: string
+        default: some
+      all-when-not-pull-request:
+        description: >-
+          Report each filter as true for each event that is not a pull request, with no comparison of
+          files. Without it, a push and a merge group compare files, and each other event reports each
+          filter as true.
+        type: boolean
+        default: false
+      fetch-depth:
+        description: >-
+          The number of commits that the checkout of a push or a merge group fetches. The commits of
+          the event must be inside the depth. 0 fetches all commits.
+        type: number
+        default: 20
+      runs-on:
+        description: >-
+          The runner label of the job, such as the name of a runner scale set of the caller. Empty
+          selects the GitHub-hosted runner ubuntu-26.04.
+        type: string
+        default: ""
+    outputs:
+      changes:
+        description: >-
+          One JSON object that maps the name of each filter to true or false. A caller reads one filter
+          with fromJSON(needs.<job>.outputs.changes).<filter>. When the job fails, the object is empty,
+          so each filter reads as null.
+        value: ${{ jobs.changes.outputs.changes || '{}' }}
+
+permissions: {}
+
+env:
+  # The action and jq report no usage.
+  DO_NOT_TRACK: "1"
+
+jobs:
+  changes:
+    name: Changes
+    runs-on: ${{ inputs.runs-on || 'ubuntu-26.04' }}
+    timeout-minutes: 5
+    permissions:
+      contents: read # Check out the repository of a push.
+      pull-requests: read # List the files of a pull request through the API.
+    outputs:
+      changes: ${{ steps.result.outputs.changes }}
+
+    steps:
+      - name: Choose how to read the changes
+        id: mode
+        timeout-minutes: 1
+        env:
+          EVENT: ${{ github.event_name }}
+          REF_TYPE: ${{ github.ref_type }}
+          ALL_WHEN_NOT_PULL_REQUEST: ${{ inputs.all-when-not-pull-request }}
+          FETCH_DEPTH: ${{ inputs.fetch-depth }}
+        run: |
+          depth=1
+          case "$EVENT" in
+            pull_request | pull_request_target)
+              mode=api
+              ;;
+            push | merge_group)
+              if [ "$ALL_WHEN_NOT_PULL_REQUEST" = true ] || [ "$REF_TYPE" = tag ]; then
+                mode=all
+              else
+                mode=git
+                depth="$FETCH_DEPTH"
+              fi
+              ;;
+            *)
+              mode=all
+              ;;
+          esac
+          echo "Event $EVENT: mode $mode"
+          {
+            echo "mode=$mode"
+            echo "depth=$depth"
+          } >>"$GITHUB_OUTPUT"
+
+      # A pull request gives its files through the API, so it needs no checkout.
+      - name: Check out repository
+        if: steps.mode.outputs.mode != 'api'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: ${{ steps.mode.outputs.depth }}
+
+      # With the mode all, the base HEAD compares only uncommitted files, so the action lists no file
+      # and still gives the name of each filter.
+      - name: Match the files with the filters
+        id: filter
+        timeout-minutes: 3
+        uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        with:
+          filters: ${{ inputs.filters }}
+          predicate-quantifier: ${{ inputs.predicate-quantifier }}
+          base: ${{ steps.mode.outputs.mode == 'all' && 'HEAD' || '' }}
+
+      # The action sets one output for each filter and one output <filter>_count, and the output
+      # changes, which lists the filters that matched. The filters are the outputs that have a
+      # <filter>_count.
+      - name: Write the result
+        id: result
+        timeout-minutes: 1
+        env:
+          OUTPUTS: ${{ toJSON(steps.filter.outputs) }}
+          MODE: ${{ steps.mode.outputs.mode }}
+        run: |
+          changes=$(jq -cn --argjson outputs "$OUTPUTS" --arg mode "$MODE" '
+            $outputs
+            | if has("changes_count") then error("A filter cannot be named changes.") else . end
+            | with_entries(select(.key as $name | $outputs[$name + "_count"] != null)
+                           | .value = ($mode == "all" or .value == "true"))')
+          echo "changes=$changes"
+          echo "changes=$changes" >>"$GITHUB_OUTPUT"
