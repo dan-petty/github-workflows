@@ -7,12 +7,13 @@
 #     mise exec -- scripts/k8s-validate.sh all
 #
 # Steps:
-#   render         kustomize build of each Kustomize root; helm dependency build, helm lint --strict
-#                  and helm template of each Helm chart, once for each ci/*-values.yaml file of the
-#                  chart, else once with the default values. Each rendered object goes into its own
-#                  file of the folder RENDERED: <n>-kustomize-<root>/ or <n>-helm-<release>/, then
-#                  <namespace>/ when the object has one, then <kind>-<name>.yaml. Thus each finding
-#                  names one object, and an entry of a trivy ignore file can name one object.
+#   render         kustomize build of each Kustomize root; helm repo add and helm dependency build
+#                  (three attempts), helm lint --strict and helm template of each Helm chart, once
+#                  for each ci/*-values.yaml file of the chart, else once with the default values.
+#                  Each rendered object goes into its own file of the folder RENDERED:
+#                  <n>-kustomize-<root>/ or <n>-helm-<release>/, then <namespace>/ when the object
+#                  has one, then <kind>-<name>.yaml. Thus each finding names one object, and an entry
+#                  of a trivy ignore file can name one object.
 #   kubeconform    kubeconform -strict on the rendered manifests, with the CRD schemas of the
 #                  datreeio CRDs-catalog and the schema of CustomResourceDefinition.
 #   kube-linter    kube-linter on the rendered manifests.
@@ -121,6 +122,33 @@ write_objects() {
   (cd "$2" && yq -s "$path" 'select(. != null)' "$1")
 }
 
+# dependency_build CHART: helm repo add of the repository of the first dependency of CHART, when it is
+# an HTTP URL, and helm dependency build of CHART, with three attempts, 5 s apart. github.com can send
+# a signed link of a release asset that has expired, which the download answers with
+# 618 jwt:expired, and a later request gets a new link. helm has no option that tries a download
+# again (#57). Each attempt adds the repository again, because with a Chart.lock helm dependency
+# build stops at a repository that no helm repo add added. helm moves the downloaded charts into CHART
+# only when each download passed.
+dependency_build() {
+  local chart="$1" attempt repo
+  local -a add=(true)
+  repo="$(yq '.dependencies[0].repository // ""' "$chart/Chart.yaml" 2>/dev/null || true)"
+  if [[ "$repo" =~ ^https?:// ]]; then
+    add=(helm repo add "$(yq '.dependencies[0].name' "$chart/Chart.yaml")" "$repo" --force-update)
+  fi
+  for attempt in 1 2 3; do
+    if "${add[@]}" >/dev/null && helm dependency build "$chart"; then
+      return 0
+    fi
+    if [ "$attempt" -lt 3 ]; then
+      note "$chart: the dependency build failed (attempt $attempt of 3), next attempt in 5 s"
+      sleep 5
+    fi
+  done
+  echo "$chart: the dependency build failed after 3 attempts" >&2
+  exit 1
+}
+
 render() {
   local n=0 root chart value release
   local -a values args template
@@ -132,14 +160,7 @@ render() {
     write_objects "$work/render.yaml" "$RENDERED/$n-kustomize-$(basename "$root")"
   done
   for chart in "${charts[@]}"; do
-    local repo
-    repo="$(yq '.dependencies[0].repository // ""' "$chart/Chart.yaml" 2>/dev/null || true)"
-    if [[ "$repo" =~ ^https?:// ]]; then
-      local dep_name
-      dep_name="$(yq '.dependencies[0].name' "$chart/Chart.yaml")"
-      helm repo add "$dep_name" "$repo" --force-update >/dev/null 2>&1 || true
-    fi
-    helm dependency build "$chart"
+    dependency_build "$chart"
     chart_inputs "$chart"
     mapfile -t values < <(find "$chart/ci" -maxdepth 1 -name '*-values.yaml' 2>/dev/null | sort)
     if [ "${#values[@]}" -eq 0 ]; then
