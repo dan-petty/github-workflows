@@ -25,7 +25,8 @@ copier copy --vcs-ref vX.Y.Z --data scopes=api,worker https://github.com/dan-pet
 | Question | Default | Content |
 | --- | --- | --- |
 | `release_flow` | `false` | Make releases with release-please. With `false`, the repository gets no release workflow, no release-please files and no environment `release`. A private repository on the GitHub Free plan has no environments, and the key of the release App never goes into a repository secret (devops-cli#6773, decision D2). So the default is `false`, and the caller answers `true` for a repository with environments. |
-| `release_type` | `simple` | The release type of release-please: `simple`, `python` or `node`. Only `simple` gets `version.txt`. A `python` or `node` repository holds its version in its `pyproject.toml` or `package.json`. Copier asks it only when `release_flow` is `true`. |
+| `release_type` | `simple` | The release type of release-please: `simple`, `python` or `node`. Only `simple` gets `version.txt`. A `python` or `node` repository holds its version in its `pyproject.toml` or `package.json`. Copier asks it only when `release_flow` is `true`. The first render writes it into `release-please-config.json`, which the repository then owns ("Owners"): to change the type later, change the answer and the file. |
+| `release_publish_permissions` | `{}` | The permissions of the job that calls `.github/workflows/publish.yml` of the repository after a release ("Publish workflow"), as a YAML mapping of a permission to `read`, `write` or `none`, such as `{contents: write, packages: write}`. With `{}`, the release caller has no such job, and `.copier-answers.yml` holds no key of the answer. Copier asks it only when `release_flow` is `true`. The render fails for a value that is not such a mapping and for a name that is not lowercase words joined by `-`, also when `.copier-answers.yml` holds the value. |
 | `scopes` | empty | The Conventional Commit scopes of the repository, separated by commas. Each scope gets a label `scope/<scope>`, and the title check accepts it. The template always adds `ci`, `deps` and `docs`, and the title check also accepts `main` and `spec`. Copier refuses a scope that is not a lowercase name, and the scope `main` of the release pull request. |
 | `code_owner` | `@dan-petty` | The code owner of each file in `.github/CODEOWNERS`. |
 | `scope_descriptions` | `{}` | The description of a `scope/<scope>` label, by scope, as a YAML mapping, such as `{api: "The HTTP API in api/"}`. A scope with no description gets "The area `<scope>` of this repository", and `ci`, `deps` and `docs` get the description of the template. Copier refuses a scope that is not `ci`, `deps`, `docs` or a scope of `scopes`, and a description that is not a text of 1 to 100 characters with no `"` or `\`. |
@@ -43,8 +44,8 @@ copier copy --vcs-ref vX.Y.Z --data scopes=api,worker https://github.com/dan-pet
 | `.github/labels.yml` | The labels of the repository only: one gray `scope/<scope>` label for each scope, with its description of `scope_descriptions`, with the release flow the two `autorelease:` labels of release-please, and then each label of `extra_labels`. The workflow labels come from devops-cli. |
 | `.github/CODEOWNERS` | `* <code_owner>`: GitHub asks the code owner to review each pull request. |
 | `.github/workflows/pr-title.yml` | Calls the reusable workflow `dan-petty/github-workflows/.github/workflows/pr-title.yml@<sha> # <template_ref>`, which checks the pull request title. `<sha>` is the commit that Copier renders (`_copier_conf.vcs_ref_hash`), the commit of the tag `<template_ref>`. The input `scopes` holds the scopes of the answer `scopes` and `ci`, `deps`, `docs`, `main` and `spec`, each once, in sort order. The input `runs-on` gets the repository variable `RUNNER`: with no variable, the check runs on `ubuntu-26.04`. |
-| `.github/workflows/release.yml` | With the release flow: calls the reusable workflow `dan-petty/github-workflows/.github/workflows/release.yml@<sha> # <template_ref>` on each push to `main`. It gives the job token no permission and passes the secret `RELEASE_APP_PRIVATE_KEY` by name, with no `secrets: inherit`. The job of the reusable workflow runs in the environment `release`, which holds the credentials of the release App, and gets the value of the secret of the environment. |
-| `release-please-config.json`, `.release-please-manifest.json` | With the release flow: the release type, the tag `vX.Y.Z` and the first release `v0.1.0`. |
+| `.github/workflows/release.yml` | With the release flow: calls the reusable workflow `dan-petty/github-workflows/.github/workflows/release.yml@<sha> # <template_ref>` on each push to `main`. It gives the job token no permission and passes the secret `RELEASE_APP_PRIVATE_KEY` by name, with no `secrets: inherit`. The job of the reusable workflow runs in the environment `release`, which holds the credentials of the release App, and gets the value of the secret of the environment. With the answer `release_publish_permissions`, a second job `publish` calls `.github/workflows/publish.yml` of the repository, which the template does not render ("Publish workflow"). |
+| `release-please-config.json`, `.release-please-manifest.json` | With the release flow: the release type, the tag `vX.Y.Z` and the first release `v0.1.0`. The repository owns both files after the first copy ("Owners"). |
 | `version.txt` | With the release type `simple`: the version that release-please writes. |
 | `.pre-commit-config.yaml` | The hooks of `pre-commit-hooks`: no commit on `main`, the syntax of the YAML, JSON and TOML files, no private key, no large file, no conflict marker, and LF line endings with no trailing whitespace. Renovate updates `rev` in the template of this repository. |
 | `github/repository.yaml` | The settings baseline ("Settings baseline"). |
@@ -53,6 +54,90 @@ copier copy --vcs-ref vX.Y.Z --data scopes=api,worker https://github.com/dan-pet
 | `.devops/project.toml` | The project profile of devops-cli, with no key: a new repository has no fact that the detection of devops-cli does not find. devops-cli owns its keys. |
 
 A file that only one repository needs stays in that repository.
+
+## Publish workflow
+
+A repository that publishes files after a release, such as packages or images, keeps the jobs that
+publish them in its own `.github/workflows/publish.yml`, and gives the answer
+`release_publish_permissions`:
+
+```sh
+copier update --skip-answered --defaults \
+  --data 'release_publish_permissions={contents: write, packages: write}'
+```
+
+The rendered `.github/workflows/release.yml` then holds the job `publish`. It needs the job
+`release`, and calls the workflow only when `release_created` is `true`. Its condition also holds
+`!cancelled()`, so it calls the workflow when the job `release` fails after it creates the release,
+such as at the next release pull request: no later run reports that release. `release_created` is
+the release of the root package `.`, so a `release-please-config.json` with no such package never
+runs `publish`. The workflow declares both inputs of the call:
+
+```yaml
+name: Publish
+
+on:
+  workflow_call:
+    inputs:
+      tag-name:
+        description: The tag of the release, such as v1.2.3.
+        required: true
+        type: string
+      sha:
+        description: The commit of the release.
+        required: true
+        type: string
+
+permissions: {}
+
+jobs:
+  assets:
+    name: Assets
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    permissions:
+      contents: write # Attach the files to the release.
+    steps:
+      - name: Check out the commit of the release
+        uses: actions/checkout@<sha> # vX.Y.Z
+        with:
+          ref: ${{ inputs.sha }}
+          persist-credentials: false
+```
+
+- **One pull request.** Add `publish.yml` and the answer together. When the file is missing or does
+  not declare both inputs, GitHub refuses each run of `release.yml` before it starts a job, so
+  release-please does not run either. Only a push to `main` runs `release.yml`, so run
+  [actionlint](https://github.com/rhysd/actionlint) in the git repository before the merge: it
+  reports both faults.
+- **Permissions.** Give each permission that `publish.yml`, a job of it, or a workflow that it calls
+  asks for. A called workflow cannot raise the permissions of its caller
+  ([GitHub docs](https://docs.github.com/en/actions/reference/workflows-and-actions/reusing-workflow-configurations#access-and-permissions-for-nested-workflows)).
+  When the answer is too small, GitHub refuses the run before it starts a job, also when the run
+  would skip `publish` ([actions/runner#4151](https://github.com/actions/runner/issues/4151)), and
+  actionlint does not report it.
+- **Secrets.** The call passes no secret, so a job of `publish.yml` gets the job token, and OIDC
+  with `id-token: write`. A secret of the repository or of an environment is empty in it
+  ([GitHub docs](https://docs.github.com/en/actions/how-tos/reuse-automations/reuse-workflows#using-inputs-and-secrets-in-a-reusable-workflow)).
+- **Commit.** GitHub reads `publish.yml` from the commit of the run
+  ([GitHub docs](https://docs.github.com/en/actions/how-tos/reuse-automations/reuse-workflows#calling-a-reusable-workflow)),
+  which can be newer than the release. Thus each job checks out `inputs.sha`. The `env` of the
+  caller does not reach the workflow.
+- **Concurrency.** The run holds the concurrency group `release` until `publish.yml` ends. So
+  neither `publish.yml` nor a job of it sets this group: GitHub detects a deadlock and cancels the
+  call ([README.md](../README.md#call-the-reusable-workflows)).
+- **Checks.** GitHub names the check of a job `Publish / <job name>`, and `Publish` when the run
+  skips the call.
+- **Rerun.** To repeat a failed publication, use "Re-run failed jobs", which keeps the outputs of
+  the release job
+  ([GitHub docs](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/re-run-workflows-and-jobs)).
+  When the job `release` also failed, do not start there: "Re-run failed jobs" then runs
+  release-please again, which finds no new release, so the run skips `publish`. Re-run each failed
+  job of `publish.yml` alone instead: it keeps the outputs of the failed job `release`. "Re-run all
+  jobs" also skips `publish`.
+- **A release with no report.** release-please reports a release only after it also comments on the
+  release pull request and changes its label. When one of these steps fails, the release exists and
+  the run skips `publish`. A person then completes the publication.
 
 ## Owners
 
@@ -66,10 +151,11 @@ Each file has one owner (#225), so `copier update` has no second change to merge
   callers `.github/workflows/pr-title.yml` and `.github/workflows/release.yml` to the copier update
   (a package rule of [renovate/base.json](https://github.com/dan-petty/infra/blob/main/renovate/base.json) of dan-petty/infra).
 - The repository owns the files of `_skip_if_exists` of `copier.yml` after the first copy:
-  `.github/renovate.json`, `.pre-commit-config.yaml` and `.devops/project.toml` hold its own rules,
-  and release-please writes `version.txt` and `.release-please-manifest.json`. Copier writes such a
-  file only when the repository does not hold it, also on `copier update` and `copier recopy
-  --overwrite` (Copier 9.19.1).
+  `.github/renovate.json`, `.pre-commit-config.yaml`, `.devops/project.toml` and
+  `release-please-config.json` hold its own rules, such as the keys `draft` and
+  `force-tag-creation` of release-please, and release-please writes `version.txt` and
+  `.release-please-manifest.json`. Copier writes such a file only when the repository does not hold
+  it, also on `copier update` and `copier recopy --overwrite` (Copier 9.19.1).
 
 A repository with changed template files re-adopts the template once, with the answers that keep
 its content:
@@ -79,8 +165,10 @@ copier recopy --skip-answered --defaults --overwrite --vcs-ref vX.Y.Z --data-fil
 ```
 
 `answers.yml` holds `scopes`, `scope_descriptions`, `extra_labels` and `required_checks` with the
-values of the labels and the required checks of the repository. For example, a repository with the
-label `needs-review` of its own workflow keeps it with:
+values of the labels and the required checks of the repository. When a repository has a publish
+workflow and its `.copier-answers.yml` holds no `release_publish_permissions`, `answers.yml` gives
+it too, else the recopy renders no call of the workflow ("Publish workflow"). For example, a
+repository with the label `needs-review` of its own workflow keeps it with:
 
 ```yaml
 extra_labels:
@@ -167,6 +255,13 @@ checks the rendered files:
   template (also in `.copier-answers.yml`), and the required checks: each check of
   `required_checks` and the title check, which is the name of the job of the caller and the name
   of the job of `pr-title.yml` of this repository,
+- the publish call: with no answer `release_publish_permissions`, the release caller has no job
+  `publish` and `.copier-answers.yml` no key of the answer. With the answer, the whole job, with its
+  condition, permissions and inputs and with no secret, and the answer in `.copier-answers.yml`.
+  actionlint checks the inputs against a `publish.yml` of a git repository, zizmor reports nothing,
+  and the reusable release workflow of this repository declares each output that the caller reads,
+- that a `copier update` which adds the answer, and then the update to the next tag, keep the job
+  `publish` and its permissions,
 - each caller of a reusable workflow of `dan-petty/github-workflows`: a commit SHA of 40
   characters, with the tag (`template_ref`, else `_commit`) in a comment, and no bare tag, and no
   caller of a workflow of `dan-petty/infra`,
@@ -187,7 +282,10 @@ checks the rendered files:
   not plain YAML text, a description of an unknown scope, and a description that is not a text of
   1 to 100 characters with no `"` or `\`,
 - that Copier refuses each extra label of the rules of `extra_labels` ("Render a repository"), with
-  the message of its validator.
+  the message of its validator,
+- that the render fails with the message of the release caller for publish permissions that are not
+  a mapping, a name that is not a permission name, and an access other than `read`, `write` or
+  `none`, and that `copier recopy` fails for such a stored answer.
 
 ```sh
 mise exec -- tests/test-repository-template.sh

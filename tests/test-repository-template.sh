@@ -27,12 +27,20 @@
 #     each file of the template. `copier update` (as Renovate runs it) and `copier recopy
 #     --overwrite` (the re-adoption of a repository with changed template files) give no conflict,
 #     keep each file of _skip_if_exists, and give each other file the render of the next tag,
+#   - the publish call of the answer release_publish_permissions: with no answer the release caller
+#     has no job publish and .copier-answers.yml no key of the answer. With the answer the job calls
+#     .github/workflows/publish.yml of the repository with those permissions, only in a run that
+#     creates a release, also when the release job then fails. actionlint checks the inputs of the
+#     call against such a workflow, zizmor reports nothing, the reusable release workflow declares
+#     each output that the caller reads, and a later `copier update` keeps the job,
 #   - that a render of a template folder with no git fails with a message, and writes no `@None`,
 #   - that this repository holds each workflow that a caller calls as a reusable workflow, with
 #     each secret that the release caller passes,
 #   - that Copier refuses a scope that is not a lowercase name, a check name that is not plain, a
-#     scope description of an unknown scope, or that is not a plain text of 1 to 100 characters, and
-#     an extra label that is a label of the template or that GitHub or the YAML file cannot hold.
+#     scope description of an unknown scope, or that is not a plain text of 1 to 100 characters,
+#     and an extra label that is a label of the template or that GitHub or the YAML file cannot hold,
+#   - that the render fails for publish permissions that are not a mapping of a permission to read,
+#     write or none, also for a stored answer of `copier recopy`.
 # Run it from the repository root after `uv sync --frozen`: `mise exec -- tests/test-repository-template.sh`.
 # npx installs the Renovate release of RENOVATE_VERSION with the Node of mise.toml, and runs no
 # install script of a package. check-jsonschema downloads the release-please schemas from GitHub.
@@ -174,6 +182,11 @@ required() {
     | .parameters.required_status_checks[].context] | join(",")' "$work/$1/github/repository.yaml"
 }
 
+# jobs_of NAME WORKFLOW: the id of each job of the workflow WORKFLOW of $work/NAME, on one line.
+jobs_of() {
+  yq -r '[.jobs | keys | .[]] | join(" ")' "$work/$1/.github/workflows/$2"
+}
+
 # uses NAME WORKFLOW: the `uses` of each job of the workflow WORKFLOW of $work/NAME, on one line.
 uses() {
   yq -r '[.jobs[].uses] | join(" ")' "$work/$1/.github/workflows/$2"
@@ -274,6 +287,7 @@ kept='.devops/project.toml
 .github/renovate.json
 .pre-commit-config.yaml
 .release-please-manifest.json
+release-please-config.json
 version.txt'
 gitq -C "$work/tag" init --quiet
 gitq -C "$work/tag" add --all
@@ -285,6 +299,9 @@ mv "$work/renovate.json" "$work/tag/.github/renovate.json"
 printf '  - repo: local\n    hooks: []\n' >>"$work/tag/.pre-commit-config.yaml"
 printf '{\n  ".": "1.4.0"\n}\n' >"$work/tag/.release-please-manifest.json"
 printf '1.4.0\n' >"$work/tag/version.txt"
+jq '.draft = true | ."force-tag-creation" = true' "$work/tag/release-please-config.json" \
+  >"$work/release-please-config.json"
+mv "$work/release-please-config.json" "$work/tag/release-please-config.json"
 gitq -C "$work/tag" commit --quiet --all -m "the content of the repository"
 while read -r file; do
   case "$file" in
@@ -350,6 +367,43 @@ check "scope: copier update" copier update --quiet --skip-answered --defaults --
   --data scopes=api "$work/scope"
 expect "scope: the scopes of the title caller" "api ci deps docs main spec" "$(title_scopes scope)"
 expect "scope: each caller keeps the commit of its tag" "$(pins "$work/tag")" "$(pins "$work/scope")"
+
+# A repository adds the publish call with `copier update` at its own tag, and then takes the next
+# release as Renovate does. The release caller keeps the job publish and its permissions, and
+# release-please-config.json keeps the content of the repository.
+cp -R "$work/tag" "$work/adopt"
+check "adopt: copier update with the answer" copier update --quiet --skip-answered --defaults \
+  --vcs-ref=:current: --data 'release_publish_permissions={contents: write}' "$work/adopt"
+expect "adopt: the jobs of the release caller" "release publish" "$(jobs_of adopt release.yml)"
+gitq -C "$work/adopt" add --all
+gitq -C "$work/adopt" commit --quiet --allow-empty -m "the publish call"
+check "adopt: copier update to the next release" copier update --quiet --skip-answered --defaults \
+  --vcs-ref v1.1.0 "$work/adopt"
+expect "adopt: no conflict" "" "$(conflicts "$work/adopt")"
+expect "adopt: the permissions of the publish job after the next release" '{"contents":"write"}' \
+  "$(yq -o=json -I=0 '.jobs.publish.permissions' "$work/adopt/.github/workflows/release.yml")"
+# shellcheck disable=SC2086 # Each line of $kept is one path.
+expect "adopt: each file of the repository keeps its content" "" \
+  "$(git -C "$work/adopt" status --porcelain --untracked-files=all -- $kept)"
+
+# A stored answer that the template refuses stops `copier recopy`. Copier discards a stored answer
+# that a validator of copier.yml refuses, and the render then has no job publish.
+sed -i 's/contents: write$/contents: wrtie/' "$work/adopt/.copier-answers.yml"
+gitq -C "$work/adopt" add --all
+gitq -C "$work/adopt" commit --quiet -m "a stored answer with a wrong access"
+cases=$((cases + 1))
+if copier recopy --quiet --skip-answered --defaults --overwrite --vcs-ref v1.1.0 "$work/adopt" \
+  >"$work/stored.log" 2>&1; then
+  echo "FAIL copier recopy stops at a stored answer that the template refuses"
+  echo "     jobs of the release caller: $(jobs_of adopt release.yml)"
+  failures=$((failures + 1))
+elif ! grep -q 'The answer release_publish_permissions' "$work/stored.log"; then
+  echo "FAIL copier recopy stops at a stored answer that the template refuses: the message is missing"
+  tail -n 3 "$work/stored.log" | sed 's/^/     /'
+  failures=$((failures + 1))
+else
+  echo "ok   copier recopy stops at a stored answer that the template refuses"
+fi
 
 # A template folder that is not a git repository gives Copier no commit (_copier_conf.vcs_ref_hash
 # is None). The render fails with a message, and writes no caller with `@None`.
@@ -446,6 +500,73 @@ expect "the release caller passes each secret of the reusable release workflow" 
     "$root/.github/workflows/release.yml")" \
   "$(yq -r '.jobs.release.secrets | select(tag == "!!map") | keys | join(" ")' \
     "$work/simple/.github/workflows/release.yml")"
+# With no answer release_publish_permissions, the release caller has only the job release, and
+# .copier-answers.yml holds no key of the answer, so such a repository renders as before.
+expect "simple: the jobs of the release caller" "release" "$(jobs_of simple release.yml)"
+expect "simple: no release_publish_permissions in .copier-answers.yml" "false" \
+  "$(yq -r 'has("release_publish_permissions")' "$work/simple/.copier-answers.yml")"
+
+# With the answer, the release caller also calls the publish workflow of the repository, a file that
+# the template does not render. The test writes it into a git repository, as a repository holds it,
+# so actionlint checks the inputs of the call against the workflow.
+render publish release_flow=true \
+  'release_publish_permissions={packages: write, contents: write, id-token: write}'
+expect "publish: files" "$(printf '%s\n%s\nversion.txt\n' "$common" "$release" | LC_ALL=C sort)" \
+  "$(files "$work/publish")"
+gitq -C "$work/publish" init --quiet
+cat >"$work/publish/.github/workflows/publish.yml" <<'EOF'
+name: Publish
+
+on:
+  workflow_call:
+    inputs:
+      tag-name:
+        required: true
+        type: string
+      sha:
+        required: true
+        type: string
+
+permissions: {}
+
+jobs:
+  assets:
+    name: Assets
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write # Attach the files to the release.
+    steps:
+      - name: Report the release
+        env:
+          TAG: ${{ inputs.tag-name }}
+          SHA: ${{ inputs.sha }}
+        run: echo "$TAG $SHA"
+EOF
+validate publish
+check "publish: zizmor" zizmor --offline "$work/publish/.github/"
+expect "publish: the jobs of the release caller" "release publish" "$(jobs_of publish release.yml)"
+# The whole job: the call has no secret, and runs only in a run that creates a release, also when
+# the release job fails after it creates the release.
+# shellcheck disable=SC2016 # The expressions of GitHub Actions, not of the shell.
+expect "publish: the publish job" \
+  '{"name":"Publish","needs":"release","if":"${{ !cancelled() && needs.release.outputs.release_created == '\''true'\'' }}","uses":"./.github/workflows/publish.yml","permissions":{"contents":"write","id-token":"write","packages":"write"},"with":{"tag-name":"${{ needs.release.outputs.tag_name }}","sha":"${{ needs.release.outputs.sha }}"}}' \
+  "$(yq -o=json -I=0 '.jobs.publish' "$work/publish/.github/workflows/release.yml")"
+expect "publish: the release job gets no permission" "{}" \
+  "$(yq -o=json -I=0 '.jobs.release.permissions' "$work/publish/.github/workflows/release.yml")"
+expect "publish: the permissions in .copier-answers.yml" \
+  '{"contents":"write","id-token":"write","packages":"write"}' \
+  "$(yq -o=json -I=0 '.release_publish_permissions | sort_keys(.)' "$work/publish/.copier-answers.yml")"
+# actionlint cannot check an output of a workflow of another repository, and an output that the
+# reusable workflow does not declare is empty: a checkout of an empty ref takes the commit of the run.
+read_outputs="$(yq -o=json '.jobs' "$work/publish/.github/workflows/release.yml" |
+  jq -r '.. | strings | scan("needs\\.release\\.outputs\\.([A-Za-z0-9_-]+)") | .[0]' | LC_ALL=C sort -u)"
+expect "publish: the outputs that the release caller reads" "release_created sha tag_name" \
+  "$(echo "$read_outputs" | xargs)"
+for output in $read_outputs; do
+  check "publish: the reusable release workflow declares the output $output" \
+    yq -e ".on.workflow_call.outputs | has(\"$output\")" "$root/.github/workflows/release.yml"
+done
+
 check "release workflow enables auto-merge on the release pull request" \
   yq -e '.jobs.release-please.steps[] | select(.name == "Enable auto-merge on the release pull request")' \
   "$root/.github/workflows/release.yml"
@@ -497,6 +618,29 @@ for data in 'extra_labels={scope/docs: {color: DCDCD6, description: "The docs"}}
     failures=$((failures + 1))
   elif ! grep -q "Validation error for question 'extra_labels'" "$work/refused.log"; then
     echo "FAIL copier refuses $data: the message of the validator of extra_labels is missing"
+    tail -n 3 "$work/refused.log" | sed 's/^/     /'
+    failures=$((failures + 1))
+  else
+    echo "ok   copier refuses $data"
+  fi
+  rm -rf "$work/refused"
+done
+
+# The template refuses publish permissions that are not a mapping, a name that is not a permission
+# name, and an access other than read, write or none, with its message.
+for data in 'release_publish_permissions=[contents]' 'release_publish_permissions=write-all' \
+  'release_publish_permissions=[]' 'release_publish_permissions=null' \
+  'release_publish_permissions={Contents: write}' \
+  'release_publish_permissions={"contents: write\n      x": write}' \
+  'release_publish_permissions={contents: admin}' 'release_publish_permissions={contents: true}' \
+  'release_publish_permissions={contents: {write: true}}'; do
+  cases=$((cases + 1))
+  if copier copy --quiet --defaults --vcs-ref HEAD --data "template_ref=$ref" --data release_flow=true \
+    --data "$data" "$root" "$work/refused" >"$work/refused.log" 2>&1; then
+    echo "FAIL copier refuses $data"
+    failures=$((failures + 1))
+  elif ! grep -q 'The answer release_publish_permissions' "$work/refused.log"; then
+    echo "FAIL copier refuses $data: the message of the template is missing"
     tail -n 3 "$work/refused.log" | sed 's/^/     /'
     failures=$((failures + 1))
   else

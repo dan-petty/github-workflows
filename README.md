@@ -299,9 +299,15 @@ jobs:
 | --- | --- |
 | `release_created` | `true` when the run created the release of the root package, else empty. |
 | `tag_name` | The tag of that release, such as `v1.2.3`, else empty. |
+| `sha` | The commit of that release, which the tag names, else empty. |
 
 A later job of the caller can publish the release with `needs: release` and
-`if: needs.release.outputs.release_created == 'true'`.
+`if: ${{ !cancelled() && needs.release.outputs.release_created == 'true' }}`. With no
+`!cancelled()`, a release job that fails after it creates the release, such as at the next release
+pull request, skips the later job, and no later run reports that release. A run for a later commit
+can create the release, so the job checks out `ref: ${{ needs.release.outputs.sha }}`, not the
+commit of the run. The caller that the repository template renders can call a publish workflow of the
+repository this way ([templates/README.md](templates/README.md#publish-workflow)).
 
 ### `lint.yml`
 
