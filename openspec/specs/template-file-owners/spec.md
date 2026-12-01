@@ -7,15 +7,15 @@ The owner of each file of the repository template of this repository, so that `c
 ## Requirements
 
 ### Requirement: Each file of the template has one owner
-The template SHALL own each file that it renders, except `.github/renovate.json`, `.pre-commit-config.yaml`, `.devops/project.toml`, `version.txt` and `.release-please-manifest.json`, which the repository owns after the first copy (`_skip_if_exists` of `copier.yml`). `copier update` and `copier recopy --overwrite` SHALL give each file of the template the render of the target tag, keep each file of the repository as it is, and write no conflict marker and no rejected hunk.
+The template SHALL own each file that it renders, except these files of `_skip_if_exists`, which the repository owns after the first copy: `.github/renovate.json`, `.pre-commit-config.yaml`, `.devops/project.toml`, `version.txt`, `.release-please-manifest.json` and `release-please-config.json`. `copier update` and `copier recopy --overwrite` SHALL render each file of the template at the target tag, keep each file of the repository, and write no conflict.
 
 #### Scenario: A copier update of a repository with its own content
-- **WHEN** a render of `v1.0.0` holds its own content in the five files of the repository, the tag `v1.1.0` changes each file of the template, and `copier update --skip-answered --defaults --vcs-ref v1.1.0` runs
-- **THEN** `mise exec -- tests/test-repository-template.sh` finds no conflict, no change in the five files, each other file equal to a render of `v1.1.0`, and each caller pinned to the commit of `v1.1.0`
+- **WHEN** a render of `v1.0.0` holds its own content in the six files of the repository, such as `draft` and `force-tag-creation` in `release-please-config.json`, the tag `v1.1.0` changes each file of the template, and `copier update --skip-answered --defaults --vcs-ref v1.1.0` runs
+- **THEN** `mise exec -- tests/test-repository-template.sh` finds no conflict, no change in the six files, each other file equal to a render of `v1.1.0`, and each caller pinned to the commit of `v1.1.0`
 
 #### Scenario: The re-adoption of a repository with changed template files
 - **WHEN** the same repository also holds a label, a comment and caller pins of another release that the template does not render, and `copier recopy --skip-answered --defaults --overwrite --vcs-ref v1.1.0` runs
-- **THEN** `mise exec -- tests/test-repository-template.sh` finds no conflict, no change in the five files, and each other file equal to a render of `v1.1.0`
+- **THEN** `mise exec -- tests/test-repository-template.sh` finds no conflict, no change in the six files, and each other file equal to a render of `v1.1.0`
 
 ### Requirement: The scope descriptions are an answer
 The template SHALL render the description of a `scope/<scope>` label from the answer `scope_descriptions`, a mapping of a scope to its description, and else the description of the template. Copier SHALL refuse a description of a scope that is not `ci`, `deps`, `docs` or a scope of `scopes`, and a description that is not a text of 1 to 100 characters with no `"` or `\`.

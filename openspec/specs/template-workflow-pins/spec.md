@@ -7,7 +7,7 @@ The form of each caller of a reusable workflow of this repository that the repos
 ## Requirements
 
 ### Requirement: The template pins each caller to the commit of the rendered tag
-Each caller of a reusable workflow that the repository template renders SHALL be `uses: dan-petty/github-workflows/.github/workflows/<workflow>.yml@<sha> # <tag>`. `<tag>` is the tag that Copier renders (`template_ref`, else `_commit`), and `<sha>` is the commit that Copier renders (`_copier_conf.vcs_ref_hash`). No rendered caller SHALL hold a bare tag, and no rendered file SHALL call a workflow of `dan-petty/infra`.
+Each caller of a reusable workflow of this repository that the repository template renders SHALL be `uses: dan-petty/github-workflows/.github/workflows/<workflow>.yml@<sha> # <tag>`. `<tag>` is the tag that Copier renders (`template_ref`, else `_commit`), and `<sha>` is the commit that Copier renders (`_copier_conf.vcs_ref_hash`). No rendered caller SHALL hold a bare tag, and no rendered file SHALL call a workflow of `dan-petty/infra`.
 
 #### Scenario: Each answer set renders a commit SHA and the tag
 - **WHEN** Copier renders the working tree with each answer set of the template test
@@ -23,7 +23,7 @@ Each caller of a reusable workflow that the repository template renders SHALL be
 
 #### Scenario: This repository holds each called workflow
 - **WHEN** Copier renders the working tree with the release flow on
-- **THEN** `mise exec -- tests/test-repository-template.sh` finds each called workflow in `.github/workflows/` of this repository with `on: workflow_call`, and each secret that the release caller passes
+- **THEN** `mise exec -- tests/test-repository-template.sh` finds each called workflow of this repository in `.github/workflows/` with `on: workflow_call`, and each secret that the release caller passes
 
 #### Scenario: A supply-chain check of the render
 - **WHEN** `mise exec -- zizmor --offline` checks the workflows of a render of a release tag
