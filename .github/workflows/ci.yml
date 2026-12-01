@@ -44,6 +44,7 @@ jobs:
       pull-requests: read
     outputs:
       k8s: ${{ steps.filter.outputs.k8s }}
+      opentofu: ${{ steps.filter.outputs.opentofu }}
       yaml: ${{ steps.filter.outputs.yaml }}
       template: ${{ steps.filter.outputs.template }}
       private-data: ${{ steps.filter.outputs.private-data }}
@@ -78,6 +79,12 @@ jobs:
               - tests/test-k8s-validate.sh
               - tests/test-kube-linter-config.sh
               - tests/fixtures/**
+            opentofu:
+              - *tools
+              - .github/workflows/opentofu.yml
+              - scripts/opentofu-check.sh
+              - tests/fixtures/opentofu/**
+              - tests/test-opentofu-check.sh
             yaml:
               - *python
               - .yamllint.yaml
@@ -233,6 +240,57 @@ jobs:
         timeout-minutes: 5
         run: mise exec -- tests/test-k8s-validate.sh
 
+  # GitHub names the check of this job "OpenTofu run / OpenTofu" when it runs, and "OpenTofu run" when
+  # it is skipped, so no ruleset can require it under one name. The job gate reports its result. The
+  # fixture is a module with one example, and the job runs its test script with the inputs.
+  opentofu:
+    name: OpenTofu run
+    needs: changes
+    if: >-
+      !cancelled() && (github.event_name == 'workflow_dispatch' || needs.changes.outputs.opentofu == 'true')
+    permissions:
+      contents: read
+    uses: ./.github/workflows/opentofu.yml
+    with:
+      directory: tests/fixtures/opentofu
+      examples: tests/fixtures/opentofu/examples/*
+      tflint-config: tests/fixtures/opentofu/.tflint.hcl
+      trivy-ignorefile: tests/fixtures/opentofu/.trivyignore.yaml
+      test-script: tests/fixtures/opentofu/test.sh
+
+  opentofu-script:
+    name: OpenTofu script
+    needs: changes
+    if: >-
+      !cancelled() && (github.event_name == 'workflow_dispatch' || needs.changes.outputs.opentofu == 'true')
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install mise
+        uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
+        with:
+          version: "2026.12.0"
+          install: false
+          cache: false
+
+      - name: Install OpenTofu, tflint and trivy
+        timeout-minutes: 3
+        run: mise install --locked opentofu tflint trivy
+
+      # The test runs the steps of scripts/opentofu-check.sh on the fixture of tests/fixtures/opentofu/
+      # and on copies of it with one defect each (tests/test-opentofu-check.sh).
+      - name: Test scripts/opentofu-check.sh
+        timeout-minutes: 5
+        run: mise exec -- tests/test-opentofu-check.sh
+
   yaml:
     name: YAML
     needs: changes
@@ -320,6 +378,8 @@ jobs:
       - k8s-validate
       - k8s-config
       - k8s-script
+      - opentofu
+      - opentofu-script
       - yaml
       - template
       - workflows
@@ -334,5 +394,6 @@ jobs:
         uses: re-actors/alls-green@b5b5b37504aa4183270bd3d855c52a67f212be35 # v1.3.0
         with:
           allowed-skips: >-
+            opentofu, opentofu-script,
             changes, private-data-rules, k8s-validate, k8s-config, k8s-script, yaml, template
           jobs: ${{ toJSON(needs) }}
