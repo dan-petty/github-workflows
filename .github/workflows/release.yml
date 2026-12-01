@@ -121,10 +121,13 @@ jobs:
           client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
           private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
           # The token gets only what release-please-action documents: the release pull request,
-          # its labels, the CHANGELOG.md and version commits, the tag and the GitHub release.
+          # its labels, the CHANGELOG.md and version commits, the tag and the GitHub release. The token
+          # also gets the workflows permission, because GitHub refuses to create the release tag of a
+          # commit whose workflow files differ from main without it.
           permission-contents: write
           permission-issues: write
           permission-pull-requests: write
+          permission-workflows: write
 
       # The action reads the release type of each package from the config file. Its input
       # release-type would make it ignore the config file and the manifest file, so the workflow does
