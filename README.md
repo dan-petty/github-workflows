@@ -18,13 +18,13 @@ each of these values ("Private-data guard").
 
 | Path | Content |
 | --- | --- |
-| `.github/workflows/` | The reusable workflows `k8s-validate.yml`, `lint.yml`, `pr-title.yml`, `private-data.yml` and `release.yml`, CI (`ci.yml`), and the callers of this repository: the title check (`pr-title-caller.yml`) and the releases (`release-caller.yml`). |
+| `.github/workflows/` | The reusable workflows `ansible.yml`, `k8s-validate.yml`, `lint.yml`, `pr-title.yml`, `private-data.yml` and `release.yml`, CI (`ci.yml`), and the callers of this repository: the title check (`pr-title-caller.yml`) and the releases (`release-caller.yml`). |
 | `scripts/` | The scripts that the reusable workflows `k8s-validate.yml` (`k8s-validate.sh` and `run-checks.sh`) and `private-data.yml` (`private-data-scan.sh`) run. |
 | `.kube-linter.yaml` | The shared kube-linter config of `k8s-validate.yml`. |
 | `.gitleaks.toml` | The shared rules of the private-data guard ("Private-data guard"). |
 | `.pre-commit-hooks.yaml` | The pre-commit hook of the private-data guard ("Pre-commit hooks"). |
 | `copier.yml`, `templates/` | The Copier template of a new repository (`templates/repository/`) and the schema of its settings baseline ([templates/README.md](templates/README.md)). |
-| `tests/` | The test of each script and of the template. `tests/fixtures/` holds the Kustomize root, the Helm chart and the repository checks that CI gives to `k8s-validate.yml`. |
+| `tests/` | The test of each script and of the template. `tests/fixtures/` holds the Kustomize root, the Helm chart and the repository checks that CI gives to `k8s-validate.yml`, and the Ansible collection that CI gives to `ansible.yml`. |
 | `openspec/` | The specs of the workflows and of the template, and the archived changes. |
 
 ## Pin a release
@@ -115,14 +115,14 @@ that calls it gives the permissions that the called job needs: a called workflow
 them. Each workflow runs the actions and the tools of its own commit, so a caller gets the versions
 of its tag. This repository calls each workflow of its own commit, so its checks test them:
 `ci.yml` calls `k8s-validate.yml` with the fixtures of `tests/fixtures/`, calls `private-data.yml`
-and calls `lint.yml`,
+calls `lint.yml` and calls `ansible.yml` with the fixture of `tests/fixtures/ansible/`,
 `pr-title-caller.yml` calls `pr-title.yml` and `release-caller.yml` calls `release.yml`. The
 workflow `lint.yml` runs [zizmor](https://docs.zizmor.sh/) over the workflows: each action has a
 pin to a commit SHA, no job gets more permissions than it needs and no call passes
 `secrets: inherit`. `.github/zizmor.yml` holds its settings.
 
-`k8s-validate.yml`, `lint.yml`, `pr-title.yml` and `private-data.yml` take the input `runs-on`, the
-runner label of the called job.
+`ansible.yml`, `k8s-validate.yml`, `lint.yml`, `pr-title.yml` and `private-data.yml` take the input
+`runs-on`, the runner label of the called job.
 Empty, the default, selects the GitHub-hosted runner `ubuntu-26.04`. A `workflow_call` input is a
 boolean, a number or a string, so the input names one label, such as the name of a runner scale set.
 A caller with the runner name in the variable `RUNNER` passes `runs-on: ${{ vars.RUNNER }}`: when
@@ -519,6 +519,59 @@ actionlint knows it, keep the form `./` and ignore the rule for the file that ho
 | --- | --- |
 | `runs-on` | The runner label of the job. Empty selects `ubuntu-26.04` ("Call the reusable workflows"). |
 
+### `ansible.yml`
+
+`.github/workflows/ansible.yml` (`on: workflow_call`) checks an Ansible project. The workflow pins
+the actions and the mise program. It holds no tool version: mise installs uv at the version and
+checksum of the `mise.lock` of the caller, and uv installs ansible-core, ansible-lint and the other
+Python tools at the versions and hashes of the `uv.lock` of the caller. So the package managers of
+the caller keep the versions, and the `mise.toml` of the caller must name `uv`. The job runs these
+steps, each one only when its input asks for it:
+
+| Step | Command | Input |
+| --- | --- | --- |
+| Install the Python tools | `make <setup-target>`, else `uv sync --locked` | `setup-target` |
+| Check | `make <check-targets>`, else `ansible-lint` in `lint-directory` | `check-targets`, `lint-directory` |
+| Build the collection | `ansible-galaxy collection build`, and a check that it wrote an archive | `collection-directory` |
+| Test | the script, run from `working-directory` | `test-script` |
+
+Work that only the caller does, such as a lint wrapper, the install of the collections of a
+requirements file or a test play, is a make target or a script of the caller. The workflow copies no
+caller logic. The job puts the `.venv/bin` folder of `working-directory` on `PATH` for each step.
+It runs shellcheck on no script, because `lint.yml` checks each `*.sh` file that git tracks: a caller
+of both calls `lint.yml` for the scripts and this workflow for the Ansible content.
+
+```yaml
+permissions: {}
+
+jobs:
+  ansible:
+    name: Ansible
+    uses: dan-petty/github-workflows/.github/workflows/ansible.yml@<sha> # vX.Y.Z
+    permissions:
+      contents: read
+    with:
+      lint-directory: ansible
+      collection-directory: ansible
+      test-script: tests/test-ansible-collection.sh
+```
+
+The check of the caller above has the name `Ansible / Ansible`. A caller that keeps its checks in
+make targets passes `setup-target: install-ansible` and `check-targets: syntax ansible-lint`.
+
+| Input | Content |
+| --- | --- |
+| `runs-on` | The runner label of the job. Empty selects `ubuntu-26.04` ("Call the reusable workflows"). |
+| `working-directory` | The folder of `pyproject.toml` and `uv.lock`, in which each command runs. Default `.`. |
+| `setup-target` | The make target that installs the tools and the other dependencies. Empty runs `uv sync --locked`. |
+| `check-targets` | The make targets of the checks, separated by spaces. Empty runs ansible-lint. |
+| `lint-directory` | The folder, relative to `working-directory`, in which ansible-lint runs when `check-targets` is empty. Default `.`. |
+| `collection-directory` | The folder of the collection (`galaxy.yml`) to build. Empty builds nothing. |
+| `test-script` | The path of the executable test script of the caller. Empty runs none. |
+
+The job sets `UV_MANAGED_PYTHON=1`, so uv runs its own CPython build and never the Python of the
+runner image. Each step has a timeout of 5 minutes at most, and the job has one of 15 minutes.
+
 ## Repository template
 
 `copier.yml` and `templates/repository/` are the Copier template of a new repository.
@@ -570,6 +623,8 @@ To run a job locally, run its command from the repository root:
 | Private-data guard / Scan | `mise exec -- scripts/private-data-scan.sh dir .` |
 | Private-data rules | `mise exec -- tests/test-private-data-scan.sh` |
 | K8s run | `KUSTOMIZE_ROOTS=tests/fixtures/k8s/tests/example HELM_CHARTS=tests/fixtures/charts/example PROMTOOL_RULES=tests/fixtures/k8s/components/example/rules/example.rules.yaml mise exec -- scripts/k8s-validate.sh all` |
+| Ansible / Ansible | In `tests/fixtures/ansible/`: `uv sync --locked`, then `cd collection && ../.venv/bin/ansible-lint`, then `PATH="$PWD/.venv/bin:$PATH" ./test.sh` |
+| Ansible targets / Ansible | In `tests/fixtures/ansible/`: `make install syntax lint` |
 | kube-linter config | `mise exec -- tests/test-kube-linter-config.sh` |
 | K8s script | `mise exec -- tests/test-k8s-validate.sh` |
 | Workflows / Lint | `mise exec -- actionlint`, `git ls-files -z '*.sh' \| xargs -0 -r mise exec -- shellcheck`, `mise exec -- zizmor --offline .github/`, `git ls-files -z '*.yaml' '*.yml' \| xargs -0 -r .venv/bin/yamllint --strict` and `mise exec -- node_modules/.bin/renovate-config-validator --strict` |

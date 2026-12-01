@@ -1,0 +1,15 @@
+# The Python tools of the fixture of ansible.yml, as a caller keeps them. `uv sync --locked` installs
+# them into .venv at the versions of uv.lock. After a change of a version here, run `uv lock`.
+[project]
+name = "ansible-fixture"
+version = "0"
+description = "A small Ansible collection that the CI of the reusable workflow ansible.yml checks"
+requires-python = ">=3.15.2,<3.16"
+dependencies = ["ansible-core==2.22.1"]
+
+[dependency-groups]
+dev = ["ansible-lint==26.11.1"]
+
+[tool.uv]
+# The fixture is not a Python package: uv installs the dependencies only.
+package = false

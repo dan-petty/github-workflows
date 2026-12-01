@@ -44,6 +44,7 @@ jobs:
       pull-requests: read
     outputs:
       k8s: ${{ steps.filter.outputs.k8s }}
+      ansible: ${{ steps.filter.outputs.ansible }}
       template: ${{ steps.filter.outputs.template }}
       private-data: ${{ steps.filter.outputs.private-data }}
 
@@ -79,6 +80,10 @@ jobs:
               - tests/test-run-checks.sh
               - tests/test-kube-linter-config.sh
               - tests/fixtures/**
+            ansible:
+              - *tools
+              - .github/workflows/ansible.yml
+              - tests/fixtures/ansible/**
             template:
               - *python
               - package.json
@@ -184,6 +189,39 @@ jobs:
         check-tool
         check-setup 1
         scripts/check-script.sh
+
+  # The shared Ansible checks, which other repositories also call (README.md, "ansible.yml"). The
+  # first call runs the default checks on the fixture collection: ansible-lint, the build of the
+  # collection and a test script. The second call runs make targets of the fixture. GitHub names
+  # each check "Ansible / Ansible" or "Ansible targets / Ansible" when it runs, and only the caller
+  # job name when it is skipped, so no ruleset can require it under one name. The job gate reports
+  # their result.
+  ansible:
+    name: Ansible
+    needs: changes
+    if: >-
+      !cancelled() && (github.event_name == 'workflow_dispatch' || needs.changes.outputs.ansible == 'true')
+    permissions:
+      contents: read
+    uses: ./.github/workflows/ansible.yml
+    with:
+      working-directory: tests/fixtures/ansible
+      lint-directory: collection
+      collection-directory: collection
+      test-script: test.sh
+
+  ansible-targets:
+    name: Ansible targets
+    needs: changes
+    if: >-
+      !cancelled() && (github.event_name == 'workflow_dispatch' || needs.changes.outputs.ansible == 'true')
+    permissions:
+      contents: read
+    uses: ./.github/workflows/ansible.yml
+    with:
+      working-directory: tests/fixtures/ansible
+      setup-target: install
+      check-targets: syntax lint
 
   k8s-config:
     name: kube-linter config
@@ -307,6 +345,8 @@ jobs:
       - private-data-rules
       - k8s-validate
       - k8s-repository-checks
+      - ansible
+      - ansible-targets
       - k8s-config
       - k8s-script
       - template
@@ -322,5 +362,6 @@ jobs:
         uses: re-actors/alls-green@b5b5b37504aa4183270bd3d855c52a67f212be35 # v1.3.0
         with:
           allowed-skips: >-
-            changes, private-data-rules, k8s-validate, k8s-repository-checks, k8s-config, k8s-script, template
+            changes, private-data-rules, k8s-validate, k8s-repository-checks, ansible, ansible-targets, k8s-config,
+            k8s-script, template
           jobs: ${{ toJSON(needs) }}

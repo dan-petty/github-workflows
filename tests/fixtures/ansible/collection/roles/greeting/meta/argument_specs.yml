@@ -1,0 +1,9 @@
+---
+argument_specs:
+  main:
+    short_description: Print a greeting.
+    options:
+      greeting_name:
+        type: str
+        default: world
+        description: The name to greet.
