@@ -130,6 +130,21 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Install mise
+        uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
+        with:
+          version: "2026.12.0"
+          install: false
+          cache: false
+
+      - name: Install yq and jq
+        timeout-minutes: 3
+        run: mise install --locked yq jq
+
+      - name: Test the scripts of the workflow
+        timeout-minutes: 2
+        run: mise exec -- tests/test-changes-steps.sh
+
       - name: Compare the output of the calls with the event
         timeout-minutes: 2
         env:

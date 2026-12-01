@@ -24,7 +24,7 @@ each of these values ("Private-data guard").
 | `.gitleaks.toml` | The shared rules of the private-data guard ("Private-data guard"). |
 | `.pre-commit-hooks.yaml` | The pre-commit hook of the private-data guard ("Pre-commit hooks"). |
 | `copier.yml`, `templates/` | The Copier template of a new repository (`templates/repository/`) and the schema of its settings baseline ([templates/README.md](templates/README.md)). |
-| `tests/` | The test of each script, of the output of `changes.yml` and of the template. `tests/fixtures/` holds the Kustomize root and the Helm chart that CI gives to `k8s-validate.yml`. |
+| `tests/` | The test of each script, of the steps and the output of `changes.yml` and of the template. `tests/fixtures/` holds the Kustomize root and the Helm chart that CI gives to `k8s-validate.yml`. |
 | `openspec/` | The specs of the workflows and of the template, and the archived changes. |
 
 ## Pin a release
@@ -163,6 +163,11 @@ With `all-when-not-pull-request: true`, a push and a merge group give each filte
 comparison, as the other events do. The commits of a push must be inside `fetch-depth`: a push of
 more commits fails the job, as it fails the checkout and the action in a job of the caller.
 
+A push of a tag has no base either, so each filter is `true`. The calling job has no condition: a
+skipped job gives an empty output, and `fromJSON('')` is an error. The REST API lists at most 3000
+files of a pull request, and a push whose `before` commit is not in the history (a force-push) fails
+the job.
+
 The calling job grants `contents: read` and `pull-requests: read`. A called workflow cannot raise
 the permissions of its caller, so a call with no grant under `permissions: {}` fails at startup. The
 job runs `jq`, which each GitHub-hosted runner holds. A self-hosted runner needs `jq`, git, and
@@ -212,7 +217,7 @@ requires a job after the filter. Require the gate job of the caller.
 
 | Input | Content |
 | --- | --- |
-| `filters` | Required. The filters as YAML text, in the format of dorny/paths-filter. Anchors and aliases work. The text is not the path of a file, and no filter is named `changes`. |
+| `filters` | Required. The filters as YAML text, in the format of dorny/paths-filter. Anchors and aliases work. The text is not the path of a file, and a filter named `changes` fails the job. |
 | `predicate-quantifier` | `some` (the default: a file matches a filter when it matches one pattern), `every` or `some-with-excludes`. |
 | `all-when-not-pull-request` | `false` by default. `true` gives each filter as `true` for each event that is not a pull request. |
 | `fetch-depth` | The commits that the checkout of a push or a merge group fetches. The default is `20`. `0` fetches all commits. |
@@ -568,7 +573,7 @@ To run a job locally, run its command from the repository root:
 
 | Job | Command |
 | --- | --- |
-| Changes output | `tests/test-changes-output.sh EVENT DEFAULT ALL` with the outputs of the two fixture calls ([`changes.yml`](#changesyml)) |
+| Changes output | `mise exec -- tests/test-changes-steps.sh`, and `tests/test-changes-output.sh EVENT DEFAULT ALL` with the outputs of the two fixture calls ([`changes.yml`](#changesyml)) |
 | Private-data guard / Scan | `mise exec -- scripts/private-data-scan.sh dir .` |
 | Private-data rules | `mise exec -- tests/test-private-data-scan.sh` |
 | K8s run | `KUSTOMIZE_ROOTS=tests/fixtures/k8s/tests/example HELM_CHARTS=tests/fixtures/charts/example PROMTOOL_RULES=tests/fixtures/k8s/components/example/rules/example.rules.yaml mise exec -- scripts/k8s-validate.sh all` |

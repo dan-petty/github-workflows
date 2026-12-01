@@ -8,7 +8,7 @@ Six repositories of dan-petty run dorny/paths-filter in a job of their own (#83)
 - The workflow holds the rules for the event. A pull request uses the API and no checkout. A push and a merge group use git with the history of `fetch-depth`. Each other event, and a push or merge group with `all-when-not-pull-request`, gives each filter as true. So no caller needs a condition for a manual run.
 - When the job fails, the output is `{}`, so each filter reads as null and a job with the condition `fromJSON(...).<filter>` is skipped.
 - `ci.yml` calls the workflow in the job `changes`, in place of the job that ran the action. The conditions of the check jobs read the output. Two fixture calls and the job `changes-output` compare the output with the result of the event (`tests/test-changes-output.sh`). The gate needs the three new jobs.
-- The README describes the workflow, its inputs, its output and a caller.
+- `tests/test-changes-steps.sh` runs the scripts of the two steps of the workflow with no runner. The README describes the workflow, its inputs, its output and a caller.
 
 ## Capabilities
 - `shared-workflow-changes` (new): the reusable workflow, its inputs, its output and its self-call.

@@ -23,7 +23,8 @@ name: Changes
 #         !cancelled() && fromJSON(needs.changes.outputs.changes).k8s
 #
 # The calling job must grant contents: read and pull-requests: read. A called workflow cannot raise the
-# permissions of its caller, so without the grant the run fails at startup. The check of the caller
+# permissions of its caller, so without the grant the run fails at startup. The calling job must also
+# run on each event: a skipped job gives an empty output, and fromJSON('') is an error. The check of the caller
 # above has the name "Changes / Changes".
 #
 # The workflow reads the changed files of each event in one way, and the caller needs no condition for
@@ -34,7 +35,8 @@ name: Changes
 #   repository with the history of the input fetch-depth. A push of more commits than that depth fails
 #   the job, as it fails a job that checks out the repository itself.
 # - Each other event, such as a manual run or a schedule, has no base to compare with: each filter is
-#   true. The input all-when-not-pull-request gives the same result for a push and a merge group.
+#   true. So is the push of a tag, which has no base either. The input all-when-not-pull-request gives
+#   the same result for a push and a merge group.
 # - dorny/paths-filter runs in each case, and the result step turns its outputs into one JSON object.
 #   With no comparison, the job gives the action the base HEAD, which lists no changed file, so the
 #   action reads the names of the filters from its own parser of the YAML text, and the result step
@@ -49,7 +51,7 @@ on:
       filters:
         description: >-
           The filters as YAML text, in the format of dorny/paths-filter: each key is a filter name,
-          and its value is a list of glob patterns. A name cannot be changes. The text is not the path
+          and its value is a list of glob patterns. A filter named changes fails the job. The text is not the path
           of a file.
         type: string
         required: true
@@ -109,6 +111,7 @@ jobs:
         timeout-minutes: 1
         env:
           EVENT: ${{ github.event_name }}
+          REF_TYPE: ${{ github.ref_type }}
           ALL_WHEN_NOT_PULL_REQUEST: ${{ inputs.all-when-not-pull-request }}
           FETCH_DEPTH: ${{ inputs.fetch-depth }}
         run: |
@@ -118,7 +121,7 @@ jobs:
               mode=api
               ;;
             push | merge_group)
-              if [ "$ALL_WHEN_NOT_PULL_REQUEST" = true ]; then
+              if [ "$ALL_WHEN_NOT_PULL_REQUEST" = true ] || [ "$REF_TYPE" = tag ]; then
                 mode=all
               else
                 mode=git
@@ -166,6 +169,7 @@ jobs:
         run: |
           changes=$(jq -cn --argjson outputs "$OUTPUTS" --arg mode "$MODE" '
             $outputs
+            | if has("changes_count") then error("A filter cannot be named changes.") else . end
             | with_entries(select(.key as $name | $outputs[$name + "_count"] != null)
                            | .value = ($mode == "all" or .value == "true"))')
           echo "changes=$changes"

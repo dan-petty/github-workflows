@@ -7,6 +7,9 @@ Kind: behavior.
 - [x] 1.1 Add `tests/test-changes-output.sh`, which compares the output of the two fixture calls with the result of the event, and fails on an empty output, a string in place of a boolean and a value that the event does not give
   - Verification: `$ tests/test-changes-output.sh pull_request '{"everything":true,"nothing":false}' '{"everything":true,"nothing":false}'` exits 0, and `$ tests/test-changes-output.sh pull_request '{}' '{}'` exits 1
 
+- [x] 1.2 Add `tests/test-changes-steps.sh`, which runs the two scripts of `changes.yml` that decide the source of the files and write the result: an event for each source, the push of a tag, a name with a hyphen and a filter named `changes`
+  - Verification: `$ mise exec -- tests/test-changes-steps.sh` exits 0
+
 ## 2. The workflow and CI
 
 Kind: other.
@@ -15,7 +18,7 @@ Kind: other.
   - Verification: `mise exec -- actionlint` and `mise exec -- zizmor --offline .github/` exit 0
 - [x] 2.2 Run the step scripts of the workflow and the action of its pin on real commit ranges of dan-petty/infra and dan-petty/homelab, for a push, a pull request, a manual run, a schedule and `all-when-not-pull-request`
   - Verification: the filters that are `true` equal the `changes` list of the action alone, and the file counts equal `git diff --name-only`
-- [x] 2.3 Call the workflow in the job `changes` of `ci.yml`, read its output in the conditions of the check jobs, add the two fixture calls and the job `changes-output`, and add the three jobs to the gate
+- [x] 2.3 Call the workflow in the job `changes` of `ci.yml`, read its output in the conditions of the check jobs, add the two fixture calls and the job `changes-output`, add the steps of `tests/test-changes-steps.sh` to the job `changes-output`, and add the three jobs to the gate
   - Verification: `mise exec -- actionlint` and `.venv/bin/yamllint --strict .` exit 0
 - [x] 2.4 Change the scenario of the jobs with no condition in `ci-check-names`
   - Verification: `devops openspec check` exits 0

@@ -16,11 +16,15 @@ The reusable workflow `changes.yml` SHALL run one job with the name `Changes` th
 - **THEN** it exits 0, and it exits 1 for an output that holds a string, a missing filter or a value that the event does not give
 
 ### Requirement: The workflow reads the changed files by the event
-The workflow SHALL read the files of a pull request (`pull_request`, `pull_request_target`) with the API and no checkout. It SHALL read the files of a push and of a merge group with git, in a checkout with the history of the input `fetch-depth`. For each other event, and for a push and a merge group when the input `all-when-not-pull-request` is `true`, it SHALL give each filter as `true` and compare no file.
+The workflow SHALL read the files of a pull request (`pull_request`, `pull_request_target`) with the API and no checkout. It SHALL read the files of a push and of a merge group with git, in a checkout with the history of the input `fetch-depth`. For each other event, for the push of a tag, and for a push and a merge group when the input `all-when-not-pull-request` is `true`, it SHALL give each filter as `true` and compare no file. The step that writes the result SHALL fail for a filter named `changes`, because the name is also the output of the action that lists the matches.
 
 #### Scenario: A push of this repository
 - **WHEN** a push to `main` runs the job `changes-fixture` of `ci.yml`
 - **THEN** the live check of the job `Changes output` gives the conclusion `success`: `everything` is `true` and `nothing` is `false` for the call with the defaults, and both are `true` for the call with `all-when-not-pull-request`
+
+#### Scenario: A tag and a filter named changes
+- **WHEN** `mise exec -- tests/test-changes-steps.sh` runs
+- **THEN** it exits 0: the push of a tag reads no file, each filter is `true`, and a filter named `changes` fails the step that writes the result
 
 #### Scenario: A manual run
 - **WHEN** a manual run of `ci.yml` runs the two fixture calls
