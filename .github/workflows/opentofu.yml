@@ -1,0 +1,156 @@
+name: OpenTofu
+
+# The shared checks of OpenTofu code, as a reusable workflow. .github/workflows/ci.yml calls it for the
+# fixture of tests/fixtures/opentofu/. Another repository calls it at the commit <sha> of a release
+# tag of this repository, with the tag in a comment, and Renovate updates both (README.md, "Pin a
+# release"):
+#
+#   jobs:
+#     tofu:
+#       name: Tofu
+#       uses: dan-petty/github-workflows/.github/workflows/opentofu.yml@<sha> # vX.Y.Z
+#       permissions:
+#         contents: read
+#       with:
+#         directory: tf
+#         examples: tf/examples/*
+#         tflint-config: .tflint.hcl
+#         trivy-ignorefile: tf/.trivyignore.yaml
+#
+# The job runs on the runner label of the input runs-on, so a caller can select its own runner. Empty
+# selects the GitHub-hosted runner ubuntu-26.04 (README.md, "Call the reusable workflows").
+#
+# The job checks out the repository of the caller, and the script scripts/opentofu-check.sh of the
+# commit of this workflow (job.workflow_sha) into .workflow-source. It installs OpenTofu, tflint and
+# trivy with `mise install --locked` from the mise.toml and mise.lock of the caller, so the caller
+# keeps the versions of its tools, and a Renovate update of them runs the checks of the caller. Each
+# check step runs one step of the script, which a local run can also run (README.md, "Checks"):
+# tofu fmt, tflint, trivy config and tofu validate, and a test script of the caller when it sets one
+# (README.md, "opentofu.yml").
+on:
+  workflow_call:
+    inputs:
+      runs-on:
+        description: >-
+          The runner label of the job, such as the name of a runner scale set of the caller. Empty
+          selects the GitHub-hosted runner ubuntu-26.04.
+        type: string
+        default: ""
+      directory:
+        description: >-
+          The folder of the OpenTofu code, relative to the repository root, for tofu fmt and tflint.
+          Empty selects the repository root.
+        type: string
+        default: ""
+      examples:
+        description: >-
+          The example folders, one path or pattern on each line, relative to the repository root. The
+          job scans and validates each one. Empty selects each folder of the folder examples/ of the
+          input directory.
+        type: string
+        default: ""
+      tflint-config:
+        description: >-
+          The tflint config file of the caller, relative to the repository root. Empty gives tflint
+          the file .tflint.hcl of each folder, as tflint reads it.
+        type: string
+        default: ""
+      trivy-ignorefile:
+        description: >-
+          The trivy ignore file of the caller, relative to the repository root, which trivy config gets
+          with --ignorefile. It holds the written judgments of the findings that the owner accepted.
+          Empty gives no ignore file.
+        type: string
+        default: ""
+      test-script:
+        description: >-
+          An executable script of the caller, relative to the repository root, which the job runs
+          after the checks of the examples, with OpenTofu, tflint and trivy on PATH. Empty runs no
+          script.
+        type: string
+        default: ""
+
+permissions: {}
+
+env:
+  # No tool of the job reports usage.
+  DO_NOT_TRACK: "1"
+  MISE_USE_VERSIONS_HOST_TRACK: "false"
+
+jobs:
+  opentofu:
+    name: OpenTofu
+    runs-on: ${{ inputs.runs-on || 'ubuntu-26.04' }}
+    timeout-minutes: 15
+    permissions:
+      contents: read # Check out the repository.
+    env:
+      DIRECTORY: ${{ inputs.directory }}
+      EXAMPLES: ${{ inputs.examples }}
+      TFLINT_CONFIG: ${{ inputs.tflint-config }}
+      TRIVY_IGNORE_FILE: ${{ inputs.trivy-ignorefile }}
+      TEST_SCRIPT: ${{ inputs.test-script }}
+
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check out the commit of this workflow
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .workflow-source
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /scripts/opentofu-check.sh
+
+      # The job takes only the mise program from the action. env: false stops the export of the
+      # variables and PATH entries of the mise config of the caller to the later steps.
+      - name: Install mise
+        uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
+        with:
+          version: "2026.12.0"
+          install: false
+          cache: false
+          env: false
+
+      # mise installs only the three tools, at the URLs and checksums of the mise.lock of the caller,
+      # and puts their folders first on PATH.
+      - name: Install OpenTofu, tflint and trivy
+        timeout-minutes: 3
+        env:
+          WORKFLOW_SHA: ${{ job.workflow_sha }}
+        run: |
+          test "$(git -C .workflow-source rev-parse HEAD)" = "$WORKFLOW_SHA"
+          mise install --locked opentofu tflint trivy
+          mise bin-paths opentofu tflint trivy >>"$GITHUB_PATH"
+          echo "OPENTOFU_CHECK=$PWD/.workflow-source/scripts/opentofu-check.sh" >>"$GITHUB_ENV"
+
+      - name: Check the format
+        timeout-minutes: 2
+        run: '"$OPENTOFU_CHECK" fmt'
+
+      - name: Run tflint
+        timeout-minutes: 3
+        env:
+          # tflint reads the plugin releases from GitHub with this token.
+          GITHUB_TOKEN: ${{ github.token }}
+        run: '"$OPENTOFU_CHECK" tflint'
+
+      - name: Scan each example with trivy config
+        timeout-minutes: 5
+        run: '"$OPENTOFU_CHECK" trivy'
+
+      # tofu init downloads the registry modules and the providers of the lock file of each example.
+      - name: Validate each example
+        timeout-minutes: 5
+        run: '"$OPENTOFU_CHECK" validate'
+
+      - name: Run the test script of the caller
+        if: inputs.test-script != ''
+        timeout-minutes: 5
+        run: '"$OPENTOFU_CHECK" test'
