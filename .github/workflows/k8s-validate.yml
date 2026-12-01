@@ -81,13 +81,6 @@ on:
           the job. Empty skips the job Repository checks.
         type: string
         default: ""
-      setup-target:
-        description: >-
-          One make target or script path, with the same form as a line of check-targets, which runs
-          one time before the checks, such as the target that installs the tools of the caller.
-          Empty runs none.
-        type: string
-        default: ""
       tools:
         description: >-
           The tools of the mise.toml and mise.lock of the caller to install with mise install --locked,
@@ -97,7 +90,7 @@ on:
         default: ""
       working-directory:
         description: >-
-          The folder of the caller repository in which the setup target and the checks run, and
+          The folder of the caller repository in which the checks run, and
           whose mise.toml and mise.lock name the tools.
         type: string
         default: "."
@@ -269,13 +262,6 @@ jobs:
           read -r -a tools <<<"${TOOLS//$'\n'/ }"
           mise install --locked "${tools[@]}"
           mise bin-paths >>"$GITHUB_PATH"
-
-      - name: Run the setup target
-        if: ${{ inputs.setup-target != '' }}
-        env:
-          WORKING_DIRECTORY: ${{ inputs.working-directory }}
-          CHECKS: ${{ inputs.setup-target }}
-        run: '"$RUNNER_TEMP/run-checks.sh" "$WORKING_DIRECTORY" "$CHECKS"'
 
       # Each line runs in a log group with its own time limit. A failed line stops the job with an
       # error that names it.

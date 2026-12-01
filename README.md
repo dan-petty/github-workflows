@@ -199,7 +199,7 @@ jobs:
 | `promtool-rules` | The Prometheus rule files to check, one on each line. |
 | `trivy-ignorefile` | The trivy ignore file of the caller, in the YAML form of trivy (`misconfigurations` with `id`, `paths`, `statement` and `expired_at`), which `trivy config` gets with `--ignorefile`. Empty gives no ignore file. |
 | `runs-on` | The runner label of the jobs. Empty selects `ubuntu-26.04` ("Call the reusable workflows"). |
-| `check-targets`, `setup-target`, `tools`, `working-directory`, `timeout-minutes` | The inputs of the job `Repository checks` ("Repository checks"). |
+| `check-targets`, `tools`, `working-directory`, `timeout-minutes` | The inputs of the job `Repository checks` ("Repository checks"). |
 
 Each path is relative to the root of the caller repository. The shared `.kube-linter.yaml` holds
 the default checks of kube-linter, five more checks and two custom checks. `pvc-prune-protection`:
@@ -233,8 +233,11 @@ The job does the work that each caller of such checks would otherwise repeat wit
    `working-directory`) hold the versions and the checksums. A tool such as `uv` comes this way,
    so the job needs no `setup-uv` action: `uv run` and `uv sync` read the `uv.lock` and the
    `requires-python` of the caller, and uv downloads only its own CPython builds
-   (`UV_MANAGED_PYTHON=1`). The folders of the tools come first on `PATH`.
-3. It runs `setup-target` one time, then each line of `check-targets` in order.
+   (`UV_MANAGED_PYTHON=1`). uv takes the newest CPython that `requires-python` allows, so a caller
+   that needs one minor version names it there, such as `==3.14.*`. The folders of the tools come
+   first on `PATH`.
+3. It runs each line of `check-targets` in order. A line that installs more tools, such as
+   `make install-tools`, comes first.
 
 A line is a make target (`make -- <name>`), or the path of an executable file below
 `working-directory` (a name with a `/`), and after a space the minutes that it may run (5 when the
@@ -255,8 +258,8 @@ jobs:
     with:
       tools: |
         uv
-      setup-target: install-tools 8
       check-targets: |
+        install-tools 8
         test-templates 2
         lint-charts 5
         tests/test-browser-base.sh 3
@@ -266,7 +269,6 @@ jobs:
 | Input | Content |
 | --- | --- |
 | `check-targets` | The checks, one on each line, as above. Empty skips the job. |
-| `setup-target` | One line of the same form that runs one time before the checks, such as the make target that installs the tools of the caller. Empty runs none. |
 | `tools` | The tools of the `mise.toml` and `mise.lock` of the caller to install, one on each line or separated by spaces. Empty installs none. |
 | `working-directory` | The folder of the caller in which the lines run, and whose `mise.toml` and `mise.lock` name the tools. The default is the root. |
 | `timeout-minutes` | The time limit of the job, 30 by default. Give the sum of the minutes of the lines and 5 more, so the limit of a line fires first. |
@@ -553,7 +555,7 @@ To run a job locally, run its command from the repository root:
 | Private-data rules | `mise exec -- tests/test-private-data-scan.sh` |
 | K8s run | `KUSTOMIZE_ROOTS=tests/fixtures/k8s/tests/example HELM_CHARTS=tests/fixtures/charts/example PROMTOOL_RULES=tests/fixtures/k8s/components/example/rules/example.rules.yaml mise exec -- scripts/k8s-validate.sh all` |
 | kube-linter config | `mise exec -- tests/test-kube-linter-config.sh` |
-| K8s repository checks / Repository checks | `cd tests/fixtures/repository-checks && mise install --locked gojq && PATH="$(mise bin-paths):$PATH" make install-fixture check-tool check-setup` |
+| K8s repository checks / Repository checks | `cd tests/fixtures/repository-checks && mise install --locked gojq && PATH="$(mise bin-paths \| paste -sd:):$PATH" make install-fixture check-tool check-setup` |
 | K8s script | `mise exec -- tests/test-k8s-validate.sh` and `tests/test-run-checks.sh` |
 | Workflows / Lint | `mise exec -- actionlint`, `git ls-files -z '*.sh' \| xargs -0 -r mise exec -- shellcheck` and `mise exec -- zizmor --offline .github/` |
 | YAML | `.venv/bin/yamllint --strict .` |

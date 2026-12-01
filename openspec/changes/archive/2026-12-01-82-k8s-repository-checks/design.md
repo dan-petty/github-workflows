@@ -13,6 +13,7 @@
 - **The condition of `Validate` is a negation.** It runs when `check-targets` is empty, so each call of today runs it. It also runs when the call gives an input of its checks.
 
 ## Rejected alternatives
+- **A separate input `setup-target`.** A line of `check-targets` that comes first does the same work, so the input only adds a step, a row of the README and a second path in the spec.
 - **A step for each line.** A called workflow cannot build steps from an input. A matrix of jobs would install the tools again for each line.
 - **`just` or mise tasks.** Each caller would need a task file, and the job would still need the same time limit and the same failure message.
 - **A composite action of the checks.** The caller would then choose the runner, the permissions and the steps again, and the check would have no stable name.

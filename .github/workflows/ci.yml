@@ -183,8 +183,8 @@ jobs:
     with:
       working-directory: tests/fixtures/repository-checks
       tools: gojq
-      setup-target: install-fixture 1
       check-targets: |
+        install-fixture 1
         check-tool
         check-setup 1
         scripts/check-script.sh

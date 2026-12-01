@@ -1,7 +1,7 @@
 ## ADDED Requirements
 
 ### Requirement: A call with check-targets runs the job Repository checks
-`k8s-validate.yml` SHALL declare the `string` inputs `check-targets`, `setup-target`, `tools` and `working-directory` (default `.`), and the `number` input `timeout-minutes` (default 30). The job `Repository checks` SHALL run only when `check-targets` is not empty. The job `Validate` SHALL run when `check-targets` is empty, or when `kustomize-roots`, `helm-charts` or `promtool-rules` is not empty. Each job SHALL use the runner label of `runs-on` and the permission `contents: read` only.
+`k8s-validate.yml` SHALL declare the `string` inputs `check-targets`, `tools` and `working-directory` (default `.`), and the `number` input `timeout-minutes` (default 30). The job `Repository checks` SHALL run only when `check-targets` is not empty. The job `Validate` SHALL run when `check-targets` is empty, or when `kustomize-roots`, `helm-charts` or `promtool-rules` is not empty. Each job SHALL use the runner label of `runs-on` and the permission `contents: read` only.
 
 #### Scenario: A call with no check-targets
 - **WHEN** `ci.yml` calls `./.github/workflows/k8s-validate.yml` with `kustomize-roots`, `helm-charts` and `promtool-rules` and no `check-targets`
@@ -27,18 +27,18 @@ The job `Repository checks` SHALL install the mise program that `k8s-validate.ym
 - **THEN** it exits with a status that is not 0
 
 ### Requirement: The job runs the lines in order and names a failed line
-The job `Repository checks` SHALL run `setup-target` one time and then each line of `check-targets` in order, each with `scripts/run-checks.sh` of the commit of the workflow, in `working-directory`. The script SHALL stop at the first line that fails or runs too long, and SHALL write the error `::error title=Check failed::<name> failed with exit status <n>` or `<name> timed out after <n> minutes`.
+The job `Repository checks` SHALL run each line of `check-targets` in order, each with `scripts/run-checks.sh` of the commit of the workflow, in `working-directory`. The script SHALL stop at the first line that fails or runs too long, and SHALL write the error `::error title=Check failed::<name> failed with exit status <n>` or `<name> timed out after <n> minutes`.
 
 #### Scenario: Lines in order, with a failed line
 - **WHEN** `tests/test-run-checks.sh` runs the script with the lines `first`, `broken` and `second`, whose target `broken` fails
 - **THEN** the targets `first` and `broken` run, `second` does not run, and the output names `broken`
 
 #### Scenario: The lines of the fixture
-- **WHEN** `ci.yml` calls the workflow with `setup-target: install-fixture 1` and the lines `check-tool`, `check-setup 1` and `scripts/check-script.sh`
+- **WHEN** `ci.yml` calls the workflow with the lines `install-fixture 1`, `check-tool`, `check-setup 1` and `scripts/check-script.sh`
 - **THEN** the live check of the check runs of the head commit gives `K8s repository checks / Repository checks` with the conclusion `success`
 
 ### Requirement: A line is a make target or a script with a time limit
-A line of `check-targets` and of `setup-target` SHALL be a make target, or a path with a `/` of an executable file below `working-directory`, and after a space the minutes that the line may run (5 when the line gives none, above 0 and at most 120). The script SHALL check each line before it runs the first one, and SHALL stop the process group of a line at its limit.
+A line of `check-targets` SHALL be a make target, or a path with a `/` of an executable file below `working-directory`, and after a space the minutes that the line may run (5 when the line gives none, above 0 and at most 120). The script SHALL check each line before it runs the first one, and SHALL stop the process group of a line at its limit.
 
 #### Scenario: A line that runs too long
 - **WHEN** `tests/test-run-checks.sh` runs the script with the line `slow 0.02`, whose target sleeps for 30 s

@@ -1,10 +1,10 @@
 # The repository checks of the fixture of the job "Repository checks" of k8s-validate.yml. The job
 # calls them from this folder, and they need no secret and no network: install-fixture is the
-# setup target, check-tool and check-setup are make targets, and scripts/check-script.sh is a
+# first line, check-tool and check-setup are make targets, and scripts/check-script.sh is a
 # script of the repository. A local run: `make install-fixture check-tool check-setup`.
 .PHONY: install-fixture check-tool check-setup
 
-# The setup target leaves a file, which the later checks read, so they fail when the job runs them
+# The first line leaves a file, which the later checks read, so they fail when the job runs them
 # before it.
 install-fixture:
 	touch .fixture-installed
@@ -17,4 +17,4 @@ check-tool:
 	@test "$$(echo '{"a":1}' | gojq .a)" = 1
 
 check-setup:
-	@test -f .fixture-installed || { echo "the setup target did not run before this check"; exit 1; }
+	@test -f .fixture-installed || { echo "the target install-fixture did not run before this check"; exit 1; }

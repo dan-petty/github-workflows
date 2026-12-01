@@ -15,8 +15,8 @@ Kind: behavior.
 
 Kind: workflows.
 
-- [x] 2.1 Add the fixture `tests/fixtures/repository-checks/`: a `mise.toml` and `mise.lock` with one tool that the root `mise.toml` does not hold, a setup target, two make targets and a script
-  - Verification: `$ tests/fixtures/repository-checks/scripts/check-script.sh` exits 1 before the setup target runs, and the lines of the fixture pass through `scripts/run-checks.sh` after `mise install --locked gojq` in that folder
+- [x] 2.1 Add the fixture `tests/fixtures/repository-checks/`: a `mise.toml` and `mise.lock` with one tool that the root `mise.toml` does not hold, a make target that the later lines need, two more make targets and a script
+  - Verification: `$ tests/fixtures/repository-checks/scripts/check-script.sh` exits 1 before the line `install-fixture` runs, and the lines of the fixture pass through `scripts/run-checks.sh` after `mise install --locked gojq` in that folder
 - [x] 2.2 Add the inputs and the job `Repository checks` to `k8s-validate.yml`, and the condition of the job `Validate`
   - Verification: `$ mise exec -- actionlint` and `$ mise exec -- zizmor --offline .github/` exit 0
 - [x] 2.3 Call the job on the fixture from `ci.yml`, and add it to the `needs` and the `allowed-skips` of the job `gate`
