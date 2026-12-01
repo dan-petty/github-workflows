@@ -113,10 +113,10 @@ that calls it gives the permissions that the called job needs: a called workflow
 them. Each workflow runs the actions and the tools of its own commit, so a caller gets the versions
 of its tag. This repository calls each workflow of its own commit, so its checks test them:
 `ci.yml` calls `k8s-validate.yml` with the fixtures of `tests/fixtures/` and calls `lint.yml`,
-`pr-title-caller.yml` calls `pr-title.yml` and `release-caller.yml` calls `release.yml`. The job
-YAML of `ci.yml` and the workflow `lint.yml` run [zizmor](https://docs.zizmor.sh/) over the
-workflows: each action has a pin to a commit SHA, no job gets more permissions than it needs and no
-call passes `secrets: inherit`. `.github/zizmor.yml` holds its settings.
+`pr-title-caller.yml` calls `pr-title.yml` and `release-caller.yml` calls `release.yml`. The
+workflow `lint.yml` runs [zizmor](https://docs.zizmor.sh/) over the workflows: each action has a
+pin to a commit SHA, no job gets more permissions than it needs and no call passes
+`secrets: inherit`. `.github/zizmor.yml` holds its settings.
 
 `k8s-validate.yml`, `lint.yml` and `pr-title.yml` take the input `runs-on`, the runner label of the
 called job.
@@ -196,8 +196,8 @@ A ruleset cannot require the check of a call that a condition can skip: GitHub n
 `<job> / Validate` when it runs and `<job>` when it is skipped. Require a gate job that needs the
 call and each job that the condition of the call reads. The gate job runs with `if: always()` and
 judges the results with [re-actors/alls-green](https://github.com/re-actors/alls-green), as the job
-`K8s` of `ci.yml` does. Name in its `allowed-skips` each needed job that a condition can skip. The
-action fails on each other skip. A gate job that does not need the job that the condition reads
+`CI gate` of `ci.yml` does. Name in its `allowed-skips` each needed job that a condition can skip.
+The action fails on each other skip. A gate job that does not need the job that the condition reads
 passes when that job fails, because the call is then skipped.
 
 ### `pr-title.yml`
@@ -400,21 +400,18 @@ check. [re-actors/alls-green](https://github.com/re-actors/alls-green) fails it 
 jobs fails or is cancelled. It accepts a skip only of a job that has a condition, so Private-data
 guard and Workflows must succeed. The ruleset `main` of `github/repository.yaml` requires `CI gate`
 and the title check `PR title / Semantic PR title`. Add each new check job to the `needs` of
-`CI gate`, and to its `allowed-skips` when the job has a condition. The check `K8s` also always
-reports, with the results of the jobs Changes and `K8s run`.
+`CI gate`, and to its `allowed-skips` when the job has a condition.
 
 To run a job locally, run its command from the repository root:
 
 | Job | Command |
 | --- | --- |
 | Private-data guard | `mise exec -- tests/test-private-data-scan.sh` and `mise exec -- scripts/private-data-scan.sh dir .` |
-| K8s | `KUSTOMIZE_ROOTS=tests/fixtures/k8s/tests/example HELM_CHARTS=tests/fixtures/charts/example PROMTOOL_RULES=tests/fixtures/k8s/components/example/rules/example.rules.yaml mise exec -- scripts/k8s-validate.sh all` |
+| K8s run | `KUSTOMIZE_ROOTS=tests/fixtures/k8s/tests/example HELM_CHARTS=tests/fixtures/charts/example PROMTOOL_RULES=tests/fixtures/k8s/components/example/rules/example.rules.yaml mise exec -- scripts/k8s-validate.sh all` |
 | kube-linter config | `mise exec -- tests/test-kube-linter-config.sh` |
 | K8s script | `mise exec -- tests/test-k8s-validate.sh` |
 | Workflows / Lint | `mise exec -- actionlint`, `git ls-files -z '*.sh' \| xargs -0 -r mise exec -- shellcheck` and `mise exec -- zizmor --offline .github/` |
-| YAML | `.venv/bin/yamllint --strict .` and `mise exec -- zizmor --offline .github/workflows/` |
-| actionlint | `mise exec -- actionlint` |
-| shellcheck | `git ls-files -z '*.sh' \| xargs -0 mise exec -- shellcheck` |
+| YAML | `.venv/bin/yamllint --strict .` |
 | Repository template | `mise exec -- tests/test-repository-template.sh` ([templates/README.md](templates/README.md#test)) |
 
 ## Private-data guard

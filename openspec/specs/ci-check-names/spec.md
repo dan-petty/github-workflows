@@ -31,18 +31,3 @@ The ruleset `main` of `github/repository.yaml` SHALL require the checks `CI gate
 #### Scenario: The ruleset of the repository
 - **WHEN** a person sets the required checks of the ruleset `main` of the repository to those of the baseline
 - **THEN** the live check `GET /repos/dan-petty/github-workflows/rulesets/28268030` lists the contexts `CI gate` and `PR title / Semantic PR title`, and no other context
-
-### Requirement: A job that always runs reports a conditional reusable workflow call
-For each job of `.github/workflows/ci.yml` that has a condition and calls a reusable workflow, another job SHALL need it, run with `if: always()`, and report a check with one name. That job SHALL fail when the call or the job `changes` ends with a result other than success or skipped.
-
-#### Scenario: The validation runs
-- **WHEN** a pull request changes the Kubernetes files and the validation succeeds
-- **THEN** the check `K8s` reports success
-
-#### Scenario: The validation is skipped
-- **WHEN** a pull request changes no Kubernetes file
-- **THEN** the check `K8s` reports success
-
-#### Scenario: The validation fails or is cancelled
-- **WHEN** the validation or the job `changes` fails or is cancelled
-- **THEN** the check `K8s` fails

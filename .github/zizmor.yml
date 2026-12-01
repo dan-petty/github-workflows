@@ -1,5 +1,5 @@
-# zizmor settings. The job YAML of ci.yml runs `zizmor --offline .github/workflows/`, which finds
-# this file at the repository root (README.md, "Checks").
+# zizmor settings. The job of lint.yml runs `zizmor --offline .github/`, which finds this file
+# (README.md, "lint.yml").
 rules:
   # zizmor asks for the self-repository form `uses: $/...` of a call to a workflow of the same
   # repository. actionlint 1.7.12, the newest release, refuses that form (rhysd/actionlint#711), and

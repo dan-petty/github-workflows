@@ -41,8 +41,6 @@ jobs:
     outputs:
       k8s: ${{ steps.filter.outputs.k8s }}
       yaml: ${{ steps.filter.outputs.yaml }}
-      actions: ${{ steps.filter.outputs.actions }}
-      shell: ${{ steps.filter.outputs.shell }}
       template: ${{ steps.filter.outputs.template }}
 
     steps:
@@ -80,13 +78,6 @@ jobs:
               - .yamllint.yaml
               - "**/*.yaml"
               - "**/*.yml"
-            actions:
-              - *tools
-              - .github/workflows/**
-              - .github/actionlint.yaml
-            shell:
-              - *tools
-              - "**/*.sh"
             template:
               - *python
               - .github/workflows/pr-title.yml
@@ -144,7 +135,7 @@ jobs:
     uses: ./.github/workflows/lint.yml
 
   # GitHub names the check of this job "K8s run / Validate" when it runs, and "K8s run" when it is
-  # skipped, so no ruleset can require it under one name. The job k8s below reports its result.
+  # skipped, so no ruleset can require it under one name. The job gate reports its result.
   k8s-validate:
     name: K8s run
     needs: changes
@@ -160,24 +151,6 @@ jobs:
         tests/fixtures/charts/example
       promtool-rules: |
         tests/fixtures/k8s/components/example/rules/example.rules.yaml
-
-  # The one check name of the Kubernetes validation. It always reports, and it fails when the
-  # validation or the job changes failed or was cancelled.
-  k8s:
-    name: K8s
-    needs: [changes, k8s-validate]
-    if: always()
-    runs-on: ubuntu-26.04
-    timeout-minutes: 5
-    permissions: {}
-
-    steps:
-      - name: Report the result of the Kubernetes validation
-        timeout-minutes: 2
-        uses: re-actors/alls-green@b5b5b37504aa4183270bd3d855c52a67f212be35 # v1.3.0
-        with:
-          allowed-skips: changes, k8s-validate
-          jobs: ${{ toJSON(needs) }}
 
   k8s-config:
     name: kube-linter config
@@ -268,86 +241,16 @@ jobs:
           install: false
           cache: false
 
-      - name: Install uv, zizmor and the Python tools of uv.lock
+      - name: Install uv and the Python tools of uv.lock
         timeout-minutes: 5
         run: |
-          mise install --locked uv zizmor
+          mise install --locked uv
           mise exec -- uv sync --frozen
           echo "$PWD/.venv/bin" >>"$GITHUB_PATH"
 
       - name: Run yamllint
         timeout-minutes: 2
         run: yamllint --strict .
-
-      # zizmor checks the workflows: each action pinned to a commit SHA, no job with more
-      # permissions than it needs and no `secrets: inherit`. The audits run offline, so the result
-      # does not change with the GitHub API. .github/zizmor.yml holds the settings.
-      - name: Run zizmor
-        timeout-minutes: 2
-        run: mise exec -- zizmor --offline .github/workflows/
-
-  actions:
-    name: actionlint
-    needs: changes
-    if: >-
-      !cancelled() && (github.event_name == 'workflow_dispatch' || needs.changes.outputs.actions == 'true')
-    runs-on: ubuntu-26.04
-    timeout-minutes: 10
-    permissions:
-      contents: read
-
-    steps:
-      - name: Check out repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - name: Install mise
-        uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
-        with:
-          version: "2026.11.16"
-          install: false
-          cache: false
-
-      - name: Install actionlint and shellcheck
-        timeout-minutes: 3
-        run: mise install --locked actionlint shellcheck
-
-      # actionlint also runs shellcheck on the script of each run step.
-      - name: Run actionlint
-        timeout-minutes: 2
-        run: mise exec -- actionlint
-
-  shell:
-    name: shellcheck
-    needs: changes
-    if: >-
-      !cancelled() && (github.event_name == 'workflow_dispatch' || needs.changes.outputs.shell == 'true')
-    runs-on: ubuntu-26.04
-    timeout-minutes: 10
-    permissions:
-      contents: read
-
-    steps:
-      - name: Check out repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - name: Install mise
-        uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
-        with:
-          version: "2026.11.16"
-          install: false
-          cache: false
-
-      - name: Install shellcheck
-        timeout-minutes: 3
-        run: mise install --locked shellcheck
-
-      - name: Run shellcheck
-        timeout-minutes: 2
-        run: git ls-files -z '*.sh' | xargs -0 mise exec -- shellcheck
 
   template:
     name: Repository template
@@ -392,8 +295,7 @@ jobs:
   # The one check of this workflow that the ruleset of github/repository.yaml requires. It always
   # reports, and it fails when a needed job failed or was cancelled. Add each new check job to
   # needs, and to allowed-skips when the job has a condition. The jobs private-data and workflows
-  # have no condition, so they must succeed. The job k8s is not needed here: it only reports the
-  # results of changes and k8s-validate.
+  # have no condition, so they must succeed.
   gate:
     name: CI gate
     needs:
@@ -403,8 +305,6 @@ jobs:
       - k8s-config
       - k8s-script
       - yaml
-      - actions
-      - shell
       - template
       - workflows
     if: always()
@@ -418,5 +318,5 @@ jobs:
         uses: re-actors/alls-green@b5b5b37504aa4183270bd3d855c52a67f212be35 # v1.3.0
         with:
           allowed-skips: >-
-            changes, k8s-validate, k8s-config, k8s-script, yaml, actions, shell, template
+            changes, k8s-validate, k8s-config, k8s-script, yaml, template
           jobs: ${{ toJSON(needs) }}

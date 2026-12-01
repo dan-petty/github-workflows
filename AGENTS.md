@@ -14,7 +14,7 @@ This file is the single source of truth for AI agent instructions. [CLAUDE.md](.
 6. Pin consumers at the commit of a release tag `vX.Y.Z`, with the tag in a comment, never at `main`. This repository calls its own workflows with `./.github/workflows/<workflow>.yml`.
 7. Install the tools with `mise install --locked` and `uv sync --frozen` (README.md, "Tools"). Run `uv lock` after a version change in `pyproject.toml`.
 8. Change a file that the template renders in `templates/repository/` or in `copier.yml`, and keep the cases of `tests/test-repository-template.sh` passing.
-9. Keep the names of the jobs that a ruleset requires, such as `PR title / Semantic PR title` and `K8s`.
+9. Keep the names of the jobs that a ruleset requires, such as `PR title / Semantic PR title` and `CI gate`.
 10. Write the pull request title and each commit subject that lands on `main` as a Conventional Commit. release-please reads their types for the next release version (README.md, "Releases"). A change of a workflow input or a template question that a caller must follow is a breaking change.
 11. Use `devops gh` and `devops pr`, never bare `gh`. Only a person merges pull requests.
 
