@@ -19,8 +19,18 @@ Kind: other.
   - Verification: `$ git grep -nE '^\| (K8s|actionlint|shellcheck) \||.K8s.([ .,]|$)|job YAML' -- README.md AGENTS.md .github/zizmor.yml` exits 1 and prints nothing
   - Verification: `$ mise exec -- scripts/private-data-scan.sh dir .` exits 0
 
+## 3. Live checks on the pull request
+
+Kind: other.
+
+- [x] 3.1 See `CI gate` succeed on a head of the pull request that has no check run `K8s`, `actionlint` or `shellcheck`
+  - Verification: the check runs of the head commit (`devops gh api repos/dan-petty/github-workflows/commits/<sha>/check-runs`)
+- [x] 3.2 See a commit with a shellcheck finding in a tracked `*.sh` file fail `Workflows / Lint` and `CI gate`, then remove the commit
+  - Verification: the same check runs for that commit
+- [x] 3.3 See a commit that skips the job `workflows` fail `CI gate`, then remove the commit
+  - Verification: the same check runs for that commit, and the log of the job `CI gate`
+
 ## Workflow follow-up
 
-- Live check on the draft pull request: the head has no check run `K8s`, `actionlint` or `shellcheck`, and `CI gate` succeeds. A scratch commit with a shellcheck finding in a tracked `*.sh` file fails `Workflows / Lint` and `CI gate`; remove the commit.
 - The live check of a pull request that changes only a Markdown file stays in #43.
 - The concurrency group of `ci.yml` stays as it is. #52 changes it.
