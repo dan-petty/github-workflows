@@ -130,6 +130,7 @@ jobs:
   # permissions of its caller.
   workflows:
     name: Workflows
+    if: false # DO NOT MERGE: scratch commit of the live proof of #51.
     permissions:
       contents: read
     uses: ./.github/workflows/lint.yml
