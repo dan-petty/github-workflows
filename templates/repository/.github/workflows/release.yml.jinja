@@ -30,3 +30,41 @@ jobs:
     permissions: {}
     secrets:
       RELEASE_APP_PRIVATE_KEY: {% raw %}${{ secrets.RELEASE_APP_PRIVATE_KEY }}{% endraw %}
+{#- The check of the answer release_publish_permissions. copier.yml gives the question no validator:
+    Copier discards a stored answer that a validator refuses and takes the default, which renders no
+    job publish. A render that fails stops the command. The filter mandatory fails with its message
+    for an undefined value. #}
+{%- set refused = "The answer release_publish_permissions " %}
+{%- if release_publish_permissions is not mapping %}
+{{- publish_refused | mandatory(refused ~ "is not a mapping of a permission to read, write or none, such as {contents: write}. {} renders no job.") }}
+{%- endif %}
+{%- for name, access in release_publish_permissions.items() %}
+{%- if name is not string or not (name | regex_search('^[a-z]+(-[a-z]+)*\\Z')) %}
+{{- publish_refused | mandatory(refused ~ "holds '" ~ name ~ "', which is not the name of a permission of a workflow job, such as contents or id-token.") }}
+{%- elif access not in ["read", "write", "none"] %}
+{{- publish_refused | mandatory(refused ~ "gives the permission '" ~ name ~ "' an access that is not read, write or none.") }}
+{%- endif %}
+{%- endfor %}
+{%- if release_publish_permissions %}
+
+  # The publish workflow of the repository, .github/workflows/publish.yml, which the template does
+  # not render. The job runs only in a run that creates a release, also when the release job fails
+  # after it creates the release (!cancelled()): a later run finds no new release. It gives the
+  # workflow the tag of the release and its commit, which can be older than the commit of the run.
+  # It passes no secret. Change the permissions with
+  # `copier update --data release_publish_permissions=<mapping>`, not here. zizmor asks for the form
+  # `$/` of the call, which actionlint 1.7.12 refuses (rhysd/actionlint#711), so the line of the
+  # call ignores this one rule.
+  publish:
+    name: Publish
+    needs: release
+    if: {% raw %}${{ !cancelled() && needs.release.outputs.release_created == 'true' }}{% endraw %}
+    uses: ./.github/workflows/publish.yml # zizmor: ignore[self-repository]
+    permissions:
+{%- for name, access in release_publish_permissions | dictsort %}
+      {{ name }}: {{ access }}
+{%- endfor %}
+    with:
+      tag-name: {% raw %}${{ needs.release.outputs.tag_name }}{% endraw %}
+      sha: {% raw %}${{ needs.release.outputs.sha }}{% endraw %}
+{%- endif %}

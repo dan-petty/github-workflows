@@ -58,6 +58,11 @@ on:
       tag_name:
         description: The tag of the release that the run created, such as v1.2.3, else empty.
         value: ${{ jobs.release-please.outputs.tag_name }}
+      sha:
+        description: >-
+          The commit of that release, which its tag names, else empty. It can be older than the
+          commit of the run.
+        value: ${{ jobs.release-please.outputs.sha }}
 
 permissions: {}
 
@@ -76,6 +81,7 @@ jobs:
     outputs:
       release_created: ${{ steps.release.outputs.release_created }}
       tag_name: ${{ steps.release.outputs.tag_name }}
+      sha: ${{ steps.release.outputs.sha }}
 
     steps:
       # Without the credentials, the next step stops with a message that does not name the

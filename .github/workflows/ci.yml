@@ -372,16 +372,16 @@ jobs:
           install: false
           cache: false
 
-      - name: Install uv, Node, actionlint, shellcheck, jq and yq
+      - name: Install uv, Node, actionlint, shellcheck, zizmor, jq and yq
         timeout-minutes: 3
-        run: mise install --locked uv node actionlint shellcheck jq yq
+        run: mise install --locked uv node actionlint shellcheck zizmor jq yq
 
       - name: Install the Python tools of uv.lock
         timeout-minutes: 5
         run: mise exec -- uv sync --frozen
 
       # The test renders the template with each answer set and checks the files with actionlint,
-      # yamllint, tomllib, pre-commit, check-jsonschema and the config validator of Renovate
+      # zizmor, yamllint, tomllib, pre-commit, check-jsonschema and the config validator of Renovate
       # (tests/test-repository-template.sh). It also checks that this repository holds each reusable
       # workflow that a rendered caller calls. npx installs the Renovate release of the test, and
       # check-jsonschema downloads the release-please schemas of the test.

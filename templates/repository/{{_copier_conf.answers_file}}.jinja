@@ -1,2 +1,3 @@
 # Copier writes this file. Change an answer with `copier update --data <question>=<answer>`, not here.
+{% if not release_publish_permissions %}{% set _ = _copier_answers.pop('release_publish_permissions', none) %}{% endif -%}
 {{ _copier_answers|to_nice_yaml -}}
