@@ -16,7 +16,7 @@
 #   scripts/private-data-scan.sh dir .                       # scan the files of the tree
 #   scripts/private-data-scan.sh git --pre-commit --staged   # scan the staged changes
 # Exit codes: 0 no finding, 1 a finding (gitleaks), 2 PRIVATE_DOMAINS holds a line that is no
-# domain name, or GITLEAKS_CONFIG names no file or a config without the shared rules.
+# domain name, or GITLEAKS_CONFIG names no file or a config without the rule private-ipv4.
 set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
