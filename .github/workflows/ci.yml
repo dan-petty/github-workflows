@@ -107,7 +107,7 @@ jobs:
       - name: Install mise
         uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
         with:
-          version: "2026.11.16"
+          version: "2026.12.0"
           install: false
           cache: false
 
@@ -175,7 +175,7 @@ jobs:
       - name: Install mise
         uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
         with:
-          version: "2026.11.16"
+          version: "2026.12.0"
           install: false
           cache: false
 
@@ -206,7 +206,7 @@ jobs:
       - name: Install mise
         uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
         with:
-          version: "2026.11.16"
+          version: "2026.12.0"
           install: false
           cache: false
 
@@ -241,7 +241,7 @@ jobs:
       - name: Install mise
         uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
         with:
-          version: "2026.11.16"
+          version: "2026.12.0"
           install: false
           cache: false
 
@@ -275,7 +275,7 @@ jobs:
       - name: Install mise
         uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
         with:
-          version: "2026.11.16"
+          version: "2026.12.0"
           install: false
           cache: false
 
