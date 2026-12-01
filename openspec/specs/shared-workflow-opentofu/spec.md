@@ -32,6 +32,10 @@ The input `examples` SHALL take one path or pattern on each line, relative to th
 - **WHEN** `mise exec -- tests/test-opentofu-check.sh` runs the steps `trivy` and `validate` with a `DIRECTORY` that has no folder `examples`
 - **THEN** both steps exit 0
 
+#### Scenario: A folder name with a space
+- **WHEN** `mise exec -- tests/test-opentofu-check.sh` runs the steps `trivy` and `validate` with `DIRECTORY="my tf"`, once with an empty `EXAMPLES` and once with `EXAMPLES='my tf/examples/*'`
+- **THEN** each run exits 0 and runs `tofu validate` once for the one example
+
 ### Requirement: The caller gives the trivy ignore file and the values of an example
 The input `trivy-ignorefile` SHALL be passed to `trivy config` with `--ignorefile`, and a file that does not exist SHALL fail the step. The step SHALL pass the file `<example>/<name>.tfvars.example` to `trivy config` with `--tf-vars` when the file exists.
 
