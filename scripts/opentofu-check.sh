@@ -74,14 +74,13 @@ find_examples() {
   fi
   for pattern in "${patterns[@]}"; do
     found=0
-    # The unquoted pattern is the one expansion of a glob.
-    # shellcheck disable=SC2231
-    for match in $pattern; do
+    # compgen -G expands the glob of one pattern, so a space in the pattern does not split it.
+    while IFS= read -r match; do
       if [ -d "$match" ]; then
         examples+=("${match%/}")
         found=1
       fi
-    done
+    done < <(compgen -G "$pattern" || true)
     if [ "$found" -eq 0 ] && [ -n "${EXAMPLES-}" ]; then
       echo "The pattern $pattern of EXAMPLES matches no folder." >&2
       return 1

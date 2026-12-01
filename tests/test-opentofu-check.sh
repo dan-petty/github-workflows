@@ -144,6 +144,24 @@ run fail "a pattern of examples that matches no folder fails" inside nested DIRE
 run 0 "a directory with no examples folder skips the steps of the examples" inside nested DIRECTORY=tf/modules \
   "$check" trivy validate
 
+# A folder name with a space stays one path in the default pattern and in a line of EXAMPLES.
+mkdir -p "$work/spaced/my tf"
+cp -R "$fixture/." "$work/spaced/my tf/"
+run 0 "a directory with a space passes the steps of the examples" inside spaced DIRECTORY="my tf" "$check" fmt trivy validate
+runs="$(grep -c '^tofu validate ' "$work/log" || true)"
+if [ "$runs" -eq 1 ]; then
+  pass "a directory with a space gives its example one run"
+else
+  fail "a directory with a space gives its example one run: $runs runs of tofu validate"
+fi
+run 0 "a pattern of examples with a space passes" inside spaced DIRECTORY="my tf" EXAMPLES='my tf/examples/*' "$check" validate
+runs="$(grep -c '^tofu validate ' "$work/log" || true)"
+if [ "$runs" -eq 1 ]; then
+  pass "a pattern of examples with a space gives its example one run"
+else
+  fail "a pattern of examples with a space gives its example one run: $runs runs of tofu validate"
+fi
+
 run fail "an unknown step fails" inside good "$check" nothing
 
 echo "$((cases - failures)) of $cases cases passed"
