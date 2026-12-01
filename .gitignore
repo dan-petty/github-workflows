@@ -1,2 +1,4 @@
 # The Python tools of uv sync.
 .venv/
+# The folders of tofu init in the fixtures.
+.terraform/
