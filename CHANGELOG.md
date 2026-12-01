@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.5.0](https://github.com/dan-petty/github-workflows/compare/v0.4.1...v0.5.0) (2026-12-01)
+
+
+### Features
+
+* **ci:** call a publish workflow after a release ([#50](https://github.com/dan-petty/github-workflows/issues/50)) ([dcd1602](https://github.com/dan-petty/github-workflows/commit/dcd16022eaa0e6fb7c17349a1c037e5f6ae22f97)), closes [#48](https://github.com/dan-petty/github-workflows/issues/48)
+
 ## [0.4.1](https://github.com/dan-petty/github-workflows/compare/v0.4.0...v0.4.1) (2026-11-30)
 
 
