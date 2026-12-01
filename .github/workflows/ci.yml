@@ -75,7 +75,9 @@ jobs:
               - .github/workflows/k8s-validate.yml
               - .kube-linter.yaml
               - scripts/k8s-validate.sh
+              - scripts/run-checks.sh
               - tests/test-k8s-validate.sh
+              - tests/test-run-checks.sh
               - tests/test-kube-linter-config.sh
               - tests/fixtures/**
             yaml:
@@ -167,6 +169,26 @@ jobs:
       promtool-rules: |
         tests/fixtures/k8s/components/example/rules/example.rules.yaml
 
+  # The job Repository checks of k8s-validate.yml, on the fixture of tests/fixtures/repository-checks/.
+  # GitHub names its check "K8s repository checks / Repository checks" when it runs, so the job
+  # gate reports its result.
+  k8s-repository-checks:
+    name: K8s repository checks
+    needs: changes
+    if: >-
+      !cancelled() && (github.event_name == 'workflow_dispatch' || needs.changes.outputs.k8s == 'true')
+    permissions:
+      contents: read
+    uses: ./.github/workflows/k8s-validate.yml
+    with:
+      working-directory: tests/fixtures/repository-checks
+      tools: gojq
+      check-targets: |
+        install-fixture 1
+        check-tool
+        check-setup 1
+        scripts/check-script.sh
+
   k8s-config:
     name: kube-linter config
     needs: changes
@@ -232,6 +254,11 @@ jobs:
       - name: Test scripts/k8s-validate.sh
         timeout-minutes: 5
         run: mise exec -- tests/test-k8s-validate.sh
+
+      # The test runs scripts/run-checks.sh on folders that it writes (tests/test-run-checks.sh).
+      - name: Test scripts/run-checks.sh
+        timeout-minutes: 3
+        run: tests/test-run-checks.sh
 
   yaml:
     name: YAML
@@ -318,6 +345,7 @@ jobs:
       - private-data
       - private-data-rules
       - k8s-validate
+      - k8s-repository-checks
       - k8s-config
       - k8s-script
       - yaml
@@ -334,5 +362,6 @@ jobs:
         uses: re-actors/alls-green@b5b5b37504aa4183270bd3d855c52a67f212be35 # v1.3.0
         with:
           allowed-skips: >-
-            changes, private-data-rules, k8s-validate, k8s-config, k8s-script, yaml, template
+            changes, private-data-rules, k8s-validate, k8s-repository-checks, k8s-config, k8s-script,
+            yaml, template
           jobs: ${{ toJSON(needs) }}
