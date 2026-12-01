@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.5.1](https://github.com/dan-petty/github-workflows/compare/v0.5.0...v0.5.1) (2026-12-01)
+
+
+### Bug Fixes
+
+* **ci:** set DO_NOT_TRACK in the reusable release workflow ([#60](https://github.com/dan-petty/github-workflows/issues/60)) ([ad99d3b](https://github.com/dan-petty/github-workflows/commit/ad99d3bf8f171a333af48db9e40a52a6497dc877)), closes [#59](https://github.com/dan-petty/github-workflows/issues/59)
+
 ## [0.5.0](https://github.com/dan-petty/github-workflows/compare/v0.4.1...v0.5.0) (2026-12-01)
 
 
