@@ -1,0 +1,175 @@
+name: Ansible
+
+# The checks of an Ansible project, as a reusable workflow: the Python tools of the uv.lock of the
+# caller, ansible-lint or the make targets of the caller, the build of a collection, and a test
+# script of the caller. .github/workflows/ci.yml calls it for this repository. Another repository
+# calls it at the commit <sha> of a release tag of this repository, with the tag in a comment, and
+# Renovate updates both (README.md, "Pin a release"):
+#
+#   permissions: {}
+#   jobs:
+#     ansible:
+#       name: Ansible
+#       uses: dan-petty/github-workflows/.github/workflows/ansible.yml@<sha> # vX.Y.Z
+#       permissions:
+#         contents: read
+#       with:
+#         lint-directory: ansible
+#         collection-directory: ansible
+#         test-script: tests/test-ansible-collection.sh
+#
+# The calling job must grant contents: read. A called workflow cannot raise the permissions of its
+# caller, so without the grant the run fails at startup. The check of the caller above has the name
+# "Ansible / Ansible".
+#
+# The job runs on the runner label of the input runs-on, so a caller can select its own runner. Empty
+# selects the GitHub-hosted runner ubuntu-26.04 (README.md, "Call the reusable workflows").
+#
+# The job checks out the repository of the caller only. This workflow pins the actions and the mise
+# program. The tools come from the files of the caller: mise installs uv at the URL and checksum of
+# the mise.lock of the caller (the mise.toml of the caller must name uv), and uv installs ansible-core,
+# ansible-lint and the other Python tools at the versions and hashes of the uv.lock of the caller.
+# Each input path is relative to working-directory, and the job runs each command in it.
+on:
+  workflow_call:
+    inputs:
+      runs-on:
+        description: >-
+          The runner label of the job, such as the name of a runner scale set of the caller. Empty
+          selects the GitHub-hosted runner ubuntu-26.04.
+        type: string
+        default: ""
+      working-directory:
+        description: >-
+          The folder of the Python project (its pyproject.toml and uv.lock), relative to the root of
+          the repository. The job runs each command in it.
+        type: string
+        default: "."
+      setup-target:
+        description: >-
+          The make target that installs the Python tools and the other dependencies, such as the
+          collections of a requirements file. Empty runs `uv sync --locked`.
+        type: string
+        default: ""
+      check-targets:
+        description: >-
+          The make targets that run the checks, separated by spaces, which make runs in the given
+          order. Empty runs ansible-lint in lint-directory.
+        type: string
+        default: ""
+      lint-directory:
+        description: >-
+          The folder in which ansible-lint runs when check-targets is empty. It holds the
+          .ansible-lint file of the caller.
+        type: string
+        default: "."
+      collection-directory:
+        description: >-
+          The folder of an Ansible collection (its galaxy.yml). The job builds the collection and
+          checks that the build gives an archive. Empty builds nothing.
+        type: string
+        default: ""
+      test-script:
+        description: >-
+          The path of an executable script of the caller, which tests the project. The job runs it
+          after the other checks. Empty runs no script.
+        type: string
+        default: ""
+
+permissions: {}
+
+env:
+  # No tool of the job reports usage.
+  DO_NOT_TRACK: "1"
+  MISE_USE_VERSIONS_HOST_TRACK: "false"
+  MISE_EXEC_AUTO_INSTALL: "false"
+  # uv runs only its own CPython builds, never the Python of the runner image.
+  UV_MANAGED_PYTHON: "1"
+
+jobs:
+  ansible:
+    name: Ansible
+    runs-on: ${{ inputs.runs-on || 'ubuntu-26.04' }}
+    timeout-minutes: 15
+    permissions:
+      contents: read # Check out the repository.
+    defaults:
+      run:
+        working-directory: ${{ inputs.working-directory }}
+
+    steps:
+      - name: Check out the repository
+        timeout-minutes: 2
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # The job takes only the mise program from the action. env: false stops the export of the
+      # variables and PATH entries of the mise config of the caller to the later steps.
+      - name: Install mise
+        timeout-minutes: 2
+        uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
+        with:
+          version: "2026.12.0"
+          install: false
+          cache: false
+          env: false
+
+      # mise installs only uv, at the URL and checksum of the mise.lock of the caller, and puts its
+      # folder first on PATH.
+      - name: Install uv of mise.lock
+        timeout-minutes: 3
+        run: |
+          mise install --locked uv
+          mise bin-paths uv >>"$GITHUB_PATH"
+
+      # The make target of the caller installs the tools its own way. Without it, uv installs the
+      # tools of uv.lock and refuses a uv.lock that pyproject.toml has outdated. Each later step
+      # finds the tools in .venv.
+      - name: Install the Python tools
+        timeout-minutes: 5
+        env:
+          SETUP_TARGET: ${{ inputs.setup-target }}
+        run: |
+          if [ -n "$SETUP_TARGET" ]; then
+            make -- "$SETUP_TARGET"
+          else
+            uv sync --locked
+          fi
+          echo "$PWD/.venv/bin" >>"$GITHUB_PATH"
+
+      - name: Run ansible-lint
+        if: inputs.check-targets == ''
+        timeout-minutes: 5
+        env:
+          LINT_DIRECTORY: ${{ inputs.lint-directory }}
+        run: |
+          cd -- "$LINT_DIRECTORY"
+          ansible-lint
+
+      - name: Run the check targets
+        if: inputs.check-targets != ''
+        timeout-minutes: 5
+        env:
+          CHECK_TARGETS: ${{ inputs.check-targets }}
+        run: |
+          read -r -a targets <<<"$CHECK_TARGETS"
+          make -- "${targets[@]}"
+
+      # ansible-galaxy writes the archive into a new folder, so an old archive cannot pass the check.
+      - name: Build the collection
+        if: inputs.collection-directory != ''
+        timeout-minutes: 2
+        env:
+          COLLECTION_DIRECTORY: ${{ inputs.collection-directory }}
+        run: |
+          output="$(mktemp -d)"
+          ansible-galaxy collection build "$COLLECTION_DIRECTORY" --output-path "$output"
+          test -n "$(find "$output" -name '*.tar.gz' -print -quit)"
+
+      - name: Run the test script
+        if: inputs.test-script != ''
+        timeout-minutes: 5
+        env:
+          TEST_SCRIPT: ${{ inputs.test-script }}
+        run: ./"$TEST_SCRIPT"

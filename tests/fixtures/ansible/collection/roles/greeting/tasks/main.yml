@@ -1,0 +1,4 @@
+---
+- name: Print the greeting
+  ansible.builtin.debug:
+    msg: "Hello, {{ greeting_name | default('world') }}"

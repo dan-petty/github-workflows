@@ -1,0 +1,8 @@
+---
+- name: Greet
+  hosts: localhost
+  gather_facts: false
+  tasks:
+    - name: Run the role greeting
+      ansible.builtin.include_role:
+        name: example.fixture.greeting

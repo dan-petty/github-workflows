@@ -1,0 +1,12 @@
+namespace: example
+name: fixture
+version: 1.0.0
+readme: README.md
+authors:
+  - Example Author
+description: A small collection that the CI of the reusable workflow ansible.yml checks.
+license:
+  - MIT
+tags:
+  - tools
+repository: https://example.com/fixture
