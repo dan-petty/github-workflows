@@ -1,10 +1,12 @@
-# The private-data guard of this repository. The repository is public, and its template writes files
-# into other repositories, so it holds no private address, no name of a local network, no device
-# path, no real domain and no secret (README.md, "Private-data guard").
-# scripts/private-data-scan.sh runs gitleaks with this file, in CI and in the pre-commit hook. When
-# the environment variable PRIVATE_DOMAINS is set, the script adds the rule private-domain at run
-# time, so no file holds a real domain. tests/test-private-data-scan.sh holds a case for each rule
-# and each allowlist entry of a rule. The path allowlist below skips only tool and build output.
+# The shared rules of the private-data guard: the reusable workflow private-data.yml and the
+# pre-commit hook private-data-guard run them in each repository that uses them, and in this one
+# (README.md, "Private-data guard"). They refuse a private address, a name of a local network, a
+# device path, a domain of the secret PRIVATE_DOMAINS and a known secret format.
+# scripts/private-data-scan.sh runs gitleaks with this file, or with a config of the repository that
+# extends it ([extend] path). When the environment variable PRIVATE_DOMAINS is set, the script adds
+# the rule private-domain at run time, so no file holds a real domain.
+# tests/test-private-data-scan.sh holds a case for each rule and each allowlist entry of a rule. The
+# path allowlist below skips only tool output and the checkout of the guard.
 #
 # The default rules of gitleaks find the known secret formats. The rules below find private data.
 # A rule takes the value in its group 1, and an allowlist of the rule compares that value. The
@@ -14,10 +16,12 @@
 useDefault = true
 
 [[allowlists]]
-description = """The output of uv sync, which .gitignore covers. The default allowlist of gitleaks \
-skips .git and this file."""
+description = """The output of uv sync, which .gitignore covers, and the folder into which the job of \
+private-data.yml checks out the guard itself, at the root of the repository. The default allowlist \
+of gitleaks skips .git and this file."""
 paths = [
   '''(?:^|/)\.venv/''',
+  '''^\.workflow-source/''',
 ]
 
 [[rules]]

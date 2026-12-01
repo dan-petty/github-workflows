@@ -1,13 +1,15 @@
 #!/usr/bin/env bash
 # Tests of the private-data guard: scripts/private-data-scan.sh with the rules of .gitleaks.toml.
 # Each case writes one temporary file and checks the exit code of `gitleaks dir` on it: 1 when the
-# guard must refuse the file, 0 when it must admit it. The cases build each private value at run
-# time, so this file holds no value that the guard refuses. Run it with
-# `mise exec -- tests/test-private-data-scan.sh`.
+# guard must refuse the file, 0 when it must admit it. The cases of a caller config run in a folder
+# that looks as the checkout of a caller of private-data.yml: the config of the caller, and the
+# shared rules in .workflow-source. The cases build each private value at run time, so this file
+# holds no value that the guard refuses. Run it with `mise exec -- tests/test-private-data-scan.sh`.
 set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 scan="$root/scripts/private-data-scan.sh"
+unset GITLEAKS_CONFIG
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 failures=0
@@ -36,6 +38,35 @@ expect() {
   else
     echo "FAIL $name: exit $got, want $want"
     sed 's/^/     /' "$dir.log"
+    failures=$((failures + 1))
+  fi
+}
+
+# caller_file NAME PATH CONTENT: write the file PATH of the caller folder NAME. A new folder gets
+# the shared rules in .workflow-source, where the job of private-data.yml checks them out.
+caller_file() {
+  local dir="$work/$1"
+  if [ ! -d "$dir/.workflow-source" ]; then
+    mkdir -p "$dir/.workflow-source"
+    cp "$root/.gitleaks.toml" "$dir/.workflow-source/"
+  fi
+  mkdir -p "$(dirname "$dir/$2")"
+  printf '%s\n' "$3" >"$dir/$2"
+}
+
+# expect_caller WANT NAME CONFIG [DOMAINS]: scan the caller folder NAME from its root, as the job
+# of private-data.yml does, with GITLEAKS_CONFIG set to CONFIG, and compare the exit code with WANT.
+expect_caller() {
+  local want="$1" name="$2" config="$3" domains="${4-}" got=0
+  cases=$((cases + 1))
+  (cd "$work/$name" &&
+    GITLEAKS_CONFIG="$config" PRIVATE_DOMAINS="$domains" GITHUB_ACTIONS='' "$scan" dir .) \
+    >"$work/$name.log" 2>&1 || got=$?
+  if [ "$got" -eq "$want" ]; then
+    echo "ok   $name"
+  else
+    echo "FAIL $name: exit $got, want $want"
+    sed 's/^/     /' "$work/$name.log"
     failures=$((failures + 1))
   fi
 }
@@ -101,6 +132,54 @@ expect_log no-private-domains "PRIVATE_DOMAINS is not set, so the rule private-d
 expect 2 bad-private-domains "url: https://example.com" "example.net
 not a domain"
 expect_log bad-private-domains "Line 2 of PRIVATE_DOMAINS is not a domain name."
+
+# A config of a caller extends the shared rules: it adds its own rules and allowlists, and the
+# shared rules and the rule private-domain stay. The job checks out the shared rules into
+# .workflow-source, which the scan skips.
+extends='[extend]
+path = ".workflow-source/.gitleaks.toml"
+'
+caller_rules="$extends"'
+[[allowlists]]
+targetRules = ["private-ipv4"]
+paths = ["^vendor/"]
+
+[[rules]]
+id = "ticket"
+description = "A ticket number of the caller"
+regex = "TICKET-[0-9]{6}"'
+ticket="TICKET-$((100000 + 23456))"
+
+caller_file caller-allowlist rules.toml "$caller_rules"
+caller_file caller-allowlist vendor/file.txt "server: $(ip 10 1 2 3)"
+expect_caller 0 caller-allowlist rules.toml
+caller_file caller-shared-rule rules.toml "$caller_rules"
+caller_file caller-shared-rule src/file.txt "server: $(ip 10 1 2 3)"
+expect_caller 1 caller-shared-rule rules.toml
+caller_file caller-own-rule rules.toml "$caller_rules"
+caller_file caller-own-rule file.txt "see $ticket"
+expect_caller 1 caller-own-rule rules.toml
+expect 0 no-caller-rule "see $ticket"
+caller_file caller-secret rules.toml "$caller_rules"
+caller_file caller-secret file.txt "token: ghp_$(printf 'a1B2c3D4e5F6%.0s' 1 2 3)"
+expect_caller 1 caller-secret rules.toml
+caller_file caller-domain rules.toml "$caller_rules"
+caller_file caller-domain file.txt "url: https://www.example.net/path"
+expect_caller 1 caller-domain rules.toml "example.net"
+expect_log caller-domain "private-domain"
+caller_file caller-source-folder rules.toml "$extends"
+caller_file caller-source-folder .workflow-source/file.txt "server: $(ip 10 1 2 3)"
+expect_caller 0 caller-source-folder rules.toml
+caller_file no-config-source-folder .workflow-source/file.txt "server: $(ip 10 1 2 3)"
+expect_caller 0 no-config-source-folder ""
+caller_file caller-no-extend rules.toml '[extend]
+useDefault = true'
+caller_file caller-no-extend file.txt "url: https://example.com"
+expect_caller 2 caller-no-extend rules.toml
+expect_log caller-no-extend "rules.toml does not give the rule private-ipv4."
+caller_file caller-missing-config file.txt "url: https://example.com"
+expect_caller 2 caller-missing-config rules.toml
+expect_log caller-missing-config "GITLEAKS_CONFIG names no file: rules.toml"
 
 echo "$((cases - failures)) of $cases cases passed"
 [ "$failures" -eq 0 ]
