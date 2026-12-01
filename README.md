@@ -18,13 +18,13 @@ each of these values ("Private-data guard").
 
 | Path | Content |
 | --- | --- |
-| `.github/workflows/` | The reusable workflows `k8s-validate.yml`, `lint.yml`, `pr-title.yml`, `private-data.yml` and `release.yml`, CI (`ci.yml`), and the callers of this repository: the title check (`pr-title-caller.yml`) and the releases (`release-caller.yml`). |
+| `.github/workflows/` | The reusable workflows `changes.yml`, `k8s-validate.yml`, `lint.yml`, `pr-title.yml`, `private-data.yml` and `release.yml`, CI (`ci.yml`), and the callers of this repository: the title check (`pr-title-caller.yml`) and the releases (`release-caller.yml`). |
 | `scripts/` | The scripts that the reusable workflows `k8s-validate.yml` (`k8s-validate.sh`) and `private-data.yml` (`private-data-scan.sh`) run. |
 | `.kube-linter.yaml` | The shared kube-linter config of `k8s-validate.yml`. |
 | `.gitleaks.toml` | The shared rules of the private-data guard ("Private-data guard"). |
 | `.pre-commit-hooks.yaml` | The pre-commit hook of the private-data guard ("Pre-commit hooks"). |
 | `copier.yml`, `templates/` | The Copier template of a new repository (`templates/repository/`) and the schema of its settings baseline ([templates/README.md](templates/README.md)). |
-| `tests/` | The test of each script and of the template. `tests/fixtures/` holds the Kustomize root and the Helm chart that CI gives to `k8s-validate.yml`. |
+| `tests/` | The test of each script, of the output of `changes.yml` and of the template. `tests/fixtures/` holds the Kustomize root and the Helm chart that CI gives to `k8s-validate.yml`. |
 | `openspec/` | The specs of the workflows and of the template, and the archived changes. |
 
 ## Pin a release
@@ -114,14 +114,14 @@ A repository calls a reusable workflow at the commit of a release tag ("Pin a re
 that calls it gives the permissions that the called job needs: a called workflow can only reduce
 them. Each workflow runs the actions and the tools of its own commit, so a caller gets the versions
 of its tag. This repository calls each workflow of its own commit, so its checks test them:
-`ci.yml` calls `k8s-validate.yml` with the fixtures of `tests/fixtures/`, calls `private-data.yml`
-and calls `lint.yml`,
+`ci.yml` calls `k8s-validate.yml` with the fixtures of `tests/fixtures/`, calls `private-data.yml`,
+calls `changes.yml` and calls `lint.yml`,
 `pr-title-caller.yml` calls `pr-title.yml` and `release-caller.yml` calls `release.yml`. The
 workflow `lint.yml` runs [zizmor](https://docs.zizmor.sh/) over the workflows: each action has a
 pin to a commit SHA, no job gets more permissions than it needs and no call passes
 `secrets: inherit`. `.github/zizmor.yml` holds its settings.
 
-`k8s-validate.yml`, `lint.yml`, `pr-title.yml` and `private-data.yml` take the input `runs-on`, the
+`changes.yml`, `k8s-validate.yml`, `lint.yml`, `pr-title.yml` and `private-data.yml` take the input `runs-on`, the
 runner label of the called job.
 Empty, the default, selects the GitHub-hosted runner `ubuntu-26.04`. A `workflow_call` input is a
 boolean, a number or a string, so the input names one label, such as the name of a runner scale set.
@@ -144,6 +144,88 @@ group when a newer run replaces it
 The cancelled check run stays on the head commit, and Renovate then does not merge the pull request.
 With no group, each event of a pull request gets a complete run, and each run reads the current
 title from the API.
+
+### `changes.yml`
+
+`.github/workflows/changes.yml` (`on: workflow_call`) is the path filter of a repository. Its job
+`Changes` runs [dorny/paths-filter](https://github.com/dorny/paths-filter) on the filters of the
+caller and gives one JSON object that maps the name of each filter to `true` or `false`. A later job
+of the caller runs only when its filter is `true`. The workflow reads the changed files of each event
+in one way, so no caller repeats a condition for the event:
+
+| Event | Source of the changed files | Result |
+| --- | --- | --- |
+| `pull_request`, `pull_request_target` | The REST API. The job checks out nothing. | The filters that match a file of the pull request. |
+| `push`, `merge_group` | git, in a checkout with the history of the input `fetch-depth`. | The filters that match a file between the commits of the event. |
+| Each other event, such as `workflow_dispatch` and `schedule` | None: the event has no base to compare with. | Each filter is `true`. |
+
+With `all-when-not-pull-request: true`, a push and a merge group give each filter as `true`, with no
+comparison, as the other events do. The commits of a push must be inside `fetch-depth`: a push of
+more commits fails the job, as it fails the checkout and the action in a job of the caller.
+
+The calling job grants `contents: read` and `pull-requests: read`. A called workflow cannot raise
+the permissions of its caller, so a call with no grant under `permissions: {}` fails at startup. The
+job runs `jq`, which each GitHub-hosted runner holds. A self-hosted runner needs `jq`, git, and
+Node.js for the action.
+
+```yaml
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  changes:
+    name: Changes
+    uses: dan-petty/github-workflows/.github/workflows/changes.yml@<sha> # vX.Y.Z
+    permissions:
+      contents: read
+      pull-requests: read
+    with:
+      filters: |
+        k8s:
+          - "k8s/**"
+        docs:
+          - "docs/**"
+          - "**/*.md"
+
+  k8s:
+    needs: changes
+    if: >-
+      !cancelled() && fromJSON(needs.changes.outputs.changes).k8s
+    # ...
+```
+
+The output `changes` is a string, here `{"k8s":true,"docs":false}`. A caller reads one filter with
+`fromJSON(needs.<job>.outputs.changes).<filter>`, and a name with a hyphen with
+`fromJSON(...)['private-data']`. When the job fails, the output is `{}`, so each filter is `null`
+and a job with the condition above is skipped. Add the calling job to the `needs` of the gate job,
+so the failure shows there. A job of the gate has a condition, so name it in `allowed-skips`.
+
+The check of the caller above has the name `Changes / Changes`. The workflow does not report a
+check that a ruleset can require: a job that a condition skips reports no such name, so no ruleset
+requires a job after the filter. Require the gate job of the caller.
+
+| Input | Content |
+| --- | --- |
+| `filters` | Required. The filters as YAML text, in the format of dorny/paths-filter. Anchors and aliases work. The text is not the path of a file, and no filter is named `changes`. |
+| `predicate-quantifier` | `some` (the default: a file matches a filter when it matches one pattern), `every` or `some-with-excludes`. |
+| `all-when-not-pull-request` | `false` by default. `true` gives each filter as `true` for each event that is not a pull request. |
+| `fetch-depth` | The commits that the checkout of a push or a merge group fetches. The default is `20`. `0` fetches all commits. |
+| `runs-on` | The runner label of the job. Empty selects `ubuntu-26.04` ("Call the reusable workflows"). |
+
+| Output | Content |
+| --- | --- |
+| `changes` | One JSON object that maps each filter name to a boolean. |
+
+This repository calls the workflow in the job `changes` of `ci.yml`, with the filters of its check
+jobs. The job `changes-output` compares the output of two calls on a fixture filter with the result
+that the event must give (`tests/test-changes-output.sh`): the filter `everything` matches each file,
+and the filter `nothing` needs a file that matches its two patterns, so it matches none.
 
 ### `k8s-validate.yml`
 
@@ -473,12 +555,12 @@ To change a version, edit `mise.toml` and run `mise lock --platform linux-x64,li
 
 `.github/workflows/ci.yml` runs on each pull request, each push to `main` and each manual run
 (`workflow_dispatch`). A job runs only when a change touches the files of its tool, but the jobs
-Private-data guard and Workflows run on each event. A manual run runs every job.
+Private-data guard, Workflows and Changes output run on each event. A manual run runs every job.
 
 The check `CI gate` always reports. Its job needs the job Changes and each job that runs or calls a
 check. [re-actors/alls-green](https://github.com/re-actors/alls-green) fails it when one of these
-jobs fails or is cancelled. It accepts a skip only of a job that has a condition, so Private-data
-guard and Workflows must succeed. The ruleset `main` of `github/repository.yaml` requires `CI gate`
+jobs fails or is cancelled. It accepts a skip only of a job that has a condition, so Changes, Changes output,
+Private-data guard and Workflows must succeed. The ruleset `main` of `github/repository.yaml` requires `CI gate`
 and the title check `PR title / Semantic PR title`. Add each new check job to the `needs` of
 `CI gate`, and to its `allowed-skips` when the job has a condition.
 
@@ -486,6 +568,7 @@ To run a job locally, run its command from the repository root:
 
 | Job | Command |
 | --- | --- |
+| Changes output | `tests/test-changes-output.sh EVENT DEFAULT ALL` with the outputs of the two fixture calls ([`changes.yml`](#changesyml)) |
 | Private-data guard / Scan | `mise exec -- scripts/private-data-scan.sh dir .` |
 | Private-data rules | `mise exec -- tests/test-private-data-scan.sh` |
 | K8s run | `KUSTOMIZE_ROOTS=tests/fixtures/k8s/tests/example HELM_CHARTS=tests/fixtures/charts/example PROMTOOL_RULES=tests/fixtures/k8s/components/example/rules/example.rules.yaml mise exec -- scripts/k8s-validate.sh all` |
