@@ -25,6 +25,12 @@ name: K8s Validate
 # the CRD schemas of the datreeio CRDs-catalog), kube-linter and trivy config, and helm lint, helm
 # unittest and promtool check rules. A test chart of a values template gets the template under the
 # name of its dependency (README.md, "k8s-validate.yml").
+#
+# The job Repository checks runs only when the caller gives check-targets. It runs the checks of
+# the caller repository, which are make targets or scripts, with the tools of the mise.lock of the
+# caller, and it is the one job that reads the mise config of the caller (README.md,
+# "k8s-validate.yml"). The job Validate runs when the caller gives none of check-targets, or one of
+# the inputs of the checks above, so a caller of the checks above sees no change.
 on:
   workflow_call:
     inputs:
@@ -67,6 +73,40 @@ on:
           Empty gives no ignore file.
         type: string
         default: ""
+      check-targets:
+        description: >-
+          The checks of the caller repository, one on each line: a make target, or the path of an
+          executable file below working-directory, and after a space the minutes that the check may
+          run (5 when the line gives none). The checks run in this order, and the first failure stops
+          the job. Empty skips the job Repository checks.
+        type: string
+        default: ""
+      setup-target:
+        description: >-
+          One make target or script path, with the same form as a line of check-targets, which runs
+          one time before the checks, such as the target that installs the tools of the caller.
+          Empty runs none.
+        type: string
+        default: ""
+      tools:
+        description: >-
+          The tools of the mise.toml and mise.lock of the caller to install with mise install --locked,
+          one on each line or separated by spaces, such as uv. Their folders come first on PATH.
+          Empty installs none.
+        type: string
+        default: ""
+      working-directory:
+        description: >-
+          The folder of the caller repository in which the setup target and the checks run, and
+          whose mise.toml and mise.lock name the tools.
+        type: string
+        default: "."
+      timeout-minutes:
+        description: >-
+          The time limit of the job Repository checks. Give the sum of the minutes of its lines
+          and 5 more.
+        type: number
+        default: 30
 
 permissions: {}
 
@@ -78,6 +118,11 @@ env:
 jobs:
   validate:
     name: Validate
+    # A call with check-targets and none of the inputs of the checks above runs only the job
+    # Repository checks.
+    if: >-
+      ${{ inputs.check-targets == '' || inputs.kustomize-roots != '' || inputs.helm-charts != ''
+      || inputs.promtool-rules != '' }}
     runs-on: ${{ inputs.runs-on || 'ubuntu-26.04' }}
     timeout-minutes: 20
     permissions:
@@ -163,3 +208,79 @@ jobs:
       - name: Check the Prometheus rules
         timeout-minutes: 2
         run: '"$K8S_VALIDATE" promtool'
+
+  repository-checks:
+    name: Repository checks
+    if: ${{ inputs.check-targets != '' }}
+    runs-on: ${{ inputs.runs-on || 'ubuntu-26.04' }}
+    timeout-minutes: ${{ inputs.timeout-minutes }}
+    permissions:
+      contents: read
+    env:
+      # uv runs only its own CPython builds, never the Python of the runner image.
+      UV_MANAGED_PYTHON: "1"
+
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check out the runner script of this workflow
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .workflow-source
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /scripts/run-checks.sh
+
+      # The script leaves the workspace, so the checks of the caller see only its own files, such
+      # as the output of git status.
+      - name: Move the runner script out of the workspace
+        env:
+          WORKFLOW_SHA: ${{ job.workflow_sha }}
+        run: |
+          test "$(git -C .workflow-source rev-parse HEAD)" = "$WORKFLOW_SHA"
+          mv .workflow-source/scripts/run-checks.sh "$RUNNER_TEMP/run-checks.sh"
+          rm -rf .workflow-source
+
+      # The job takes only the mise program from the action. env: false stops the export of the
+      # variables and PATH entries of the mise config of the caller to the later steps.
+      - name: Install mise
+        uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
+        with:
+          version: "2026.12.0"
+          install: false
+          cache: false
+          env: false
+
+      # mise installs the tools that the caller names, at the URLs and checksums of its mise.lock,
+      # and puts their folders first on PATH.
+      - name: Install the tools of the mise.lock of the caller
+        if: ${{ inputs.tools != '' }}
+        timeout-minutes: 5
+        working-directory: ${{ inputs.working-directory }}
+        env:
+          TOOLS: ${{ inputs.tools }}
+        run: |
+          read -r -a tools <<<"${TOOLS//$'\n'/ }"
+          mise install --locked "${tools[@]}"
+          mise bin-paths >>"$GITHUB_PATH"
+
+      - name: Run the setup target
+        if: ${{ inputs.setup-target != '' }}
+        env:
+          WORKING_DIRECTORY: ${{ inputs.working-directory }}
+          CHECKS: ${{ inputs.setup-target }}
+        run: '"$RUNNER_TEMP/run-checks.sh" "$WORKING_DIRECTORY" "$CHECKS"'
+
+      # Each line runs in a log group with its own time limit. A failed line stops the job with an
+      # error that names it.
+      - name: Run the checks of the repository
+        env:
+          WORKING_DIRECTORY: ${{ inputs.working-directory }}
+          CHECKS: ${{ inputs.check-targets }}
+        run: '"$RUNNER_TEMP/run-checks.sh" "$WORKING_DIRECTORY" "$CHECKS"'

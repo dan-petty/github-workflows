@@ -19,12 +19,12 @@ each of these values ("Private-data guard").
 | Path | Content |
 | --- | --- |
 | `.github/workflows/` | The reusable workflows `k8s-validate.yml`, `lint.yml`, `pr-title.yml`, `private-data.yml` and `release.yml`, CI (`ci.yml`), and the callers of this repository: the title check (`pr-title-caller.yml`) and the releases (`release-caller.yml`). |
-| `scripts/` | The scripts that the reusable workflows `k8s-validate.yml` (`k8s-validate.sh`) and `private-data.yml` (`private-data-scan.sh`) run. |
+| `scripts/` | The scripts that the reusable workflows `k8s-validate.yml` (`k8s-validate.sh` and `run-checks.sh`) and `private-data.yml` (`private-data-scan.sh`) run. |
 | `.kube-linter.yaml` | The shared kube-linter config of `k8s-validate.yml`. |
 | `.gitleaks.toml` | The shared rules of the private-data guard ("Private-data guard"). |
 | `.pre-commit-hooks.yaml` | The pre-commit hook of the private-data guard ("Pre-commit hooks"). |
 | `copier.yml`, `templates/` | The Copier template of a new repository (`templates/repository/`) and the schema of its settings baseline ([templates/README.md](templates/README.md)). |
-| `tests/` | The test of each script and of the template. `tests/fixtures/` holds the Kustomize root and the Helm chart that CI gives to `k8s-validate.yml`. |
+| `tests/` | The test of each script and of the template. `tests/fixtures/` holds the Kustomize root, the Helm chart and the repository checks that CI gives to `k8s-validate.yml`. |
 | `openspec/` | The specs of the workflows and of the template, and the archived changes. |
 
 ## Pin a release
@@ -169,9 +169,11 @@ last adds a notice to the run. A chart that fails each attempt fails the job. An
 first failed chart download, so a chart with three or more dependencies whose links have all expired
 fails. The `helmCharts` of a Kustomize root have one attempt.
 
-mise in the job reads no mise config file of the caller, such as `mise.toml`, `.miserc.toml` or
-`.tool-versions`. So such a file cannot fail the job, change a tool or set a variable of a step.
-Give the paths and the config files of the checks with the inputs below.
+mise in the job `Validate` reads no mise config file of the caller, such as `mise.toml`,
+`.miserc.toml` or `.tool-versions`. So such a file cannot fail the job, change a tool or set a
+variable of a step. Give the paths and the config files of the checks with the inputs below.
+The job `Repository checks` is the one job that reads the mise config of the caller
+("Repository checks").
 
 ```yaml
 jobs:
@@ -196,7 +198,8 @@ jobs:
 | `kube-linter-ignorefile` | The kube-linter ignore file of the caller: a list `checks` of entries with `check`, `paths` (patterns of the rendered files), `statement` and `expired_at`. The step adds the annotation `ignore-check.kube-linter.io/<check>` to each object that an entry names. After `expired_at`, the step stops. Empty gives no ignore file. |
 | `promtool-rules` | The Prometheus rule files to check, one on each line. |
 | `trivy-ignorefile` | The trivy ignore file of the caller, in the YAML form of trivy (`misconfigurations` with `id`, `paths`, `statement` and `expired_at`), which `trivy config` gets with `--ignorefile`. Empty gives no ignore file. |
-| `runs-on` | The runner label of the job. Empty selects `ubuntu-26.04` ("Call the reusable workflows"). |
+| `runs-on` | The runner label of the jobs. Empty selects `ubuntu-26.04` ("Call the reusable workflows"). |
+| `check-targets`, `setup-target`, `tools`, `working-directory`, `timeout-minutes` | The inputs of the job `Repository checks` ("Repository checks"). |
 
 Each path is relative to the root of the caller repository. The shared `.kube-linter.yaml` holds
 the default checks of kube-linter, five more checks and two custom checks. `pvc-prune-protection`:
@@ -210,6 +213,66 @@ judges the results with [re-actors/alls-green](https://github.com/re-actors/alls
 `CI gate` of `ci.yml` does. Name in its `allowed-skips` each needed job that a condition can skip.
 The action fails on each other skip. A gate job that does not need the job that the condition reads
 passes when that job fails, because the call is then skipped.
+
+### Repository checks
+
+The job `Repository checks` of `k8s-validate.yml` (check name `<caller job> / Repository checks`)
+runs the checks that a repository keeps in its own make targets and scripts, such as the test of
+its Kustomize templates or the lint of its rendered Helm charts. It runs only when the caller gives
+`check-targets`. The job `Validate` then runs only when the caller also gives one of
+`kustomize-roots`, `helm-charts` or `promtool-rules`. A caller that gives no `check-targets` gets
+the job `Validate` alone, as before.
+
+The job does the work that each caller of such checks would otherwise repeat with external actions:
+
+1. It checks out the caller repository and the runner script of its own commit
+   (`scripts/run-checks.sh`), with the pinned `actions/checkout`. The script leaves the workspace,
+   so the checks see only the files of the caller.
+2. It installs the mise program that this repository pins, and then the tools in `tools` with
+   `mise install --locked`, so the `mise.toml` and the `mise.lock` of the caller (in
+   `working-directory`) hold the versions and the checksums. A tool such as `uv` comes this way,
+   so the job needs no `setup-uv` action: `uv run` and `uv sync` read the `uv.lock` and the
+   `requires-python` of the caller, and uv downloads only its own CPython builds
+   (`UV_MANAGED_PYTHON=1`). The folders of the tools come first on `PATH`.
+3. It runs `setup-target` one time, then each line of `check-targets` in order.
+
+A line is a make target (`make -- <name>`), or the path of an executable file below
+`working-directory` (a name with a `/`), and after a space the minutes that it may run (5 when the
+line gives none; a decimal such as `0.5` is allowed, up to 120). The script checks each line before
+the first one runs, runs each line in a log group under `timeout`, and stops the process group of a
+line that runs too long. The first line that fails or runs too long stops the job with
+`::error title=Check failed::<name> failed with exit status <n>` (or `timed out after <n>
+minutes`), and a table of the lines in the summary of the run. A make target that fails ends with
+the exit status 2 of make, and the log shows the status of its recipe. The checks stay in the
+caller: the job holds no check of its own.
+
+```yaml
+jobs:
+  k8s-checks:
+    uses: dan-petty/github-workflows/.github/workflows/k8s-validate.yml@<sha> # vX.Y.Z
+    permissions:
+      contents: read
+    with:
+      tools: |
+        uv
+      setup-target: install-tools 8
+      check-targets: |
+        test-templates 2
+        lint-charts 5
+        tests/test-browser-base.sh 3
+      timeout-minutes: 30
+```
+
+| Input | Content |
+| --- | --- |
+| `check-targets` | The checks, one on each line, as above. Empty skips the job. |
+| `setup-target` | One line of the same form that runs one time before the checks, such as the make target that installs the tools of the caller. Empty runs none. |
+| `tools` | The tools of the `mise.toml` and `mise.lock` of the caller to install, one on each line or separated by spaces. Empty installs none. |
+| `working-directory` | The folder of the caller in which the lines run, and whose `mise.toml` and `mise.lock` name the tools. The default is the root. |
+| `timeout-minutes` | The time limit of the job, 30 by default. Give the sum of the minutes of the lines and 5 more, so the limit of a line fires first. |
+
+The code of the caller runs in the job, and the job gets only `contents: read`. A caller passes it
+no secret.
 
 ### `pr-title.yml`
 
@@ -490,7 +553,8 @@ To run a job locally, run its command from the repository root:
 | Private-data rules | `mise exec -- tests/test-private-data-scan.sh` |
 | K8s run | `KUSTOMIZE_ROOTS=tests/fixtures/k8s/tests/example HELM_CHARTS=tests/fixtures/charts/example PROMTOOL_RULES=tests/fixtures/k8s/components/example/rules/example.rules.yaml mise exec -- scripts/k8s-validate.sh all` |
 | kube-linter config | `mise exec -- tests/test-kube-linter-config.sh` |
-| K8s script | `mise exec -- tests/test-k8s-validate.sh` |
+| K8s repository checks / Repository checks | `cd tests/fixtures/repository-checks && mise install --locked gojq && PATH="$(mise bin-paths):$PATH" make install-fixture check-tool check-setup` |
+| K8s script | `mise exec -- tests/test-k8s-validate.sh` and `tests/test-run-checks.sh` |
 | Workflows / Lint | `mise exec -- actionlint`, `git ls-files -z '*.sh' \| xargs -0 -r mise exec -- shellcheck` and `mise exec -- zizmor --offline .github/` |
 | YAML | `.venv/bin/yamllint --strict .` |
 | Repository template | `mise exec -- tests/test-repository-template.sh` ([templates/README.md](templates/README.md#test)) |
