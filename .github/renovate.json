@@ -7,18 +7,6 @@
   "ignorePaths": [
     "**/node_modules/**"
   ],
-  "customManagers": [
-    {
-      "customType": "regex",
-      "description": "The Renovate release of tests/test-repository-template.sh, which runs the config validator with npx, and the release-please release whose schemas the test reads.",
-      "managerFilePatterns": [
-        "/^tests/test-repository-template\\.sh$/"
-      ],
-      "matchStrings": [
-        "# renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+)\\n[A-Z_]+_VERSION=(?<currentValue>\\S+)"
-      ]
-    }
-  ],
   "packageRules": [
     {
       "description": "Renovate publishes several releases a day, so even a patch of the npm package waits for the schedule, as the Renovate images do in the base preset.",
@@ -57,11 +45,26 @@
         "kube-linter",
         "kubeconform",
         "kustomize",
+        "node",
         "promtool",
         "shellcheck",
         "trivy",
+        "uv",
         "yq",
         "zizmor"
+      ],
+      "commitMessagePrefix": "fix(deps):",
+      "additionalBranchPrefix": "released-"
+    },
+    {
+      "description": "The same release for the Python tool of uv.lock and the npm package of package-lock.json that a reusable workflow installs.",
+      "matchManagers": [
+        "npm",
+        "pep621"
+      ],
+      "matchDepNames": [
+        "renovate",
+        "yamllint"
       ],
       "commitMessagePrefix": "fix(deps):",
       "additionalBranchPrefix": "released-"

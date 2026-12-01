@@ -246,7 +246,7 @@ checks the rendered files:
   the schema `spec-driven` of `openspec/config.yaml`, and the empty `.gitkeep` files of
   `openspec/specs/` and `openspec/changes/archive/`,
 - `check-jsonschema`: `github/repository.yaml` with `github-repository.schema.json`, and the
-  release-please files with the schemas of the release-please release of the test,
+  release-please files with the schemas of the release-please package of `package-lock.json`,
 - the config validator of Renovate, in strict mode, on `.github/renovate.json`,
 - the answers in the files: the scope labels, the scopes that the title caller passes (the scope
   of each scope label, `main` and `spec`), the release type, the environment `release`, the
@@ -291,5 +291,6 @@ checks the rendered files:
 mise exec -- tests/test-repository-template.sh
 ```
 
-npx installs the Renovate release of the test, and `check-jsonschema` downloads the release-please
-schemas from GitHub. Renovate updates both versions of the test.
+The config validator of Renovate and the release-please schemas come from the npm packages of
+`package-lock.json`: run `mise exec -- npm ci --ignore-scripts` first. Renovate updates both
+packages.

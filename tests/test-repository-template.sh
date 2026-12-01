@@ -11,7 +11,7 @@
 #     openspec/config.yaml, and the empty .gitkeep files of openspec/specs/ and
 #     openspec/changes/archive/ that `openspec init` writes (git keeps no empty folder),
 #   - check-jsonschema: github/repository.yaml with templates/github-repository.schema.json, and the
-#     release-please files with the schemas of the release-please release of RELEASE_PLEASE_VERSION,
+#     release-please files with the schemas of the release-please package of package-lock.json,
 #   - the config validator of Renovate, in strict mode, on .github/renovate.json,
 #   - the answers in the files: the scope labels and their descriptions, the extra labels of
 #     extra_labels after the labels of the template, the release type, the environment release,
@@ -41,15 +41,10 @@
 #     and an extra label that is a label of the template or that GitHub or the YAML file cannot hold,
 #   - that the render fails for publish permissions that are not a mapping of a permission to read,
 #     write or none, also for a stored answer of `copier recopy`.
-# Run it from the repository root after `uv sync --frozen`: `mise exec -- tests/test-repository-template.sh`.
-# npx installs the Renovate release of RENOVATE_VERSION with the Node of mise.toml, and runs no
-# install script of a package. check-jsonschema downloads the release-please schemas from GitHub.
+# Run it from the repository root after `uv sync --frozen` and `npm ci --ignore-scripts`:
+# `mise exec -- tests/test-repository-template.sh`. The config validator of Renovate and the
+# release-please schemas come from the packages of package-lock.json.
 set -euo pipefail
-
-# renovate: datasource=npm depName=renovate
-RENOVATE_VERSION=45.6.3
-# renovate: datasource=npm depName=release-please
-RELEASE_PLEASE_VERSION=17.11.2
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 work="$(mktemp -d)"
@@ -57,9 +52,8 @@ trap 'rm -rf "$work"' EXIT
 failures=0
 cases=0
 export PATH="$root/.venv/bin:$PATH"
-export npm_config_ignore_scripts=true npm_config_update_notifier=false npm_config_audit=false \
-  npm_config_fund=false RENOVATE_BASE_DIR="$work/renovate"
-schemas="https://raw.githubusercontent.com/googleapis/release-please/v$RELEASE_PLEASE_VERSION/schemas"
+export RENOVATE_BASE_DIR="$work/renovate"
+schemas="$root/node_modules/release-please/schemas"
 # The tag in the comment of the callers of the reusable workflows. A render of a release
 # tag gets that tag; a render of HEAD gets the output of git describe, so the test gives a tag.
 ref=v1.2.3
@@ -223,8 +217,8 @@ expect "defaults: the reusable PR title workflow" \
   "dan-petty/github-workflows/.github/workflows/pr-title.yml" "$(uses defaults pr-title.yml | sed 's/@.*//')"
 expect "defaults: code owner" "* @dan-petty" "$(grep -v '^#' "$work/defaults/.github/CODEOWNERS")"
 expect "defaults: the scopes of the title caller" "ci deps docs main spec" "$(title_scopes defaults)"
-check "defaults: renovate-config-validator --strict" npx --yes --package "renovate@$RENOVATE_VERSION" \
-  -- renovate-config-validator --strict "$work/defaults/.github/renovate.json"
+check "defaults: renovate-config-validator --strict" \
+  "$root/node_modules/.bin/renovate-config-validator" --strict "$work/defaults/.github/renovate.json"
 expect "defaults: template_ref is not in .copier-answers.yml" "null" \
   "$(yq -r '.template_ref' "$work/defaults/.copier-answers.yml")"
 expect "defaults: code_coverage is false in .copier-answers.yml" "false" \

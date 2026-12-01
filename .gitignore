@@ -1,2 +1,4 @@
 # The Python tools of uv sync.
 .venv/
+# The npm packages of npm ci.
+node_modules/

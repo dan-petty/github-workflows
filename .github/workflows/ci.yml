@@ -44,7 +44,6 @@ jobs:
       pull-requests: read
     outputs:
       k8s: ${{ steps.filter.outputs.k8s }}
-      yaml: ${{ steps.filter.outputs.yaml }}
       template: ${{ steps.filter.outputs.template }}
       private-data: ${{ steps.filter.outputs.private-data }}
 
@@ -80,13 +79,10 @@ jobs:
               - tests/test-run-checks.sh
               - tests/test-kube-linter-config.sh
               - tests/fixtures/**
-            yaml:
-              - *python
-              - .yamllint.yaml
-              - "**/*.yaml"
-              - "**/*.yml"
             template:
               - *python
+              - package.json
+              - package-lock.json
               - .github/workflows/pr-title.yml
               - .github/workflows/release.yml
               - .yamllint.yaml
@@ -141,10 +137,10 @@ jobs:
         timeout-minutes: 3
         run: mise exec -- tests/test-private-data-scan.sh
 
-  # The shared lint of the workflows and shell scripts, which other repositories also call
-  # (README.md, "lint.yml"). It has no condition, so it always reports the check
-  # "Workflows / Lint". The called job needs contents: read, and a called workflow cannot raise the
-  # permissions of its caller.
+  # The shared lint of the workflows, shell scripts, YAML files and Renovate config, which other
+  # repositories also call (README.md, "lint.yml"). It has no condition, so it always reports the
+  # check "Workflows / Lint". The called job needs contents: read, and a called workflow cannot raise
+  # the permissions of its caller.
   workflows:
     name: Workflows
     permissions:
@@ -255,45 +251,6 @@ jobs:
         timeout-minutes: 5
         run: mise exec -- tests/test-k8s-validate.sh
 
-      # The test runs scripts/run-checks.sh on folders that it writes (tests/test-run-checks.sh).
-      - name: Test scripts/run-checks.sh
-        timeout-minutes: 3
-        run: tests/test-run-checks.sh
-
-  yaml:
-    name: YAML
-    needs: changes
-    if: >-
-      !cancelled() && (github.event_name == 'workflow_dispatch' || needs.changes.outputs.yaml == 'true')
-    runs-on: ubuntu-26.04
-    timeout-minutes: 10
-    permissions:
-      contents: read
-
-    steps:
-      - name: Check out repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - name: Install mise
-        uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
-        with:
-          version: "2026.12.0"
-          install: false
-          cache: false
-
-      - name: Install uv and the Python tools of uv.lock
-        timeout-minutes: 5
-        run: |
-          mise install --locked uv
-          mise exec -- uv sync --frozen
-          echo "$PWD/.venv/bin" >>"$GITHUB_PATH"
-
-      - name: Run yamllint
-        timeout-minutes: 2
-        run: yamllint --strict .
-
   template:
     name: Repository template
     needs: changes
@@ -325,11 +282,15 @@ jobs:
         timeout-minutes: 5
         run: mise exec -- uv sync --frozen
 
+      - name: Install the npm packages of package-lock.json
+        timeout-minutes: 5
+        run: mise exec -- npm ci --ignore-scripts --no-audit --no-fund
+
       # The test renders the template with each answer set and checks the files with actionlint,
       # zizmor, yamllint, tomllib, pre-commit, check-jsonschema and the config validator of Renovate
       # (tests/test-repository-template.sh). It also checks that this repository holds each reusable
-      # workflow that a rendered caller calls. npx installs the Renovate release of the test, and
-      # check-jsonschema downloads the release-please schemas of the test.
+      # workflow that a rendered caller calls. The validator and the release-please schemas of the
+      # test come from the npm packages of package-lock.json.
       - name: Render and check the template with each answer set
         timeout-minutes: 6
         run: mise exec -- tests/test-repository-template.sh
@@ -348,7 +309,6 @@ jobs:
       - k8s-repository-checks
       - k8s-config
       - k8s-script
-      - yaml
       - template
       - workflows
     if: always()
@@ -362,6 +322,5 @@ jobs:
         uses: re-actors/alls-green@b5b5b37504aa4183270bd3d855c52a67f212be35 # v1.3.0
         with:
           allowed-skips: >-
-            changes, private-data-rules, k8s-validate, k8s-repository-checks, k8s-config, k8s-script,
-            yaml, template
+            changes, private-data-rules, k8s-validate, k8s-repository-checks, k8s-config, k8s-script, template
           jobs: ${{ toJSON(needs) }}

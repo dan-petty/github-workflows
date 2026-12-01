@@ -1,0 +1,11 @@
+{
+  "name": "github-workflows",
+  "private": true,
+  "description": "The npm packages of the reusable workflows and of the checks. package-lock.json holds the version and the checksum of each package.",
+  "dependencies": {
+    "renovate": "45.6.3"
+  },
+  "devDependencies": {
+    "release-please": "17.11.2"
+  }
+}
