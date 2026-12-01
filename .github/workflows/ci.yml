@@ -3,11 +3,11 @@ name: CI
 # The checks of this repository, on each pull request, each push to main and each manual run. The
 # job changes finds the tools whose files a change touches (dorny/paths-filter), and a check job runs
 # only when its filter matches. A manual run (workflow_dispatch, Actions tab or
-# `gh workflow run ci.yml`) runs every job. The private-data guard runs on each event, because a
-# change to any file can add private data. The job workflows, which calls the shared lint, also runs
-# on each event. Each check job installs its tools from mise.toml and mise.lock, and the Python tools
-# from uv.lock, as a local run does. The job gate reports the one check "CI gate" with the result of
-# the check jobs (README.md, "Checks").
+# `gh workflow run ci.yml`) runs every job. The job private-data, which calls the shared private-data
+# guard, runs on each event, because a change to any file can add private data. The job workflows,
+# which calls the shared lint, also runs on each event. Each check job installs its tools from
+# mise.toml and mise.lock, and the Python tools from uv.lock, as a local run does. The job gate
+# reports the one check "CI gate" with the result of the check jobs (README.md, "Checks").
 on:
   pull_request:
   push:
@@ -46,6 +46,7 @@ jobs:
       k8s: ${{ steps.filter.outputs.k8s }}
       yaml: ${{ steps.filter.outputs.yaml }}
       template: ${{ steps.filter.outputs.template }}
+      private-data: ${{ steps.filter.outputs.private-data }}
 
     steps:
       # A pull request gives its files through the API. A push compares the commits with git.
@@ -90,9 +91,28 @@ jobs:
               - copier.yml
               - templates/**
               - tests/test-repository-template.sh
+            private-data:
+              - *tools
+              - .gitleaks.toml
+              - scripts/private-data-scan.sh
+              - tests/test-private-data-scan.sh
 
+  # The shared private-data guard, which other repositories also call (README.md,
+  # "private-data.yml"). It has no condition, so it always reports the check
+  # "Private-data guard / Scan".
   private-data:
     name: Private-data guard
+    permissions:
+      contents: read
+    uses: ./.github/workflows/private-data.yml
+    secrets:
+      PRIVATE_DOMAINS: ${{ secrets.PRIVATE_DOMAINS }}
+
+  private-data-rules:
+    name: Private-data rules
+    needs: changes
+    if: >-
+      !cancelled() && (github.event_name == 'workflow_dispatch' || needs.changes.outputs.private-data == 'true')
     runs-on: ubuntu-26.04
     timeout-minutes: 10
     permissions:
@@ -118,15 +138,6 @@ jobs:
       - name: Test the rules of the guard
         timeout-minutes: 3
         run: mise exec -- tests/test-private-data-scan.sh
-
-      # The Actions secret PRIVATE_DOMAINS holds the real domains, one on each line. When it is not
-      # set (or the pull request comes from a fork), the step writes a warning in the log and in the
-      # job summary, and runs the rules of .gitleaks.toml only.
-      - name: Scan the files for private data
-        timeout-minutes: 3
-        env:
-          PRIVATE_DOMAINS: ${{ secrets.PRIVATE_DOMAINS }}
-        run: mise exec -- scripts/private-data-scan.sh dir .
 
   # The shared lint of the workflows and shell scripts, which other repositories also call
   # (README.md, "lint.yml"). It has no condition, so it always reports the check
@@ -305,6 +316,7 @@ jobs:
     needs:
       - changes
       - private-data
+      - private-data-rules
       - k8s-validate
       - k8s-config
       - k8s-script
@@ -322,5 +334,5 @@ jobs:
         uses: re-actors/alls-green@b5b5b37504aa4183270bd3d855c52a67f212be35 # v1.3.0
         with:
           allowed-skips: >-
-            changes, k8s-validate, k8s-config, k8s-script, yaml, template
+            changes, private-data-rules, k8s-validate, k8s-config, k8s-script, yaml, template
           jobs: ${{ toJSON(needs) }}

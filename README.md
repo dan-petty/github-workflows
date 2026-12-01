@@ -18,9 +18,11 @@ each of these values ("Private-data guard").
 
 | Path | Content |
 | --- | --- |
-| `.github/workflows/` | The reusable workflows `k8s-validate.yml`, `lint.yml`, `pr-title.yml` and `release.yml`, CI (`ci.yml`), and the callers of this repository: the title check (`pr-title-caller.yml`) and the releases (`release-caller.yml`). |
-| `scripts/` | The script that the reusable workflow `k8s-validate.yml` runs (`k8s-validate.sh`), and the private-data guard (`private-data-scan.sh`). |
+| `.github/workflows/` | The reusable workflows `k8s-validate.yml`, `lint.yml`, `pr-title.yml`, `private-data.yml` and `release.yml`, CI (`ci.yml`), and the callers of this repository: the title check (`pr-title-caller.yml`) and the releases (`release-caller.yml`). |
+| `scripts/` | The scripts that the reusable workflows `k8s-validate.yml` (`k8s-validate.sh`) and `private-data.yml` (`private-data-scan.sh`) run. |
 | `.kube-linter.yaml` | The shared kube-linter config of `k8s-validate.yml`. |
+| `.gitleaks.toml` | The shared rules of the private-data guard ("Private-data guard"). |
+| `.pre-commit-hooks.yaml` | The pre-commit hook of the private-data guard ("Pre-commit hooks"). |
 | `copier.yml`, `templates/` | The Copier template of a new repository (`templates/repository/`) and the schema of its settings baseline ([templates/README.md](templates/README.md)). |
 | `tests/` | The test of each script and of the template. `tests/fixtures/` holds the Kustomize root and the Helm chart that CI gives to `k8s-validate.yml`. |
 | `openspec/` | The specs of the workflows and of the template, and the archived changes. |
@@ -112,14 +114,15 @@ A repository calls a reusable workflow at the commit of a release tag ("Pin a re
 that calls it gives the permissions that the called job needs: a called workflow can only reduce
 them. Each workflow runs the actions and the tools of its own commit, so a caller gets the versions
 of its tag. This repository calls each workflow of its own commit, so its checks test them:
-`ci.yml` calls `k8s-validate.yml` with the fixtures of `tests/fixtures/` and calls `lint.yml`,
+`ci.yml` calls `k8s-validate.yml` with the fixtures of `tests/fixtures/`, calls `private-data.yml`
+and calls `lint.yml`,
 `pr-title-caller.yml` calls `pr-title.yml` and `release-caller.yml` calls `release.yml`. The
 workflow `lint.yml` runs [zizmor](https://docs.zizmor.sh/) over the workflows: each action has a
 pin to a commit SHA, no job gets more permissions than it needs and no call passes
 `secrets: inherit`. `.github/zizmor.yml` holds its settings.
 
-`k8s-validate.yml`, `lint.yml` and `pr-title.yml` take the input `runs-on`, the runner label of the
-called job.
+`k8s-validate.yml`, `lint.yml`, `pr-title.yml` and `private-data.yml` take the input `runs-on`, the
+runner label of the called job.
 Empty, the default, selects the GitHub-hosted runner `ubuntu-26.04`. A `workflow_call` input is a
 boolean, a number or a string, so the input names one label, such as the name of a runner scale set.
 A caller with the runner name in the variable `RUNNER` passes `runs-on: ${{ vars.RUNNER }}`: when
@@ -266,6 +269,73 @@ has the name `PR title / Semantic PR title`.
 | --- | --- |
 | `scopes` | Required. The scopes that a title can give, one on each line. The action reads each line as a regular expression that must match the whole scope. With an empty value, a title can give each scope, so pass at least one scope. |
 | `runs-on` | The runner label of the job. Empty selects `ubuntu-26.04` ("Call the reusable workflows"). |
+
+### `private-data.yml`
+
+`.github/workflows/private-data.yml` (`on: workflow_call`) scans the files of the checkout of the
+caller for secrets and private data with [gitleaks](https://github.com/gitleaks/gitleaks) and the
+shared rules of the guard ("Private-data guard"). Its job runs gitleaks at the version of the
+`mise.lock` of its own commit, and mise in the job reads no mise config file of the caller.
+
+The calling job grants `contents: read`, and passes the secret `PRIVATE_DOMAINS` by name: the
+private domains of the caller, one on each line. So no file holds a real domain. When the run gets no
+value, such as a run of a pull request of a fork, the job writes a warning in its log and its
+summary, and runs the other rules.
+
+```yaml
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+
+permissions: {}
+
+jobs:
+  private-data:
+    name: Private-data guard
+    uses: dan-petty/github-workflows/.github/workflows/private-data.yml@<sha> # vX.Y.Z
+    permissions:
+      contents: read
+    secrets:
+      PRIVATE_DOMAINS: ${{ secrets.PRIVATE_DOMAINS }}
+```
+
+The check of the caller above has the name `Private-data guard / Scan`. The call has no condition,
+so the check has this name on each run, and a ruleset can require it.
+
+A caller adds its own rules and allowlists in a gitleaks config that
+[extends](https://github.com/gitleaks/gitleaks#configuration) the shared rules, and names the file
+in the input `gitleaks-config`:
+
+```toml
+[extend]
+path = ".workflow-source/.gitleaks.toml"
+
+[[allowlists]]
+description = "The synthetic addresses of the test fixtures"
+targetRules = ["private-ipv4"]
+paths = ['''^tests/fixtures/''']
+```
+
+The job checks out the shared rules into `.workflow-source` at the root of the repository, and the
+shared rules skip that folder. gitleaks reads the path from the root of the repository. The shared
+rules extend the default rules of gitleaks, so the config sets no `useDefault`: gitleaks refuses
+the two together. Before the scan, the job gives the config one private address, and it fails when
+the rule `private-ipv4` does not find it. Thus a config that does not extend the shared rules, or
+that disables this rule, fails the job. An allowlist cannot target the rule `private-domain`,
+which a run with no domain does not have. Without the input, the job reads no gitleaks config file
+of the caller, such as its `.gitleaks.toml`. gitleaks still reads the `.gitleaksignore` of the
+repository and the comments `gitleaks:allow`.
+
+| Input | Content |
+| --- | --- |
+| `gitleaks-config` | The gitleaks config file of the caller, which extends the shared rules. Empty selects the shared rules. |
+| `runs-on` | The runner label of the job. Empty selects `ubuntu-26.04` ("Call the reusable workflows"). |
+
+| Secret | Content |
+| --- | --- |
+| `PRIVATE_DOMAINS` | Optional. The private domains of the caller, one on each line. A line that is not a domain name fails the job. |
 
 ### `release.yml`
 
@@ -416,7 +486,8 @@ To run a job locally, run its command from the repository root:
 
 | Job | Command |
 | --- | --- |
-| Private-data guard | `mise exec -- tests/test-private-data-scan.sh` and `mise exec -- scripts/private-data-scan.sh dir .` |
+| Private-data guard / Scan | `mise exec -- scripts/private-data-scan.sh dir .` |
+| Private-data rules | `mise exec -- tests/test-private-data-scan.sh` |
 | K8s run | `KUSTOMIZE_ROOTS=tests/fixtures/k8s/tests/example HELM_CHARTS=tests/fixtures/charts/example PROMTOOL_RULES=tests/fixtures/k8s/components/example/rules/example.rules.yaml mise exec -- scripts/k8s-validate.sh all` |
 | kube-linter config | `mise exec -- tests/test-kube-linter-config.sh` |
 | K8s script | `mise exec -- tests/test-k8s-validate.sh` |
@@ -426,12 +497,15 @@ To run a job locally, run its command from the repository root:
 
 ## Private-data guard
 
-`scripts/private-data-scan.sh` runs [gitleaks](https://github.com/gitleaks/gitleaks) with
-`.gitleaks.toml`: the default rules of gitleaks for secrets, and rules for RFC 1918, CGNAT and
-link-local addresses, for names that end in `.lan` or `.local`, and for device paths. The allowlist
-admits the k3s default cluster CIDR `10.42.0.0/16` and Service CIDR `10.43.0.0/16`, the block of
-each private range (such as `10.0.0.0/8`), the Kubernetes cluster domain and the pseudo-devices
-such as `/dev/null`. `tests/test-private-data-scan.sh` holds a case for each rule.
+`scripts/private-data-scan.sh` runs [gitleaks](https://github.com/gitleaks/gitleaks) with the
+shared rules of `.gitleaks.toml`: the default rules of gitleaks for secrets, and rules for RFC 1918,
+CGNAT and link-local addresses, for names that end in `.lan` or `.local`, and for device paths. The
+allowlist admits the k3s default cluster CIDR `10.42.0.0/16` and Service CIDR `10.43.0.0/16`, the
+block of each private range (such as `10.0.0.0/8`), the Kubernetes cluster domain and the
+pseudo-devices such as `/dev/null`. `tests/test-private-data-scan.sh` holds a case for each rule.
+This repository holds the one copy of the script, the rules and their test. Another repository runs
+them with the workflow `private-data.yml` ("private-data.yml") and with the pre-commit hook
+`private-data-guard` ("Pre-commit hooks"), and `ci.yml` calls the same workflow.
 
 The guard also refuses each domain of the environment variable `PRIVATE_DOMAINS` (one domain on
 each line) and each subdomain of it. gitleaks takes no rule from an environment variable, so the
@@ -444,3 +518,18 @@ job writes a warning in its log and its summary, and runs the other rules.
 After `uv sync --frozen`, run `.venv/bin/pre-commit install` once in each clone. The hooks of
 `.pre-commit-config.yaml` refuse a commit on `main`, check the syntax of the YAML, JSON and TOML
 files, and run the private-data guard on the staged changes.
+
+Another repository runs the guard on its staged changes with the hook of
+[`.pre-commit-hooks.yaml`](.pre-commit-hooks.yaml), at the commit of a release tag ("Pin a
+release"). The hook needs pre-commit 4.4.0 or later and the `gitleaks` of the repository on `PATH`,
+such as the one of its `mise.toml`. It runs the shared rules. A config of the input
+`gitleaks-config` applies in the job only, which checks out the shared rules at the path that the
+config extends.
+
+```yaml
+repos:
+  - repo: https://github.com/dan-petty/github-workflows
+    rev: <sha> # frozen: vX.Y.Z
+    hooks:
+      - id: private-data-guard
+```

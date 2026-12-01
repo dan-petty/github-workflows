@@ -51,6 +51,7 @@
       ],
       "matchDepNames": [
         "actionlint",
+        "gitleaks",
         "github:helm-unittest/helm-unittest",
         "helm",
         "kube-linter",
