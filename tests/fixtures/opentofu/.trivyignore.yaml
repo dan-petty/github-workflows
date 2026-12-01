@@ -1,0 +1,2 @@
+# The trivy ignore file of the fixture. The module has no finding, so it holds no entry.
+misconfigurations: []

@@ -2,3 +2,6 @@
 .venv/
 # The npm packages of npm ci.
 node_modules/
+
+# The folders of tofu init in the fixtures.
+.terraform/
