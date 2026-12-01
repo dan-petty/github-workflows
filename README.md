@@ -18,13 +18,13 @@ each of these values ("Private-data guard").
 
 | Path | Content |
 | --- | --- |
-| `.github/workflows/` | The reusable workflows `k8s-validate.yml`, `lint.yml`, `pr-title.yml`, `private-data.yml` and `release.yml`, CI (`ci.yml`), and the callers of this repository: the title check (`pr-title-caller.yml`) and the releases (`release-caller.yml`). |
-| `scripts/` | The scripts that the reusable workflows `k8s-validate.yml` (`k8s-validate.sh`) and `private-data.yml` (`private-data-scan.sh`) run. |
+| `.github/workflows/` | The reusable workflows `k8s-validate.yml`, `lint.yml`, `opentofu.yml`, `pr-title.yml`, `private-data.yml` and `release.yml`, CI (`ci.yml`), and the callers of this repository: the title check (`pr-title-caller.yml`) and the releases (`release-caller.yml`). |
+| `scripts/` | The scripts that the reusable workflows `k8s-validate.yml` (`k8s-validate.sh`), `opentofu.yml` (`opentofu-check.sh`) and `private-data.yml` (`private-data-scan.sh`) run. |
 | `.kube-linter.yaml` | The shared kube-linter config of `k8s-validate.yml`. |
 | `.gitleaks.toml` | The shared rules of the private-data guard ("Private-data guard"). |
 | `.pre-commit-hooks.yaml` | The pre-commit hook of the private-data guard ("Pre-commit hooks"). |
 | `copier.yml`, `templates/` | The Copier template of a new repository (`templates/repository/`) and the schema of its settings baseline ([templates/README.md](templates/README.md)). |
-| `tests/` | The test of each script and of the template. `tests/fixtures/` holds the Kustomize root and the Helm chart that CI gives to `k8s-validate.yml`. |
+| `tests/` | The test of each script and of the template. `tests/fixtures/` holds the Kustomize root and the Helm chart that CI gives to `k8s-validate.yml`, and the OpenTofu module that CI gives to `opentofu.yml`. |
 | `openspec/` | The specs of the workflows and of the template, and the archived changes. |
 
 ## Pin a release
@@ -113,16 +113,17 @@ Thus it pins no release of itself, and a release opens no pull request in this r
 A repository calls a reusable workflow at the commit of a release tag ("Pin a release"). The job
 that calls it gives the permissions that the called job needs: a called workflow can only reduce
 them. Each workflow runs the actions and the tools of its own commit, so a caller gets the versions
-of its tag. This repository calls each workflow of its own commit, so its checks test them:
-`ci.yml` calls `k8s-validate.yml` with the fixtures of `tests/fixtures/`, calls `private-data.yml`
-and calls `lint.yml`,
+of its tag. The exception is `opentofu.yml`, which installs its tools from the `mise.lock` of the
+caller. This repository calls each workflow of its own commit, so its checks test them:
+`ci.yml` calls `k8s-validate.yml` with the fixtures of `tests/fixtures/`, calls `private-data.yml`,
+calls `lint.yml` and calls `opentofu.yml` with the fixture of `tests/fixtures/opentofu/`,
 `pr-title-caller.yml` calls `pr-title.yml` and `release-caller.yml` calls `release.yml`. The
 workflow `lint.yml` runs [zizmor](https://docs.zizmor.sh/) over the workflows: each action has a
 pin to a commit SHA, no job gets more permissions than it needs and no call passes
 `secrets: inherit`. `.github/zizmor.yml` holds its settings.
 
-`k8s-validate.yml`, `lint.yml`, `pr-title.yml` and `private-data.yml` take the input `runs-on`, the
-runner label of the called job.
+`k8s-validate.yml`, `lint.yml`, `opentofu.yml`, `pr-title.yml` and `private-data.yml` take the input
+`runs-on`, the runner label of the called job.
 Empty, the default, selects the GitHub-hosted runner `ubuntu-26.04`. A `workflow_call` input is a
 boolean, a number or a string, so the input names one label, such as the name of a runner scale set.
 A caller with the runner name in the variable `RUNNER` passes `runs-on: ${{ vars.RUNNER }}`: when
@@ -210,6 +211,58 @@ judges the results with [re-actors/alls-green](https://github.com/re-actors/alls
 `CI gate` of `ci.yml` does. Name in its `allowed-skips` each needed job that a condition can skip.
 The action fails on each other skip. A gate job that does not need the job that the condition reads
 passes when that job fails, because the call is then skipped.
+
+### `opentofu.yml`
+
+`.github/workflows/opentofu.yml` (`on: workflow_call`) checks the OpenTofu code of a caller. Its job
+`OpenTofu` runs these steps, with the script `scripts/opentofu-check.sh` of its own commit, which a
+local run can also run ("Checks"):
+
+| Step | Command |
+| --- | --- |
+| Check the format | `tofu fmt -check -recursive -diff` of the folder `directory` |
+| Run tflint | `tflint --init` and `tflint --recursive` in the folder `directory`, with the file `tflint-config` |
+| Scan each example with trivy config | `trivy config --severity HIGH,CRITICAL` of each example, with the file `trivy-ignorefile`, and with the values of the file `<example>/<name>.tfvars.example` when it exists, so trivy can evaluate the expressions that use a variable |
+| Validate each example | `tofu init -backend=false` and `tofu validate` of each example. The init downloads the registry modules and the providers that the lock file of the example names |
+| Run the test script of the caller | The script `test-script`, when the caller sets it |
+
+The job installs OpenTofu, tflint and trivy with `mise install --locked` from the `mise.toml` and
+`mise.lock` of the **caller**, not of this repository. So the caller keeps the version of each tool,
+and a Renovate update of one of them runs the checks of the caller. The `mise.toml` of the caller
+must name `opentofu`, `tflint` and `trivy`, and its `mise.lock` must hold their checksums for the
+platform of the runner. This repository pins the actions and the mise program of the job. mise
+exports no variable or `PATH` entry of the mise config of the caller: the job only adds the folders
+of the three tools to `PATH`.
+
+The calling job must grant `contents: read`. The job gives its token to the step tflint only, so
+tflint reads the plugin releases with the quota of the token.
+
+```yaml
+jobs:
+  tofu:
+    name: Tofu
+    uses: dan-petty/github-workflows/.github/workflows/opentofu.yml@<sha> # vX.Y.Z
+    permissions:
+      contents: read
+    with:
+      directory: tf
+      examples: tf/examples/*
+      tflint-config: .tflint.hcl
+      trivy-ignorefile: tf/.trivyignore.yaml
+```
+
+| Input | Content |
+| --- | --- |
+| `directory` | The folder of the OpenTofu code, for `tofu fmt` and tflint. Empty selects the repository root. |
+| `examples` | The example folders, one path or pattern on each line. A pattern that matches no folder fails the job. Empty selects each folder of `examples/` in `directory`, and a `directory` with no such folder has no example. |
+| `tflint-config` | The tflint config file. Empty gives tflint the file `.tflint.hcl` of each folder, as tflint reads it. |
+| `trivy-ignorefile` | The trivy ignore file, in the YAML form of trivy (`misconfigurations` with `id`, `paths`, `statement` and `expired_at`). Empty gives no ignore file, so trivy reads its default file `.trivyignore` of the repository root. |
+| `test-script` | An executable script of the caller, which the job runs after the checks of the examples, with OpenTofu, tflint and trivy on `PATH`. Empty runs no script. |
+| `runs-on` | The runner label of the job. Empty selects `ubuntu-26.04` ("Call the reusable workflows"). |
+
+Each path is relative to the root of the caller repository. With the caller above, the check has the
+name `Tofu / OpenTofu`. A ruleset cannot require the check of a call that a condition can skip: see
+"`k8s-validate.yml`" for the gate job that a ruleset requires instead.
 
 ### `pr-title.yml`
 
@@ -453,7 +506,7 @@ tells the questions, the files, the owner of each file and the settings baseline
 
 The repository pins each tool of the workflows and of the checks. `mise.toml` and `mise.lock` pin
 the binary tools (actionlint, gitleaks, helm, helm-unittest, jq, kube-linter, kubeconform,
-kustomize, Node, promtool, shellcheck, trivy, uv, yq and zizmor), with the checksum of each
+kustomize, Node, OpenTofu, promtool, shellcheck, tflint, trivy, uv, yq and zizmor), with the checksum of each
 download. The test of the template runs the Renovate release of `tests/test-repository-template.sh`
 with the `npx` of that Node. `pyproject.toml` and `uv.lock` pin the Python tools (check-jsonschema,
 Copier, pre-commit and yamllint). `tests/test-k8s-validate.sh` also needs the `python3` of the
@@ -489,6 +542,8 @@ To run a job locally, run its command from the repository root:
 | Private-data guard / Scan | `mise exec -- scripts/private-data-scan.sh dir .` |
 | Private-data rules | `mise exec -- tests/test-private-data-scan.sh` |
 | K8s run | `KUSTOMIZE_ROOTS=tests/fixtures/k8s/tests/example HELM_CHARTS=tests/fixtures/charts/example PROMTOOL_RULES=tests/fixtures/k8s/components/example/rules/example.rules.yaml mise exec -- scripts/k8s-validate.sh all` |
+| OpenTofu run / OpenTofu | `DIRECTORY=tests/fixtures/opentofu EXAMPLES='tests/fixtures/opentofu/examples/*' TFLINT_CONFIG=tests/fixtures/opentofu/.tflint.hcl TRIVY_IGNORE_FILE=tests/fixtures/opentofu/.trivyignore.yaml TEST_SCRIPT=tests/fixtures/opentofu/test.sh mise exec -- scripts/opentofu-check.sh all` |
+| OpenTofu script | `mise exec -- tests/test-opentofu-check.sh` |
 | kube-linter config | `mise exec -- tests/test-kube-linter-config.sh` |
 | K8s script | `mise exec -- tests/test-k8s-validate.sh` |
 | Workflows / Lint | `mise exec -- actionlint`, `git ls-files -z '*.sh' \| xargs -0 -r mise exec -- shellcheck` and `mise exec -- zizmor --offline .github/` |
