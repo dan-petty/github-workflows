@@ -1,5 +1,27 @@
 # Changelog
 
+## [0.6.0](https://github.com/dan-petty/github-workflows/compare/v0.5.2...v0.6.0) (2026-12-02)
+
+
+### ⚠ BREAKING CHANGES
+
+* **ci:** run the workflows in the devtools image ([#98](https://github.com/dan-petty/github-workflows/issues/98))
+
+### Features
+
+* **ci:** add the job Repository checks to k8s-validate ([#87](https://github.com/dan-petty/github-workflows/issues/87)) ([78e0868](https://github.com/dan-petty/github-workflows/commit/78e08683b12635cf53926b0826dbe6d98161a357)), closes [#82](https://github.com/dan-petty/github-workflows/issues/82)
+* **ci:** add the reusable workflow ansible.yml ([#84](https://github.com/dan-petty/github-workflows/issues/84)) ([13c4a6c](https://github.com/dan-petty/github-workflows/commit/13c4a6c841fc0f27b69e8e1722e94a8df801d349)), closes [#80](https://github.com/dan-petty/github-workflows/issues/80)
+* **ci:** add the reusable workflows opentofu and changes ([#88](https://github.com/dan-petty/github-workflows/issues/88)) ([b4b6802](https://github.com/dan-petty/github-workflows/commit/b4b6802c343bb3a6a319c064cf7cc8df88f9d9d7)), closes [#81](https://github.com/dan-petty/github-workflows/issues/81)
+* **ci:** lint YAML and the Renovate config in lint.yml ([#78](https://github.com/dan-petty/github-workflows/issues/78)) ([c729cae](https://github.com/dan-petty/github-workflows/commit/c729cae50739285f3cc76277e30fb195ebf27335)), closes [#76](https://github.com/dan-petty/github-workflows/issues/76)
+* **ci:** run the workflows in the devtools image ([#98](https://github.com/dan-petty/github-workflows/issues/98)) ([f1a4953](https://github.com/dan-petty/github-workflows/commit/f1a4953d6ca0333bdac0c3e27d65fbe897ef5d53)), closes [#95](https://github.com/dan-petty/github-workflows/issues/95)
+* **ci:** share the private-data guard as a workflow ([#77](https://github.com/dan-petty/github-workflows/issues/77)) ([875a59e](https://github.com/dan-petty/github-workflows/commit/875a59e579d4432e01c17d29e594ce64ee263877)), closes [#75](https://github.com/dan-petty/github-workflows/issues/75)
+
+
+### Bug Fixes
+
+* **deps:** update jdx/mise to v2026.12.0 ([#72](https://github.com/dan-petty/github-workflows/issues/72)) ([4b1b8d8](https://github.com/dan-petty/github-workflows/commit/4b1b8d8964084d88c6368f8be174c5f4ada8ca8f))
+* **deps:** update uv to v0.13.12 ([#91](https://github.com/dan-petty/github-workflows/issues/91)) ([cb35708](https://github.com/dan-petty/github-workflows/commit/cb357082e92bc418810a11d93171abedb1d711be))
+
 ## [0.5.2](https://github.com/dan-petty/github-workflows/compare/v0.5.1...v0.5.2) (2026-12-01)
 
 
