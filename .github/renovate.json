@@ -6,24 +6,22 @@
   ],
   "packageRules": [
     {
-      "description": "A caller runs the actions and the devtools image that a reusable workflow of its release tag names, and release-please makes no release for chore(deps), the prefix of the base preset. So such an update gets the prefix fix(deps), which makes a patch release, and its own branch prefix, so no group holds both prefixes (README.md, \"Releases\"). The github-actions manager reads the image of each `container:` too. ci.yml is the one workflow with actions and an image that no caller runs.",
+      "description": "A caller runs the actions and the devtools image that a reusable workflow of its release tag names, and release-please makes no release for chore(deps), the prefix of the base preset. Applying fix(deps) to all of .github/workflows/** with no additionalBranchPrefix keeps ci.yml and the reusable workflows in one branch and one pull request.",
       "matchManagers": [
         "github-actions"
       ],
       "matchFileNames": [
-        ".github/workflows/**",
-        "!.github/workflows/ci.yml"
+        ".github/workflows/**"
       ],
-      "commitMessagePrefix": "fix(deps):",
-      "additionalBranchPrefix": "released-"
+      "commitMessagePrefix": "fix(deps):"
     },
     {
-      "description": "The same release for each pin of the repository template, which Copier renders at a release tag.",
+      "description": "The same release for each pin of the repository template and the shared root pre-commit hooks, so an update of pre-commit-hooks opens one pull request across templates/ and the root.",
       "matchFileNames": [
-        "templates/**"
+        "templates/**",
+        ".pre-commit-config.yaml"
       ],
-      "commitMessagePrefix": "fix(deps):",
-      "additionalBranchPrefix": "released-"
+      "commitMessagePrefix": "fix(deps):"
     }
   ]
 }

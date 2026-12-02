@@ -25,24 +25,24 @@ release-please SHALL release the root package with tags `vX.Y.Z` and no componen
 - **THEN** the live check `GET /repos/dan-petty/github-workflows/releases/latest` gives the tag `v0.1.0`
 
 ### Requirement: An update of an action or the image that a caller runs makes a release
-Renovate SHALL give the commit prefix `fix(deps):` and a branch name that starts with `renovate/released-` to each update of an action or of the devtools image in a workflow of `.github/workflows/` other than `ci.yml`, and of a file of `templates/`. Each other update, except a security update, SHALL keep `chore(deps):` and a branch without `released-`. No Renovate branch SHALL hold updates of both kinds.
+Renovate SHALL give the commit prefix `fix(deps):` and a standard branch without `released-` to each update of an action or of the devtools image in `.github/workflows/**`, of a file of `templates/`, and of `.pre-commit-config.yaml`, so updates shared between `ci.yml` and reusable workflows or between `.pre-commit-config.yaml` and `templates/` stay in one pull request. Each other non-security update SHALL keep `chore(deps):`.
 
 #### Scenario: The config is valid
-- **WHEN** the job `workflows` of `ci.yml` runs the step `Validate the Renovate config` on the repository
-- **THEN** the step succeeds
+- **WHEN** `renovate-config-validator --strict --no-global .github/renovate.json` runs on the repository
+- **THEN** the command exits 0 and reports `.github/renovate.json` as valid
 
 #### Scenario: One action in ci.yml and in a reusable workflow
-- **WHEN** a newer release of `actions/checkout` exists and Renovate runs with `--platform=local`
-- **THEN** the update of `k8s-validate.yml` is on a branch `renovate/released-*` with `fix(deps):`, and the update of `ci.yml` is on a branch without `released-` with `chore(deps):`
+- **WHEN** a newer release of `actions/checkout` exists in both `k8s-validate.yml` and `ci.yml`
+- **THEN** Renovate evaluates one branch without `released-` with `fix(deps):` covering both `k8s-validate.yml` and `ci.yml`
 
 #### Scenario: The image of the workflows
-- **WHEN** a newer tag of the devtools image exists and Renovate runs with `--platform=local`
-- **THEN** the update of the line `image:` of `lint.yml` is on a branch `renovate/released-*` with `fix(deps):`, and the update of `ci.yml` is on a branch without `released-` with `chore(deps):`
+- **WHEN** a newer tag of the devtools image exists in both `lint.yml` and `ci.yml`
+- **THEN** Renovate evaluates one branch without `released-` with `fix(deps):` covering both `lint.yml` and `ci.yml`
 
 #### Scenario: A pin of the template
-- **WHEN** a newer release of the hooks of `pre-commit-hooks` exists and Renovate runs with `--platform=local`
-- **THEN** the update of `templates/repository/.pre-commit-config.yaml` is on a branch `renovate/released-*` with `fix(deps):`, and the update of `.pre-commit-config.yaml` is on a branch without `released-` with `chore(deps):`
+- **WHEN** a newer release of the hooks of `pre-commit-hooks` exists in both `templates/repository/.pre-commit-config.yaml` and `.pre-commit-config.yaml`
+- **THEN** Renovate evaluates one branch without `released-` with `fix(deps):` covering both files
 
 #### Scenario: The pull requests of Renovate
-- **WHEN** Renovate opens the update of an action of a reusable workflow in this repository
-- **THEN** the live check `GET /repos/dan-petty/github-workflows/pulls?state=all` gives a head branch `renovate/released-*` and a title that starts with `fix(deps):`
+- **WHEN** Renovate opens an update of an action or image of a reusable workflow in this repository
+- **THEN** the live check `GET /repos/dan-petty/github-workflows/pulls?state=all` gives a head branch without `released-` and a title that starts with `fix(deps):`
