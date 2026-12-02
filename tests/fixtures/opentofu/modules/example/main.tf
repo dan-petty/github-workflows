@@ -1,5 +1,5 @@
 terraform {
-  required_version = ">= 1.6.0"
+  required_version = ">= 1.6.6"
 }
 
 # terraform_data is a resource of the OpenTofu core, so the module needs no provider, no registry
