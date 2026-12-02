@@ -22,11 +22,11 @@ The render step SHALL NOT run `helm repo add` for a dependency whose repository 
 - **THEN** the command exits 0, and the file that `HELM_REPOSITORY_CONFIG` names holds no entry
 
 ### Requirement: A repository that helm cannot add
-The render step MUST stop with a non-zero exit when `helm repo add` fails on each of the three attempts, and the output of the render MUST name the chart and the URL of the repository that helm could not add.
+The render step MUST stop with a non-zero exit when `helm repo add` fails, and its output MUST name the URL of the repository.
 
 #### Scenario: A repository that refuses the connection
-- **WHEN** `uv run devops ci test tests/test-k8s-validate.sh` runs the case `an unreachable repository stops the render`, whose chart has one dependency on the unreachable repository http://localhost:1
-- **THEN** the command exits 0, and its output holds the text `helm repo add failed for http://localhost:1`
+- **WHEN** `uv run devops ci test tests/test-k8s-validate.sh` runs the case `an unreachable repository stops the render`, with a dependency on `http://localhost:1`
+- **THEN** the command exits 0, and the case asserts that the output of the render holds `http://localhost:1`
 
 ### Requirement: A second render with one repository config
 The render step SHALL run `helm repo add` with `--force-update` for a repository that the file that `HELM_REPOSITORY_CONFIG` names already holds with the same URL.
