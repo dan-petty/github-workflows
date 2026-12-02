@@ -82,20 +82,18 @@ with other updates, and the caller must follow the change in that pull request. 
 document or of a test only is not a release: its type is `docs` or `test`.
 
 The shared Renovate preset of dan-petty/infra gives an update the prefix `chore(deps)`, which makes
-no release. A caller runs the actions and the tools of its release tag, so
+no release. A caller runs the actions and the devtools image of its release tag, so
 `.github/renovate.json` gives each update of a reusable workflow or of the template the prefix
 `fix(deps)`, which makes a patch release:
 
 | Update of Renovate | Prefix | Branch |
 | --- | --- | --- |
-| An action or a version in a workflow of `.github/workflows/` other than `ci.yml` | `fix(deps)` | `renovate/released-*` |
-| A tool of `mise.toml`, `uv.lock` or `package-lock.json` that a reusable workflow installs, as `.github/renovate.json` names it | `fix(deps)` | `renovate/released-*` |
+| An action or the devtools image (`container: image:`, a tag with its digest) in a workflow of `.github/workflows/` other than `ci.yml` | `fix(deps)` | `renovate/released-*` |
 | A pin in `templates/` | `fix(deps)` | `renovate/released-*` |
-| Each other update, such as one of `ci.yml` or of a tool that only the checks run, and lock file maintenance | `chore(deps)` | `renovate/*` |
+| Each other update, such as one of `ci.yml`, and lock file maintenance | `chore(deps)` | `renovate/*` |
 
-The branch prefix `released-` keeps each group to one prefix: an update of an action that `ci.yml`
-and a reusable workflow use comes in two pull requests. When a reusable workflow starts to install
-a tool of `mise.toml`, add the tool to its rule in `.github/renovate.json`. A security update is an
+The branch prefix `released-` keeps each group to one prefix: an update of an action or of the image
+that `ci.yml` and a reusable workflow use comes in two pull requests. A security update is an
 exception: the shared preset gives it the prefix `fix(deps)` in each file, so it makes a release.
 
 The release App gives the token of the job, so the checks of `ci.yml` run on the release pull
@@ -112,9 +110,14 @@ Thus it pins no release of itself, and a release opens no pull request in this r
 
 A repository calls a reusable workflow at the commit of a release tag ("Pin a release"). The job
 that calls it gives the permissions that the called job needs: a called workflow can only reduce
-them. Each workflow runs the actions and the tools of its own commit, so a caller gets the versions
-of its tag. The exception is `opentofu.yml`, which installs its tools from the `mise.lock` of the
-caller. This repository calls each workflow of its own commit, so its checks test them:
+them. Each job of `ansible.yml`, `k8s-validate.yml`, `lint.yml`, `opentofu.yml` and
+`private-data.yml` runs in the devtools image (`container: image:`, a tag with its digest), which
+holds the tools. So a caller gets the actions and the tool versions of its tag, and needs no
+`mise.toml`, no `mise.lock` and no tool pin of its own. The check names stay the same.
+A container job needs a Linux runner with Docker, or the container hooks of the runner scale set,
+and a pull from `ghcr.io`.
+
+This repository calls each workflow of its own commit, so its checks test them:
 `ci.yml` calls `k8s-validate.yml` with the fixtures of `tests/fixtures/`, calls `private-data.yml`,
 calls `changes.yml`, calls `lint.yml`, calls `ansible.yml` with the fixture of `tests/fixtures/ansible/` and calls
 `opentofu.yml` with the fixture of `tests/fixtures/opentofu/`,
@@ -247,8 +250,8 @@ non-standalone schema of `CustomResourceDefinition` of
 `<kind>-<name>.yaml`. Thus each finding names one object, and an entry of an ignore file can name
 the file of one object. A chart folder `test-chart` is the test chart of the values template
 `../values.yaml` of an upstream chart: it has one dependency, the upstream chart, and gets the
-values template under the name of that dependency. The workflow installs the tools of the
-`mise.lock` of its own commit, so a caller gets the tool versions of its tag.
+values template under the name of that dependency. Both jobs run in the devtools image, so a caller
+gets the tool versions of its tag.
 
 When the repository of the first dependency of a chart is an HTTP URL, the render adds it with
 `helm repo add`. Then it runs `helm dependency build` of the chart. It tries the two up to three
@@ -258,11 +261,8 @@ last adds a notice to the run. A chart that fails each attempt fails the job. An
 first failed chart download, so a chart with three or more dependencies whose links have all expired
 fails. The `helmCharts` of a Kustomize root have one attempt.
 
-mise in the job `Validate` reads no mise config file of the caller, such as `mise.toml`,
-`.miserc.toml` or `.tool-versions`. So such a file cannot fail the job, change a tool or set a
-variable of a step. Give the paths and the config files of the checks with the inputs below.
-The job `Repository checks` is the one job that reads the mise config of the caller
-("Repository checks").
+The job `Validate` reads no config file of the caller except the ones that the inputs below name.
+Give the paths and the config files of the checks with the inputs.
 
 ```yaml
 jobs:
@@ -288,7 +288,7 @@ jobs:
 | `promtool-rules` | The Prometheus rule files to check, one on each line. |
 | `trivy-ignorefile` | The trivy ignore file of the caller, in the YAML form of trivy (`misconfigurations` with `id`, `paths`, `statement` and `expired_at`), which `trivy config` gets with `--ignorefile`. Empty gives no ignore file. |
 | `runs-on` | The runner label of the jobs. Empty selects `ubuntu-26.04` ("Call the reusable workflows"). |
-| `check-targets`, `tools`, `working-directory`, `timeout-minutes` | The inputs of the job `Repository checks` ("Repository checks"). |
+| `check-targets`, `working-directory`, `timeout-minutes` | The inputs of the job `Repository checks` ("Repository checks"). |
 
 Each path is relative to the root of the caller repository. The shared `.kube-linter.yaml` holds
 the default checks of kube-linter, five more checks and two custom checks. `pvc-prune-protection`:
@@ -317,16 +317,9 @@ The job does the work that each caller of such checks would otherwise repeat wit
 1. It checks out the caller repository and the runner script of its own commit
    (`scripts/run-checks.sh`), with the pinned `actions/checkout`. The script leaves the workspace,
    so the checks see only the files of the caller.
-2. It installs the mise program that this repository pins, and then the tools in `tools` with
-   `mise install --locked`, so the `mise.toml` and the `mise.lock` of the caller (in
-   `working-directory`) hold the versions and the checksums. A tool such as `uv` comes this way,
-   so the job needs no `setup-uv` action: `uv run` and `uv sync` read the `uv.lock` and the
-   `requires-python` of the caller, and uv downloads only its own CPython builds
-   (`UV_MANAGED_PYTHON=1`). uv takes the newest CPython that `requires-python` allows, so a caller
-   that needs one minor version names it there, such as `==3.14.*`. The folders of the tools come
-   first on `PATH`.
-3. It runs each line of `check-targets` in order. A line that installs more tools, such as
-   `make install-tools`, comes first.
+2. It runs in the devtools image, so the tools of the image are on `PATH`: a check needs no
+   install step for them, and the caller keeps no `mise.toml`, `mise.lock` or tool pin for them.
+3. It runs each line of `check-targets` in order.
 
 A line is a make target (`make -- <name>`), or the path of an executable file below
 `working-directory` (a name with a `/`), and after a space the minutes that it may run (5 when the
@@ -345,10 +338,7 @@ jobs:
     permissions:
       contents: read
     with:
-      tools: |
-        uv
       check-targets: |
-        install-tools 8
         test-templates 2
         lint-charts 5
         tests/test-browser-base.sh 3
@@ -358,8 +348,7 @@ jobs:
 | Input | Content |
 | --- | --- |
 | `check-targets` | The checks, one on each line, as above. Empty skips the job. |
-| `tools` | The tools of the `mise.toml` and `mise.lock` of the caller to install, one on each line or separated by spaces. Empty installs none. |
-| `working-directory` | The folder of the caller in which the lines run, and whose `mise.toml` and `mise.lock` name the tools. The default is the root. |
+| `working-directory` | The folder of the caller in which the lines run. The default is the root. |
 | `timeout-minutes` | The time limit of the job, 30 by default. Give the sum of the minutes of the lines and 5 more, so the limit of a line fires first. |
 
 The code of the caller runs in the job, and the job gets only `contents: read`. A caller passes it
@@ -379,13 +368,8 @@ local run can also run ("Checks"):
 | Validate each example | `tofu init -backend=false` and `tofu validate` of each example. The init downloads the registry modules and the providers that the lock file of the example names |
 | Run the test script of the caller | The script `test-script`, when the caller sets it |
 
-The job installs OpenTofu, tflint and trivy with `mise install --locked` from the `mise.toml` and
-`mise.lock` of the **caller**, not of this repository. So the caller keeps the version of each tool,
-and a Renovate update of one of them runs the checks of the caller. The `mise.toml` of the caller
-must name `opentofu`, `tflint` and `trivy`, and its `mise.lock` must hold their checksums for the
-platform of the runner. This repository pins the actions and the mise program of the job. mise
-exports no variable or `PATH` entry of the mise config of the caller: the job only adds the folders
-of the three tools to `PATH`.
+The job runs in the devtools image, which holds OpenTofu, tflint and trivy. So a caller gets the tool
+versions of its tag of this repository, and needs no `mise.toml` or `mise.lock`.
 
 The calling job must grant `contents: read`. The job gives its token to the step tflint only, so
 tflint reads the plugin releases with the quota of the token.
@@ -480,8 +464,8 @@ has the name `PR title / Semantic PR title`.
 
 `.github/workflows/private-data.yml` (`on: workflow_call`) scans the files of the checkout of the
 caller for secrets and private data with [gitleaks](https://github.com/gitleaks/gitleaks) and the
-shared rules of the guard ("Private-data guard"). Its job runs gitleaks at the version of the
-`mise.lock` of its own commit, and mise in the job reads no mise config file of the caller.
+shared rules of the guard ("Private-data guard"). Its job runs in the devtools image, so it runs
+gitleaks at the version of the image tag of its own commit.
 
 The calling job grants `contents: read`, and passes the secret `PRIVATE_DOMAINS` by name: the
 private domains of the caller, one on each line. So no file holds a real domain. When the run gets no
@@ -596,8 +580,8 @@ repository this way ([templates/README.md](templates/README.md#publish-workflow)
 ### `lint.yml`
 
 `.github/workflows/lint.yml` (`on: workflow_call`) checks the workflows, the shell scripts, the
-YAML files and the Renovate config of the caller. Its job runs these linters at the versions of the
-`mise.lock`, `uv.lock` and `package-lock.json` of its own commit:
+YAML files and the Renovate config of the caller. Its job runs in the devtools image, so it runs these
+linters at the versions of the image tag of its own commit, except the Renovate validator:
 
 | Linter | Runs | Files | Config file of the caller |
 | --- | --- | --- | --- |
@@ -605,19 +589,15 @@ YAML files and the Renovate config of the caller. Its job runs these linters at 
 | [shellcheck](https://github.com/koalaman/shellcheck) | Always | Each `*.sh` file that git tracks | `.shellcheckrc` |
 | [zizmor](https://docs.zizmor.sh/), offline | Always | `.github/` | `.github/zizmor.yml` |
 | [yamllint](https://github.com/adrienverge/yamllint) `--strict` | With a yamllint config file | Each `*.yaml` and `*.yml` file that git tracks, less the files that the config ignores | `.yamllint`, `.yamllint.yaml` or `.yamllint.yml` at the root |
-| [renovate-config-validator](https://docs.renovatebot.com/config-validation/) `--strict` | With a Renovate config file | Each Renovate config file at a default location | `renovate.json`, `.renovaterc` or `.renovaterc.json` at the root, or `renovate.json` in `.github/` or `.gitlab/`, each `.json` file also as `.jsonc` or `.json5` |
+| [renovate-config-validator](https://docs.renovatebot.com/config-validation/) `--strict`, run by [suzuki-shunsuke/github-action-renovate-config-validator](https://github.com/suzuki-shunsuke/github-action-renovate-config-validator) | With a Renovate config file | Each Renovate config file at a default location | `renovate.json`, `.renovaterc` or `.renovaterc.json` at the root, or `renovate.json` in `.github/` or `.gitlab/`, each `.json` file also as `.jsonc` or `.json5` |
 
 A caller turns on yamllint or the validator with the config file. With no such file, the job skips
 the step. With `--strict`, a warning of yamllint fails the job, and so does a Renovate config that
-needs a migration. The validator also checks the key `renovate` of a root `package.json` and a root
-`config.js`, but neither file turns the step on. It reads no preset that the config extends. npm runs
-no install script, so the validator checks each regular expression with the engine of Node, not with
-RE2, and warns about it.
+needs a migration. It reads no preset that the config extends.
 
-mise in the job reads no mise config file of the caller, such as `mise.toml`, `.miserc.toml` or
-`.tool-versions`. So such a file cannot fail the job, change a linter or set a variable of a step.
-uv and npm install from the files of this repository, not from those of the caller. Set the options
-of a linter in its config file.
+The action takes the latest release of the Renovate config validator, so a new release of Renovate
+can fail a Renovate config that the last release accepted. Set the options of a linter in its config
+file.
 
 The calling job must grant `contents: read`. A called workflow cannot raise the permissions of its
 caller, so a call with no grant under `permissions: {}` fails at startup, and actionlint does not
@@ -644,11 +624,10 @@ jobs:
 The check of the caller above has the name `Workflows / Lint`. The call has no condition, so the
 check has this name on each run, and a ruleset can require it.
 
-actionlint gets one option, `-ignore`, for the label `ubuntu-26.04`, which actionlint 1.7.12 does
-not know. A caller that writes the label of its own runner in a workflow names it in
-`.github/actionlint.yaml` (`self-hosted-runner.labels`). The job needs no Docker. A self-hosted
-runner needs bash, git, tar, xargs, curl or wget, and HTTPS access to GitHub, to nodejs.org (the
-download of Node), to the npm registry and to PyPI.
+A caller that writes the label of its own runner in a workflow names it in
+`.github/actionlint.yaml` (`self-hosted-runner.labels`). The job needs Docker for its container. A
+self-hosted runner also needs HTTPS access to `ghcr.io` (the pull of the image) and to the npm
+registry (the Renovate validator).
 
 zizmor fails a local call, `uses: ./...` of an action or of a reusable workflow, with the rule
 `self-repository`, which asks for the form `$/...`. actionlint 1.7.12 refuses that form
@@ -662,24 +641,21 @@ actionlint knows it, keep the form `./` and ignore the rule for the file that ho
 
 ### `ansible.yml`
 
-`.github/workflows/ansible.yml` (`on: workflow_call`) checks an Ansible project. The workflow pins
-the actions and the mise program. It holds no tool version: mise installs uv at the version and
-checksum of the `mise.lock` of the caller, and uv installs ansible-core, ansible-lint and the other
-Python tools at the versions and hashes of the `uv.lock` of the caller. So the package managers of
-the caller keep the versions, and the `mise.toml` of the caller must name `uv`. The job runs these
-steps, each one only when its input asks for it:
+`.github/workflows/ansible.yml` (`on: workflow_call`) checks an Ansible project. Its job runs in the
+devtools image, which holds ansible-core and ansible-lint, so a caller gets the versions of its tag of
+this repository, and needs no `mise.toml`, `uv.lock` or tool pin for them. The job runs these steps,
+each one only when its input asks for it:
 
 | Step | Command | Input |
 | --- | --- | --- |
-| Install the Python tools | `make <setup-target>`, else `uv sync --locked` | `setup-target` |
 | Check | `make <check-targets>`, else `ansible-lint` in `lint-directory` | `check-targets`, `lint-directory` |
 | Build the collection | `ansible-galaxy collection build`, and a check that it wrote an archive | `collection-directory` |
 | Test | the script, run from `working-directory` | `test-script` |
 
-Work that only the caller does, such as a lint wrapper, the install of the collections of a
-requirements file or a test play, is a make target or a script of the caller. The workflow copies no
-caller logic. The job puts the `.venv/bin` folder of `working-directory` on `PATH` for each step.
-It runs shellcheck on no script, because `lint.yml` checks each `*.sh` file that git tracks: a caller
+Work that only the caller does, such as a lint wrapper or a test play, is a make target or a script
+of the caller. The workflow copies no caller logic. The job installs nothing, so a check that needs
+more than the image holds, such as a collection of a requirements file, stays in a make target or a
+script of the caller. It runs shellcheck on no script, because `lint.yml` checks each `*.sh` file that git tracks: a caller
 of both calls `lint.yml` for the scripts and this workflow for the Ansible content.
 
 ```yaml
@@ -698,20 +674,18 @@ jobs:
 ```
 
 The check of the caller above has the name `Ansible / Ansible`. A caller that keeps its checks in
-make targets passes `setup-target: install-ansible` and `check-targets: syntax ansible-lint`.
+make targets passes `check-targets: syntax ansible-lint`.
 
 | Input | Content |
 | --- | --- |
 | `runs-on` | The runner label of the job. Empty selects `ubuntu-26.04` ("Call the reusable workflows"). |
-| `working-directory` | The folder of `pyproject.toml` and `uv.lock`, in which each command runs. Default `.`. |
-| `setup-target` | The make target that installs the tools and the other dependencies. Empty runs `uv sync --locked`. |
+| `working-directory` | The folder of the Ansible project, in which each command runs. Default `.`. |
 | `check-targets` | The make targets of the checks, separated by spaces. Empty runs ansible-lint. |
 | `lint-directory` | The folder, relative to `working-directory`, in which ansible-lint runs when `check-targets` is empty. Default `.`. |
 | `collection-directory` | The folder of the collection (`galaxy.yml`) to build. Empty builds nothing. |
 | `test-script` | The path of the executable test script of the caller. Empty runs none. |
 
-The job sets `UV_MANAGED_PYTHON=1`, so uv runs its own CPython build and never the Python of the
-runner image. Each step has a timeout of 5 minutes at most, and the job has one of 15 minutes.
+Each step has a timeout of 5 minutes at most, and the job has one of 15 minutes.
 
 ## Repository template
 
@@ -722,27 +696,24 @@ tells the questions, the files, the owner of each file and the settings baseline
 
 ## Tools
 
-The repository pins each tool of the workflows and of the checks. `mise.toml` and `mise.lock` pin
-the binary tools (actionlint, gitleaks, helm, helm-unittest, jq, kube-linter, kubeconform,
-kustomize, Node, OpenTofu, promtool, shellcheck, tflint, trivy, uv, yq and zizmor), with the checksum of each
-download. `pyproject.toml` and `uv.lock` pin the Python tools (check-jsonschema, Copier,
-pre-commit and, in the group `lint` that `lint.yml` installs, yamllint). `package.json` and
-`package-lock.json` pin the npm packages: Renovate, whose config validator `lint.yml` and the test of
-the template run, and release-please, whose schemas that test reads.
-`tests/test-k8s-validate.sh` also needs the `python3` of the system, which serves its chart
-repository on the loopback address. Install the pinned tools into one shared cache folder, `.venv`
-and `node_modules`:
+The workflows run in the devtools image, `ghcr.io/dan-petty/devtools`, which holds each tool of the
+checks: actionlint, gitleaks, helm, helm-unittest, kube-linter, kubeconform, kustomize, OpenTofu,
+promtool, shellcheck, tflint, trivy, yq, zizmor, jq, yamllint, uv, Node, ansible-core, ansible-lint,
+pre-commit, Copier, git and make. Each job names the image with `container: image:` as a tag with its
+digest, and the job calls the tools from `PATH`. Renovate updates the image of a reusable workflow with
+the prefix `fix(deps)`, so a caller gets new tools with the next release of this repository
+("Releases"). This repository holds no `mise.toml`, `mise.lock`, `pyproject.toml`, `uv.lock`,
+`package.json` or `package-lock.json`, and a caller needs none for these workflows. The one tool that
+the image does not hold is the Renovate config validator, which the action of `lint.yml` brings.
+
+To run a check locally, run its command in the image, with the tag and digest of `ci.yml`:
 
 ```sh
-export MISE_DATA_DIR="${XDG_CACHE_HOME:-$HOME/.cache}/infra-tools/mise"
-mise install --locked
-uv sync --frozen
-mise exec -- npm ci --ignore-scripts
+podman run --rm -v "$PWD":/w -w /w ghcr.io/dan-petty/devtools:<tag>@<digest> actionlint
 ```
 
-To change a version, edit `mise.toml` and run `mise lock --platform linux-x64,linux-arm64`, edit
-`pyproject.toml` and run `uv lock`, or edit `package.json` and run `mise exec -- npm install`.
-Renovate proposes each update.
+`tests/test-k8s-validate.sh` also needs the `python3` of the image, which serves its chart
+repository on the loopback address.
 
 ## Checks
 
@@ -757,22 +728,22 @@ Private-data guard and Workflows must succeed. The ruleset `main` of `github/rep
 and the title check `PR title / Semantic PR title`. Add each new check job to the `needs` of
 `CI gate`, and to its `allowed-skips` when the job has a condition.
 
-To run a job locally, run its command from the repository root:
+To run a job locally, run its command from the repository root in the devtools image ("Tools"):
 
 | Job | Command |
 | --- | --- |
-| Changes output | `mise exec -- tests/test-changes-steps.sh`, and `tests/test-changes-output.sh EVENT DEFAULT ALL` with the outputs of the two fixture calls ([`changes.yml`](#changesyml)) |
-| Private-data guard / Scan | `mise exec -- scripts/private-data-scan.sh dir .` |
-| Private-data rules | `mise exec -- tests/test-private-data-scan.sh` |
-| K8s run | `KUSTOMIZE_ROOTS=tests/fixtures/k8s/tests/example HELM_CHARTS=tests/fixtures/charts/example PROMTOOL_RULES=tests/fixtures/k8s/components/example/rules/example.rules.yaml mise exec -- scripts/k8s-validate.sh all` |
-| Ansible / Ansible | In `tests/fixtures/ansible/`: `uv sync --locked`, then `cd collection && ../.venv/bin/ansible-lint`, then `PATH="$PWD/.venv/bin:$PATH" ./test.sh` |
-| Ansible targets / Ansible | In `tests/fixtures/ansible/`: `make install syntax lint` |
-| OpenTofu run / OpenTofu | `DIRECTORY=tests/fixtures/opentofu EXAMPLES='tests/fixtures/opentofu/examples/*' TFLINT_CONFIG=tests/fixtures/opentofu/.tflint.hcl TRIVY_IGNORE_FILE=tests/fixtures/opentofu/.trivyignore.yaml TEST_SCRIPT=tests/fixtures/opentofu/test.sh mise exec -- scripts/opentofu-check.sh all` |
-| OpenTofu script | `mise exec -- tests/test-opentofu-check.sh` |
-| kube-linter config | `mise exec -- tests/test-kube-linter-config.sh` |
-| K8s script | `mise exec -- tests/test-k8s-validate.sh` |
-| Workflows / Lint | `mise exec -- actionlint`, `git ls-files -z '*.sh' \| xargs -0 -r mise exec -- shellcheck`, `mise exec -- zizmor --offline .github/`, `git ls-files -z '*.yaml' '*.yml' \| xargs -0 -r .venv/bin/yamllint --strict` and `mise exec -- node_modules/.bin/renovate-config-validator --strict` |
-| Repository template | `mise exec -- tests/test-repository-template.sh` ([templates/README.md](templates/README.md#test)) |
+| Changes output | `tests/test-changes-steps.sh`, and `tests/test-changes-output.sh EVENT DEFAULT ALL` with the outputs of the two fixture calls ([`changes.yml`](#changesyml)) |
+| Private-data guard / Scan | `scripts/private-data-scan.sh dir .` |
+| Private-data rules | `tests/test-private-data-scan.sh` |
+| K8s run | `KUSTOMIZE_ROOTS=tests/fixtures/k8s/tests/example HELM_CHARTS=tests/fixtures/charts/example PROMTOOL_RULES=tests/fixtures/k8s/components/example/rules/example.rules.yaml scripts/k8s-validate.sh all` |
+| Ansible / Ansible | In `tests/fixtures/ansible/`: `cd collection && ansible-lint`, then `./test.sh` |
+| Ansible targets / Ansible | In `tests/fixtures/ansible/`: `make syntax lint` |
+| OpenTofu run / OpenTofu | `DIRECTORY=tests/fixtures/opentofu EXAMPLES='tests/fixtures/opentofu/examples/*' TFLINT_CONFIG=tests/fixtures/opentofu/.tflint.hcl TRIVY_IGNORE_FILE=tests/fixtures/opentofu/.trivyignore.yaml TEST_SCRIPT=tests/fixtures/opentofu/test.sh scripts/opentofu-check.sh all` |
+| OpenTofu script | `tests/test-opentofu-check.sh` |
+| kube-linter config | `tests/test-kube-linter-config.sh` |
+| K8s script | `tests/test-k8s-validate.sh` |
+| Workflows / Lint | `actionlint`, `git ls-files -z '*.sh' \| xargs -0 -r shellcheck`, `zizmor --offline .github/` and `git ls-files -z '*.yaml' '*.yml' \| xargs -0 -r yamllint --strict`. The Renovate validator runs only in CI, as the action of `lint.yml`. |
+| Repository template | `tests/test-repository-template.sh` ([templates/README.md](templates/README.md#test)) |
 
 ## Private-data guard
 
@@ -794,14 +765,14 @@ job writes a warning in its log and its summary, and runs the other rules.
 
 ## Pre-commit hooks
 
-After `uv sync --frozen`, run `.venv/bin/pre-commit install` once in each clone. The hooks of
-`.pre-commit-config.yaml` refuse a commit on `main`, check the syntax of the YAML, JSON and TOML
-files, and run the private-data guard on the staged changes.
+Run `pre-commit install` once in each clone. The hooks of `.pre-commit-config.yaml` refuse a commit
+on `main`, check the syntax of the YAML, JSON and TOML files, and run the private-data guard on the
+staged changes.
 
 Another repository runs the guard on its staged changes with the hook of
 [`.pre-commit-hooks.yaml`](.pre-commit-hooks.yaml), at the commit of a release tag ("Pin a
 release"). The hook needs pre-commit 4.4.0 or later and the `gitleaks` of the repository on `PATH`,
-such as the one of its `mise.toml`. It runs the shared rules. A config of the input
+such as the one of the devtools image. It runs the shared rules. A config of the input
 `gitleaks-config` applies in the job only, which checks out the shared rules at the path that the
 config extends.
 
