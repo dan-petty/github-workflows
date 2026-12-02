@@ -21,12 +21,12 @@ name: OpenTofu
 # selects the GitHub-hosted runner ubuntu-26.04 (README.md, "Call the reusable workflows").
 #
 # The job checks out the repository of the caller, and the script scripts/opentofu-check.sh of the
-# commit of this workflow (job.workflow_sha) into .workflow-source. It installs OpenTofu, tflint and
-# trivy with `mise install --locked` from the mise.toml and mise.lock of the caller, so the caller
-# keeps the versions of its tools, and a Renovate update of them runs the checks of the caller. Each
-# check step runs one step of the script, which a local run can also run (README.md, "Checks"):
-# tofu fmt, tflint, trivy config and tofu validate, and a test script of the caller when it sets one
-# (README.md, "opentofu.yml").
+# commit of this workflow (job.workflow_sha) into .workflow-source, with the mise.toml and mise.lock of
+# that commit. It installs OpenTofu, tflint and trivy with `mise install --locked` from those two
+# files, so each caller runs the tools at the versions of its tag and needs no mise.toml or mise.lock.
+# mise reads no config file of the caller. Each check step runs one step of the script, which a local
+# run can also run (README.md, "Checks"): tofu fmt, tflint, trivy config and tofu validate, and a test
+# script of the caller when it sets one (README.md, "opentofu.yml").
 on:
   workflow_call:
     inputs:
@@ -85,6 +85,8 @@ jobs:
     permissions:
       contents: read # Check out the repository.
     env:
+      # mise reads no config file of the caller, but still reads .workflow-source, below the workspace.
+      MISE_CEILING_PATHS: ${{ github.workspace }}
       DIRECTORY: ${{ inputs.directory }}
       EXAMPLES: ${{ inputs.examples }}
       TFLINT_CONFIG: ${{ inputs.tflint-config }}
@@ -106,10 +108,12 @@ jobs:
           persist-credentials: false
           sparse-checkout-cone-mode: false
           sparse-checkout: |
+            /mise.toml
+            /mise.lock
             /scripts/opentofu-check.sh
 
       # The job takes only the mise program from the action. env: false stops the export of the
-      # variables and PATH entries of the mise config of the caller to the later steps.
+      # variables and PATH entries of a mise config to the later steps.
       - name: Install mise
         uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
         with:
@@ -118,17 +122,18 @@ jobs:
           cache: false
           env: false
 
-      # mise installs only the three tools, at the URLs and checksums of the mise.lock of the caller,
-      # and puts their folders first on PATH.
-      - name: Install OpenTofu, tflint and trivy
+      # mise installs only the three tools, at the URLs and checksums of mise.lock, and puts their
+      # folders first on PATH.
+      - name: Install OpenTofu, tflint and trivy of mise.lock
         timeout-minutes: 3
+        working-directory: .workflow-source
         env:
           WORKFLOW_SHA: ${{ job.workflow_sha }}
         run: |
-          test "$(git -C .workflow-source rev-parse HEAD)" = "$WORKFLOW_SHA"
+          test "$(git rev-parse HEAD)" = "$WORKFLOW_SHA"
           mise install --locked opentofu tflint trivy
           mise bin-paths opentofu tflint trivy >>"$GITHUB_PATH"
-          echo "OPENTOFU_CHECK=$PWD/.workflow-source/scripts/opentofu-check.sh" >>"$GITHUB_ENV"
+          echo "OPENTOFU_CHECK=$PWD/scripts/opentofu-check.sh" >>"$GITHUB_ENV"
 
       - name: Check the format
         timeout-minutes: 2
