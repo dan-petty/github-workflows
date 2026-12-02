@@ -27,10 +27,10 @@ name: K8s Validate
 # name of its dependency (README.md, "k8s-validate.yml").
 #
 # The job Repository checks runs only when the caller gives check-targets. It runs the checks of
-# the caller repository, which are make targets or scripts, with the tools of the mise.lock of the
-# caller, and it is the one job that reads the mise config of the caller (README.md,
-# "k8s-validate.yml"). The job Validate runs when the caller gives none of check-targets, or one of
-# the inputs of the checks above, so a caller of the checks above sees no change.
+# the caller repository, which are make targets or scripts, with the tools that the input tools names
+# from the mise.toml and mise.lock of the same commit (README.md, "k8s-validate.yml"). The job
+# Validate runs when the caller gives none of check-targets, or one of the inputs of the checks
+# above, so a caller of the checks above sees no change.
 on:
   workflow_call:
     inputs:
@@ -83,15 +83,14 @@ on:
         default: ""
       tools:
         description: >-
-          The tools of the mise.toml and mise.lock of the caller to install with mise install --locked,
-          one on each line or separated by spaces, such as uv. Their folders come first on PATH.
-          Empty installs none.
+          The tools of the mise.toml and mise.lock of this repository to install with mise install
+          --locked, one on each line or separated by spaces, such as uv. Their folders come first on
+          PATH. Empty installs none.
         type: string
         default: ""
       working-directory:
         description: >-
-          The folder of the caller repository in which the checks run, and
-          whose mise.toml and mise.lock name the tools.
+          The folder of the caller repository in which the checks run.
         type: string
         default: "."
       timeout-minutes:
@@ -210,6 +209,8 @@ jobs:
     permissions:
       contents: read
     env:
+      # mise reads no config file of the caller, but still reads .workflow-source, below the workspace.
+      MISE_CEILING_PATHS: ${{ github.workspace }}
       # uv runs only its own CPython builds, never the Python of the runner image.
       UV_MANAGED_PYTHON: "1"
 
@@ -219,7 +220,7 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Check out the runner script of this workflow
+      - name: Check out the commit of this workflow
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: ${{ job.workflow_repository }}
@@ -228,20 +229,12 @@ jobs:
           persist-credentials: false
           sparse-checkout-cone-mode: false
           sparse-checkout: |
+            /mise.toml
+            /mise.lock
             /scripts/run-checks.sh
 
-      # The script leaves the workspace, so the checks of the caller see only its own files, such
-      # as the output of git status.
-      - name: Move the runner script out of the workspace
-        env:
-          WORKFLOW_SHA: ${{ job.workflow_sha }}
-        run: |
-          test "$(git -C .workflow-source rev-parse HEAD)" = "$WORKFLOW_SHA"
-          mv .workflow-source/scripts/run-checks.sh "$RUNNER_TEMP/run-checks.sh"
-          rm -rf .workflow-source
-
       # The job takes only the mise program from the action. env: false stops the export of the
-      # variables and PATH entries of the mise config of the caller to the later steps.
+      # variables and PATH entries of a mise config to the later steps.
       - name: Install mise
         uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
         with:
@@ -250,18 +243,30 @@ jobs:
           cache: false
           env: false
 
-      # mise installs the tools that the caller names, at the URLs and checksums of its mise.lock,
-      # and puts their folders first on PATH.
-      - name: Install the tools of the mise.lock of the caller
+      # mise installs the tools that the caller names from the tools of mise.lock, and puts their
+      # folders first on PATH.
+      - name: Install the tools of mise.lock
         if: ${{ inputs.tools != '' }}
         timeout-minutes: 5
-        working-directory: ${{ inputs.working-directory }}
+        working-directory: .workflow-source
         env:
           TOOLS: ${{ inputs.tools }}
+          WORKFLOW_SHA: ${{ job.workflow_sha }}
         run: |
+          test "$(git rev-parse HEAD)" = "$WORKFLOW_SHA"
           read -r -a tools <<<"${TOOLS//$'\n'/ }"
           mise install --locked "${tools[@]}"
-          mise bin-paths >>"$GITHUB_PATH"
+          mise bin-paths "${tools[@]}" >>"$GITHUB_PATH"
+
+      # The script and the checkout leave the workspace, so the checks of the caller see only its own
+      # files, such as the output of git status.
+      - name: Move the runner script out of the workspace
+        env:
+          WORKFLOW_SHA: ${{ job.workflow_sha }}
+        run: |
+          test "$(git -C .workflow-source rev-parse HEAD)" = "$WORKFLOW_SHA"
+          mv .workflow-source/scripts/run-checks.sh "$RUNNER_TEMP/run-checks.sh"
+          rm -rf .workflow-source
 
       # Each line runs in a log group with its own time limit. A failed line stops the job with an
       # error that names it.

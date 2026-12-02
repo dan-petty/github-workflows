@@ -9,12 +9,12 @@
 install-fixture:
 	touch .fixture-installed
 
-# The tool gojq comes from mise.toml of this folder: the job installed it with `mise install
+# The tool jq comes from the mise.toml of this repository: the job installed it with `mise install
 # --locked`, so its path is in the mise data folder, not in the runner image.
 check-tool:
-	@command -v gojq >/dev/null || { echo "gojq is not on PATH"; exit 1; }
-	@case "$$(command -v gojq)" in */installs/gojq/*) ;; *) echo "gojq is not the mise install: $$(command -v gojq)"; exit 1;; esac
-	@test "$$(echo '{"a":1}' | gojq .a)" = 1
+	@command -v jq >/dev/null || { echo "jq is not on PATH"; exit 1; }
+	@case "$$(command -v jq)" in */installs/jq/*) ;; *) echo "jq is not the mise install: $$(command -v jq)"; exit 1;; esac
+	@test "$$(echo '{"a":1}' | jq .a)" = 1
 
 check-setup:
 	@test -f .fixture-installed || { echo "the target install-fixture did not run before this check"; exit 1; }
