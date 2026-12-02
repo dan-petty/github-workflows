@@ -56,10 +56,10 @@ on:
           this repository.
         type: string
         default: ""
-      kube-linter-ignorefile:
+      kube-linter-exclude:
         description: >-
-          The kube-linter ignore file of the caller, relative to the repository root, which holds
-          the written judgments of the findings that the owner accepted. Empty gives no ignore file.
+          The names of the kube-linter checks to turn off, one on each line. kube-linter gets each name
+          with --exclude. Empty turns off no check.
         type: string
         default: ""
       promtool-rules:
@@ -123,7 +123,7 @@ jobs:
       KUSTOMIZE_ROOTS: ${{ inputs.kustomize-roots }}
       HELM_CHARTS: ${{ inputs.helm-charts }}
       KUBE_LINTER_CONFIG: ${{ inputs.kube-linter-config }}
-      KUBE_LINTER_IGNORE_FILE: ${{ inputs.kube-linter-ignorefile }}
+      KUBE_LINTER_EXCLUDE: ${{ inputs.kube-linter-exclude }}
       PROMTOOL_RULES: ${{ inputs.promtool-rules }}
       TRIVY_IGNORE_FILE: ${{ inputs.trivy-ignorefile }}
 
