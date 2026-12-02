@@ -280,7 +280,6 @@ jobs:
     uses: ./.github/workflows/ansible.yml
     with:
       working-directory: tests/fixtures/ansible
-      setup-target: install
       check-targets: syntax lint
 
   k8s-config:

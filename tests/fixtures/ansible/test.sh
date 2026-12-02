@@ -1,14 +1,13 @@
 #!/usr/bin/env bash
 # The test of the fixture collection example.fixture, as a caller keeps it. The script builds the
 # collection, installs the archive into a temporary collections path, and runs the play greet from
-# the installed collection. Run it from the folder of this file after `uv sync --locked`.
+# the installed collection. Run it from the folder of this file.
 set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 
-export PATH="$root/.venv/bin:$PATH"
 export ANSIBLE_HOME="$work/home"
 export ANSIBLE_LOCAL_TEMP="$work/tmp"
 export ANSIBLE_COLLECTIONS_PATH="$work/collections"
