@@ -1,10 +1,9 @@
 # The binary tools of the reusable workflows and of the checks, at exact versions. mise.lock holds
 # the download URL and the sha256 checksum of each tool for each platform. `mise install --locked`
 # installs them, and the checks run them with `mise exec --` (README.md, "Tools"). The reusable
-# workflows k8s-validate.yml and lint.yml install their tools from the mise.toml and mise.lock of
-# their own commit, so a caller gets the tool versions of its tag. The reusable workflow opentofu.yml
-# installs OpenTofu, tflint and trivy from the mise.toml and mise.lock of the caller, so OpenTofu and
-# tflint here serve the checks of this repository only. The names are the
+# workflows ansible.yml, k8s-validate.yml, lint.yml, opentofu.yml and private-data.yml install their
+# tools from the mise.toml and mise.lock of their own commit, so a caller gets the tool versions of
+# its tag. The names are the
 # short names of the mise registry, which the mise manager of Renovate can update. helm-unittest has
 # no short name, so it comes from its GitHub release. To change a version, edit it here and run
 # `mise lock --platform linux-x64,linux-arm64`.
