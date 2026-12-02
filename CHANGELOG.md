@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.8.1](https://github.com/dan-petty/github-workflows/compare/v0.8.0...v0.8.1) (2026-12-02)
+
+
+### Bug Fixes
+
+* **ci:** archive change 120 and fix stale comments ([#124](https://github.com/dan-petty/github-workflows/issues/124)) ([88cd31e](https://github.com/dan-petty/github-workflows/commit/88cd31e21903220df23c26efd7d449dc5b2f5679)), closes [#123](https://github.com/dan-petty/github-workflows/issues/123)
+
 ## [0.8.0](https://github.com/dan-petty/github-workflows/compare/v0.7.4...v0.8.0) (2026-12-02)
 
 
