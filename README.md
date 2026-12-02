@@ -285,7 +285,7 @@ jobs:
 | `kustomize-roots` | The Kustomize folders to build, one on each line. |
 | `helm-charts` | The Helm chart folders to lint, render and test, one on each line. Each `ci/*-values.yaml` file of a chart gives one render. |
 | `kube-linter-config` | The kube-linter config file of the caller. Empty selects the shared `.kube-linter.yaml` of this repository. |
-| `kube-linter-exclude` | The names of the kube-linter checks to turn off, one on each line. The step gives each name to `kube-linter lint --exclude`, so the check is off for each object. For one object, set the annotation `ignore-check.kube-linter.io/<check>` on it. Empty turns off no check. |
+| `kube-linter-exclude` | The names of the kube-linter checks to turn off, one on each line. The step gives each name to `kube-linter lint --exclude`, so the check is off for each object. The input has no expiry date: write the reason and the issue that removes the exclusion in a comment beside each name. For one object, set the annotation `ignore-check.kube-linter.io/<check>` on it. Empty turns off no check. |
 | `promtool-rules` | The Prometheus rule files to check, one on each line. |
 | `trivy-ignorefile` | The trivy ignore file of the caller, in the YAML form of trivy (`misconfigurations` with `id`, `paths`, `statement` and `expired_at`), which `trivy config` gets with `--ignorefile`. Empty gives no ignore file. |
 | `runs-on` | The runner label of the jobs. Empty selects `ubuntu-26.04` ("Call the reusable workflows"). |

@@ -301,8 +301,8 @@ jobs:
 
       # The test runs the steps of scripts/k8s-validate.sh on the fixtures of tests/fixtures/ and on
       # files that it writes: the render of a test chart and of each object to its own file, the
-      # schema of a CRD, and the scope of each entry of a trivy and of a kube-linter ignore file
-      # (tests/test-k8s-validate.sh).
+      # schema of a CRD, the scope of each entry of a trivy ignore file, and the checks that the
+      # kube-linter exclusion turns off (tests/test-k8s-validate.sh).
       - name: Test scripts/k8s-validate.sh
         timeout-minutes: 5
         run: tests/test-k8s-validate.sh
