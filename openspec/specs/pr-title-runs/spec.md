@@ -14,5 +14,5 @@ The reusable workflow `pr-title.yml`, its caller `.github/workflows/pr-title-cal
 - **THEN** the live check of the check runs of its head commit, `GET /repos/dan-petty/github-workflows/commits/<sha>/check-runs?filter=all`, gives no check run `PR title / Semantic PR title` with the conclusion `cancelled`
 
 #### Scenario: The workflows are valid
-- **WHEN** `mise exec -- actionlint` and `mise exec -- zizmor --offline .github/workflows/` run in the repository
+- **WHEN** `actionlint` and `zizmor --offline .github/workflows/` run in the repository
 - **THEN** both exit 0

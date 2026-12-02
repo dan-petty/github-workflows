@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # The checks of the reusable workflow .github/workflows/k8s-validate.yml. Each step of the workflow
-# runs one step of this script with the open tools of mise.toml. A local run gives the same result:
+# runs one step of this script with the tools of the devtools image. A local run gives the same result:
 #
 #   KUSTOMIZE_ROOTS=tests/fixtures/k8s/tests/example HELM_CHARTS=tests/fixtures/charts/example \
 #     PROMTOOL_RULES=tests/fixtures/k8s/components/example/rules/example.rules.yaml \
-#     mise exec -- scripts/k8s-validate.sh all
+#     scripts/k8s-validate.sh all
 #
 # Steps:
 #   render         kustomize build of each Kustomize root; helm repo add and helm dependency build

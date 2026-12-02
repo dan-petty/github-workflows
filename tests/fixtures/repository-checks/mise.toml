@@ -1,6 +1,0 @@
-# The tool of the fixture of the job "Repository checks" of k8s-validate.yml. The root mise.toml
-# does not list it, so the check `check-tool` proves that the job read this file and installed the
-# tool at the version and the checksum of the mise.lock next to it. To change the version, edit it
-# here and run `mise lock --platform linux-x64,linux-arm64`.
-[tools]
-gojq = "0.12.20"

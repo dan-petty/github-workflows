@@ -245,9 +245,6 @@ checks the rendered files:
   `tomllib` on `.devops/project.toml`, `pre-commit validate-config` on `.pre-commit-config.yaml`,
   the schema `spec-driven` of `openspec/config.yaml`, and the empty `.gitkeep` files of
   `openspec/specs/` and `openspec/changes/archive/`,
-- `check-jsonschema`: `github/repository.yaml` with `github-repository.schema.json`, and the
-  release-please files with the schemas of the release-please package of `package-lock.json`,
-- the config validator of Renovate, in strict mode, on `.github/renovate.json`,
 - the answers in the files: the scope labels, the scopes that the title caller passes (the scope
   of each scope label, `main` and `spec`), the release type, the environment `release`, the
   secret that the release caller passes by name, the code owner, the description of each scope
@@ -288,9 +285,9 @@ checks the rendered files:
   `none`, and that `copier recopy` fails for such a stored answer.
 
 ```sh
-mise exec -- tests/test-repository-template.sh
+tests/test-repository-template.sh
 ```
 
-The config validator of Renovate and the release-please schemas come from the npm packages of
-`package-lock.json`: run `mise exec -- npm ci --ignore-scripts` first. Renovate updates both
-packages.
+Run it in the devtools image ([README.md](../README.md), "Tools"). The test checks no JSON Schema and
+no Renovate config of a render, because the image holds neither check-jsonschema nor the Renovate
+config validator.

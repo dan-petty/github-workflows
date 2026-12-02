@@ -11,7 +11,7 @@ The reusable workflows `ansible.yml`, `k8s-validate.yml`, `lint.yml`, `pr-title.
 
 #### Scenario: A caller passes a runner label
 - **WHEN** a caller workflow passes `runs-on` to `./.github/workflows/ansible.yml`, to `./.github/workflows/k8s-validate.yml`, to `./.github/workflows/lint.yml`, to `./.github/workflows/private-data.yml` and, with `scopes`, to `./.github/workflows/pr-title.yml`
-- **THEN** `mise exec -- actionlint` on that caller reports no error
+- **THEN** `actionlint` on that caller reports no error
 
 #### Scenario: A caller passes the name of its runner scale set
 - **WHEN** a caller with the same owner as this repository passes the name of its runner scale set in `runs-on`
@@ -28,7 +28,7 @@ When a caller passes no `runs-on` input, or an empty value, the job SHALL run on
 The title caller that the repository template renders SHALL pass the repository variable `RUNNER` to the input `runs-on` of `pr-title.yml`.
 
 #### Scenario: The rendered caller is valid
-- **WHEN** `mise exec -- tests/test-repository-template.sh` runs actionlint on the title caller of each render
+- **WHEN** `tests/test-repository-template.sh` runs actionlint on the title caller of each render
 - **THEN** it reports no error
 
 #### Scenario: A repository with no variable

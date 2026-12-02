@@ -3,8 +3,8 @@
 #
 # private-data-guard runs the private-data guard of the workflow private-data.yml on the staged
 # changes, with the shared rules of .gitleaks.toml of the tag (README.md, "Private-data guard"). It
-# runs the gitleaks that PATH gives, such as the one of the mise.toml of the repository. Set
-# PRIVATE_DOMAINS (one domain on each line) in the environment to also refuse those domains.
+# runs the gitleaks that PATH gives, such as the one of the devtools image. Set PRIVATE_DOMAINS (one
+# domain on each line) in the environment to also refuse those domains.
 - id: private-data-guard
   name: private-data guard (gitleaks)
   entry: scripts/private-data-scan.sh git --pre-commit --staged

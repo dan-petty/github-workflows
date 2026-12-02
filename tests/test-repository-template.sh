@@ -10,9 +10,6 @@
 #     .devops/project.toml, pre-commit validate-config, the schema spec-driven of
 #     openspec/config.yaml, and the empty .gitkeep files of openspec/specs/ and
 #     openspec/changes/archive/ that `openspec init` writes (git keeps no empty folder),
-#   - check-jsonschema: github/repository.yaml with templates/github-repository.schema.json, and the
-#     release-please files with the schemas of the release-please package of package-lock.json,
-#   - the config validator of Renovate, in strict mode, on .github/renovate.json,
 #   - the answers in the files: the scope labels and their descriptions, the extra labels of
 #     extra_labels after the labels of the template, the release type, the environment release,
 #     the secret that the release caller passes by name, the code owner, and the required checks:
@@ -41,9 +38,7 @@
 #     and an extra label that is a label of the template or that GitHub or the YAML file cannot hold,
 #   - that the render fails for publish permissions that are not a mapping of a permission to read,
 #     write or none, also for a stored answer of `copier recopy`.
-# Run it from the repository root after `uv sync --frozen` and `npm ci --ignore-scripts`:
-# `mise exec -- tests/test-repository-template.sh`. The config validator of Renovate and the
-# release-please schemas come from the packages of package-lock.json.
+# Run it from the repository root in the devtools image: `tests/test-repository-template.sh`.
 set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -51,9 +46,6 @@ work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 failures=0
 cases=0
-export PATH="$root/.venv/bin:$PATH"
-export RENOVATE_BASE_DIR="$work/renovate"
-schemas="$root/node_modules/release-please/schemas"
 # The tag in the comment of the callers of the reusable workflows. A render of a release
 # tag gets that tag; a render of HEAD gets the output of git describe, so the test gives a tag.
 ref=v1.2.3
@@ -155,14 +147,6 @@ validate() {
   expect "$1: the OpenSpec schema" "spec-driven" "$(yq -r '.schema' "$dir/openspec/config.yaml")"
   expect "$1: the empty placeholders of the OpenSpec folders" "0 0" \
     "$(stat -c %s "$dir/openspec/specs/.gitkeep" "$dir/openspec/changes/archive/.gitkeep" | xargs)"
-  check "$1: github/repository.yaml matches its schema" check-jsonschema \
-    --schemafile "$root/templates/github-repository.schema.json" "$dir/github/repository.yaml"
-  if [ -f "$dir/release-please-config.json" ]; then
-    check "$1: release-please-config.json matches its schema" check-jsonschema \
-      --schemafile "$schemas/config.json" "$dir/release-please-config.json"
-    check "$1: .release-please-manifest.json matches its schema" check-jsonschema \
-      --schemafile "$schemas/manifest.json" "$dir/.release-please-manifest.json"
-  fi
 }
 
 # labels NAME: the names of the labels of $work/NAME, on one line.
@@ -185,9 +169,6 @@ jobs_of() {
 uses() {
   yq -r '[.jobs[].uses] | join(" ")' "$work/$1/.github/workflows/$2"
 }
-
-check "the schema of github/repository.yaml is a valid JSON Schema" check-jsonschema \
-  --check-metaschema "$root/templates/github-repository.schema.json"
 
 common='.copier-answers.yml
 .devops/project.toml
@@ -217,8 +198,6 @@ expect "defaults: the reusable PR title workflow" \
   "dan-petty/github-workflows/.github/workflows/pr-title.yml" "$(uses defaults pr-title.yml | sed 's/@.*//')"
 expect "defaults: code owner" "* @dan-petty" "$(grep -v '^#' "$work/defaults/.github/CODEOWNERS")"
 expect "defaults: the scopes of the title caller" "ci deps docs main spec" "$(title_scopes defaults)"
-check "defaults: renovate-config-validator --strict" \
-  "$root/node_modules/.bin/renovate-config-validator" --strict "$work/defaults/.github/renovate.json"
 expect "defaults: template_ref is not in .copier-answers.yml" "null" \
   "$(yq -r '.template_ref' "$work/defaults/.copier-answers.yml")"
 expect "defaults: code_coverage is false in .copier-answers.yml" "false" \

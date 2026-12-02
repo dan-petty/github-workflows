@@ -22,10 +22,10 @@ name: Private-data guard
 # The job runs on the runner label of the input runs-on, so a caller can select its own runner. Empty
 # selects the GitHub-hosted runner ubuntu-26.04 (README.md, "Call the reusable workflows").
 #
-# The job checks out the repository of the caller, and the commit of this workflow
-# (job.workflow_sha) into .workflow-source. It installs gitleaks of the mise.toml and mise.lock of
-# that commit, so each caller runs gitleaks at the version of its tag. mise reads no config file of
-# the caller. scripts/private-data-scan.sh scans the files of the checkout with the shared rules of
+# The job runs in the devtools image, which holds gitleaks at the version of the image tag of this
+# workflow, so each caller runs gitleaks at the version of its tag. The job checks out the repository
+# of the caller, and the commit of this workflow (job.workflow_sha) into .workflow-source.
+# scripts/private-data-scan.sh scans the files of the checkout with the shared rules of
 # .gitleaks.toml of that commit, or with the config of the input gitleaks-config, which extends them
 # (README.md, "private-data.yml").
 on:
@@ -57,20 +57,20 @@ permissions: {}
 env:
   # No tool of the job reports usage.
   DO_NOT_TRACK: "1"
-  MISE_USE_VERSIONS_HOST_TRACK: "false"
+  # The container runs as root on a workspace of another owner, so git needs this to read it.
+  GIT_CONFIG_COUNT: "1"
+  GIT_CONFIG_KEY_0: safe.directory
+  GIT_CONFIG_VALUE_0: "*"
 
 jobs:
   scan:
     name: Scan
     runs-on: ${{ inputs.runs-on || 'ubuntu-26.04' }}
     timeout-minutes: 10
+    container:
+      image: ghcr.io/dan-petty/devtools:1.7.0@sha256:ac437bc70e61bc886f1507344839d2fd8d617ed71431b271bdf177ab6c964b4a
     permissions:
       contents: read # Check out the repository.
-    env:
-      # mise searches for no config file in the workspace, which holds the checkout of the caller, or
-      # above it. So a mise config of the caller cannot fail the job, change gitleaks or set a
-      # variable of a step. mise still reads .workflow-source, which is below the workspace.
-      MISE_CEILING_PATHS: ${{ github.workspace }}
 
     steps:
       - name: Check out the repository
@@ -87,32 +87,8 @@ jobs:
           persist-credentials: false
           sparse-checkout-cone-mode: false
           sparse-checkout: |
-            /mise.toml
-            /mise.lock
             /.gitleaks.toml
             /scripts/private-data-scan.sh
-
-      # The job takes only the mise program from the action. env: false stops the export of the
-      # variables and PATH entries of a mise config to the later steps.
-      - name: Install mise
-        uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
-        with:
-          version: "2026.12.0"
-          install: false
-          cache: false
-          env: false
-
-      # mise installs only gitleaks, at the URL and checksum of mise.lock, and puts its folder first
-      # on PATH.
-      - name: Install gitleaks of mise.lock
-        timeout-minutes: 3
-        working-directory: .workflow-source
-        env:
-          WORKFLOW_SHA: ${{ job.workflow_sha }}
-        run: |
-          test "$(git rev-parse HEAD)" = "$WORKFLOW_SHA"
-          mise install --locked gitleaks
-          mise bin-paths gitleaks >>"$GITHUB_PATH"
 
       # A run with no value of PRIVATE_DOMAINS, such as one of a pull request of a fork, writes a
       # warning in the log and in the job summary, and runs the other rules.

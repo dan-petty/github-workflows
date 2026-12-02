@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Tests of scripts/k8s-validate.sh. Run it with `mise exec -- tests/test-k8s-validate.sh`. It runs
+# Tests of scripts/k8s-validate.sh. Run it with `tests/test-k8s-validate.sh`. It runs
 # the script with kustomize, helm, yq, kubeconform and trivy.
 #
 # The cases: a test chart renders its one dependency with the values template of its folder; the

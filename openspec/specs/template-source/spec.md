@@ -11,7 +11,7 @@ The repository SHALL hold no `.copier-answers.yml`. Its callers `.github/workflo
 
 #### Scenario: No answers file and no pin of the repository
 - **WHEN** `git ls-files .copier-answers.yml` and `grep -rnE '^[^#]*uses: dan-petty/github-workflows/' .github/workflows/` run in the repository
-- **THEN** both print nothing, and `mise exec -- actionlint` and `mise exec -- zizmor --offline .github/workflows/` exit 0
+- **THEN** both print nothing, and `actionlint` and `zizmor --offline .github/workflows/` exit 0
 
 #### Scenario: The title check keeps its name
 - **WHEN** a pull request into `main` opens
@@ -20,32 +20,24 @@ The repository SHALL hold no `.copier-answers.yml`. Its callers `.github/workflo
 ### Requirement: The releases are root tags
 release-please SHALL release the root package with tags `vX.Y.Z` and no component, so that Copier and the copier manager of Renovate read each tag as a PEP 440 version. The first release SHALL be `v0.1.0`.
 
-#### Scenario: The release-please config is valid
-- **WHEN** `check-jsonschema` checks `release-please-config.json` and `.release-please-manifest.json` with the schemas of release-please
-- **THEN** both pass
-
 #### Scenario: The first release
 - **WHEN** the first release pull request of `release-caller.yml` merges
 - **THEN** the live check `GET /repos/dan-petty/github-workflows/releases/latest` gives the tag `v0.1.0`
 
-### Requirement: An update that a caller runs makes a release
-Renovate SHALL give the commit prefix `fix(deps):` and a branch name that starts with `renovate/released-` to each update of an action or a version in a workflow of `.github/workflows/` other than `ci.yml`, of a tool that a reusable workflow installs from `mise.toml`, `uv.lock` or `package-lock.json`, and of a file of `templates/`. Each other update, except a security update, SHALL keep `chore(deps):` and a branch without `released-`. No Renovate branch SHALL hold updates of both kinds.
+### Requirement: An update of an action or the image that a caller runs makes a release
+Renovate SHALL give the commit prefix `fix(deps):` and a branch name that starts with `renovate/released-` to each update of an action or of the devtools image in a workflow of `.github/workflows/` other than `ci.yml`, and of a file of `templates/`. Each other update, except a security update, SHALL keep `chore(deps):` and a branch without `released-`. No Renovate branch SHALL hold updates of both kinds.
 
 #### Scenario: The config is valid
-- **WHEN** `mise exec -- node_modules/.bin/renovate-config-validator --strict` runs in the repository
-- **THEN** it exits 0
+- **WHEN** the job `workflows` of `ci.yml` runs the step `Validate the Renovate config` on the repository
+- **THEN** the step succeeds
 
 #### Scenario: One action in ci.yml and in a reusable workflow
 - **WHEN** a newer release of `actions/checkout` exists and Renovate runs with `--platform=local`
 - **THEN** the update of `k8s-validate.yml` is on a branch `renovate/released-*` with `fix(deps):`, and the update of `ci.yml` is on a branch without `released-` with `chore(deps):`
 
-#### Scenario: The tools of mise.toml
-- **WHEN** newer releases of yq and of jq exist and Renovate runs with `--platform=local`
-- **THEN** the update of yq is on a branch `renovate/released-*` with `fix(deps):`, and the update of jq is on a branch without `released-` with `chore(deps):`
-
-#### Scenario: The packages that lint.yml installs
-- **WHEN** newer releases of yamllint, of Renovate and of release-please exist and Renovate runs with `--platform=local`
-- **THEN** the updates of yamllint and Renovate are on branches `renovate/released-*` with `fix(deps):`, and the update of release-please is on a branch without `released-` with `chore(deps):`
+#### Scenario: The image of the workflows
+- **WHEN** a newer tag of the devtools image exists and Renovate runs with `--platform=local`
+- **THEN** the update of the line `image:` of `lint.yml` is on a branch `renovate/released-*` with `fix(deps):`, and the update of `ci.yml` is on a branch without `released-` with `chore(deps):`
 
 #### Scenario: A pin of the template
 - **WHEN** a newer release of the hooks of `pre-commit-hooks` exists and Renovate runs with `--platform=local`

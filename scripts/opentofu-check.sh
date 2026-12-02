@@ -6,7 +6,7 @@
 #   DIRECTORY=tests/fixtures/opentofu EXAMPLES='tests/fixtures/opentofu/examples/*' \
 #     TFLINT_CONFIG=tests/fixtures/opentofu/.tflint.hcl \
 #     TRIVY_IGNORE_FILE=tests/fixtures/opentofu/.trivyignore.yaml \
-#     mise exec -- scripts/opentofu-check.sh all
+#     scripts/opentofu-check.sh all
 #
 # Steps:
 #   fmt       tofu fmt -check -recursive of DIRECTORY.

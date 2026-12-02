@@ -1,10 +1,9 @@
 name: Ansible
 
-# The checks of an Ansible project, as a reusable workflow: the Python tools of the uv.lock of the
-# caller, ansible-lint or the make targets of the caller, the build of a collection, and a test
-# script of the caller. .github/workflows/ci.yml calls it for this repository. Another repository
-# calls it at the commit <sha> of a release tag of this repository, with the tag in a comment, and
-# Renovate updates both (README.md, "Pin a release"):
+# The checks of an Ansible project, as a reusable workflow: ansible-lint or the make targets of the
+# caller, the build of a collection, and a test script of the caller. .github/workflows/ci.yml calls
+# it for this repository. Another repository calls it at the commit <sha> of a release tag of this
+# repository, with the tag in a comment, and Renovate updates both (README.md, "Pin a release"):
 #
 #   permissions: {}
 #   jobs:
@@ -25,11 +24,10 @@ name: Ansible
 # The job runs on the runner label of the input runs-on, so a caller can select its own runner. Empty
 # selects the GitHub-hosted runner ubuntu-26.04 (README.md, "Call the reusable workflows").
 #
-# The job checks out the repository of the caller only. This workflow pins the actions and the mise
-# program. The tools come from the files of the caller: mise installs uv at the URL and checksum of
-# the mise.lock of the caller (the mise.toml of the caller must name uv), and uv installs ansible-core,
-# ansible-lint and the other Python tools at the versions and hashes of the uv.lock of the caller.
-# Each input path is relative to working-directory, and the job runs each command in it.
+# The job runs in the devtools image, which holds ansible-core and ansible-lint at the versions of
+# the image tag of this workflow, so each caller runs the tools at the versions of its tag. The job
+# checks out the repository of the caller only. Each input path is relative to working-directory,
+# and the job runs each command in it.
 on:
   workflow_call:
     inputs:
@@ -41,16 +39,10 @@ on:
         default: ""
       working-directory:
         description: >-
-          The folder of the Python project (its pyproject.toml and uv.lock), relative to the root of
-          the repository. The job runs each command in it.
+          The folder of the Ansible project, relative to the root of the repository. The job runs
+          each command in it.
         type: string
         default: "."
-      setup-target:
-        description: >-
-          The make target that installs the Python tools and the other dependencies, such as the
-          collections of a requirements file. Empty runs `uv sync --locked`.
-        type: string
-        default: ""
       check-targets:
         description: >-
           The make targets that run the checks, separated by spaces, which make runs in the given
@@ -81,16 +73,18 @@ permissions: {}
 env:
   # No tool of the job reports usage.
   DO_NOT_TRACK: "1"
-  MISE_USE_VERSIONS_HOST_TRACK: "false"
-  MISE_EXEC_AUTO_INSTALL: "false"
-  # uv runs only its own CPython builds, never the Python of the runner image.
-  UV_MANAGED_PYTHON: "1"
+  # The container runs as root on a workspace of another owner, so git needs this to read it.
+  GIT_CONFIG_COUNT: "1"
+  GIT_CONFIG_KEY_0: safe.directory
+  GIT_CONFIG_VALUE_0: "*"
 
 jobs:
   ansible:
     name: Ansible
     runs-on: ${{ inputs.runs-on || 'ubuntu-26.04' }}
     timeout-minutes: 15
+    container:
+      image: ghcr.io/dan-petty/devtools:1.7.0@sha256:ac437bc70e61bc886f1507344839d2fd8d617ed71431b271bdf177ab6c964b4a
     permissions:
       contents: read # Check out the repository.
     defaults:
@@ -104,40 +98,6 @@ jobs:
         with:
           persist-credentials: false
 
-      # The job takes only the mise program from the action. env: false stops the export of the
-      # variables and PATH entries of the mise config of the caller to the later steps.
-      - name: Install mise
-        timeout-minutes: 2
-        uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
-        with:
-          version: "2026.12.0"
-          install: false
-          cache: false
-          env: false
-
-      # mise installs only uv, at the URL and checksum of the mise.lock of the caller, and puts its
-      # folder first on PATH.
-      - name: Install uv of mise.lock
-        timeout-minutes: 3
-        run: |
-          mise install --locked uv
-          mise bin-paths uv >>"$GITHUB_PATH"
-
-      # The make target of the caller installs the tools its own way. Without it, uv installs the
-      # tools of uv.lock and refuses a uv.lock that pyproject.toml has outdated. Each later step
-      # finds the tools in .venv.
-      - name: Install the Python tools
-        timeout-minutes: 5
-        env:
-          SETUP_TARGET: ${{ inputs.setup-target }}
-        run: |
-          if [ -n "$SETUP_TARGET" ]; then
-            make -- "$SETUP_TARGET"
-          else
-            uv sync --locked
-          fi
-          echo "$PWD/.venv/bin" >>"$GITHUB_PATH"
-
       - name: Run ansible-lint
         if: inputs.check-targets == ''
         timeout-minutes: 5
@@ -150,6 +110,8 @@ jobs:
       - name: Run the check targets
         if: inputs.check-targets != ''
         timeout-minutes: 5
+        # The default shell of a container job is sh, which has no array.
+        shell: bash
         env:
           CHECK_TARGETS: ${{ inputs.check-targets }}
         run: |
