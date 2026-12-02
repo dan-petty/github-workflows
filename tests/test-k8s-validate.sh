@@ -4,9 +4,9 @@
 #
 # The cases: a test chart renders its one dependency with the values template of its folder; the
 # render writes each object to its own file; the render makes a failed download of a chart or of a
-# repository index again, at most three times; kubeconform accepts a CustomResourceDefinition; and a
-# trivy ignore file and a kube-linter ignore file admit only the findings that they name, on the
-# objects that they name. The charts and the Kustomize root come from tests/fixtures/, and the test
+# repository index again, at most three times; kubeconform accepts a CustomResourceDefinition; a
+# trivy ignore file admits only the findings that it names, on the objects that it names; and the
+# kube-linter exclusion turns off only the checks that it names. The charts and the Kustomize root come from tests/fixtures/, and the test
 # writes the other files, so it needs no file of a consumer. The cases of a failed download use
 # python3 as a chart repository on the loopback address.
 set -euo pipefail
@@ -17,7 +17,7 @@ fixtures="$root/tests/fixtures"
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 ignore="$work/trivyignore.yaml"
-kl_ignore="$work/kubelinterignore.yaml"
+
 failures=0
 cases=0
 
@@ -371,37 +371,20 @@ spec:
 EOF
 }
 
+# kl_step [EXCLUDE]: the step kube-linter, with the check names of EXCLUDE, one on each line.
 kl_step() {
-  env RENDERED="$work/kube-linter" KUBE_LINTER_IGNORE_FILE="$kl_ignore" "$validate" kube-linter
+  env RENDERED="$work/kube-linter" KUBE_LINTER_EXCLUDE="${1-}" "$validate" kube-linter
 }
 
-# A kube-linter ignore file in the form of a consumer: each entry names one check on the files of
-# the objects that it names, with a statement and an expiry date.
-cat >"$kl_ignore" <<'EOF2'
-checks:
-  - check: no-liveness-probe
-    paths:
-      - "*-helm-demo/*/Deployment-demo-operator.yaml"
-      - "*-helm-demo/Deployment-demo-operator.yaml"
-      - "*-helm-demo/StatefulSet-demo.yaml"
-    statement: The upstream chart of the test has no value for a liveness probe.
-    expired_at: 2999-12-31
-EOF2
-
+# The workload has no liveness probe: kube-linter reports it, and the option --exclude of kube-linter
+# turns the check off for each object.
 workload 1-helm-demo Deployment demo-operator
-run 0 "kube-linter: the accepted no-liveness-probe on Deployment demo-operator passes" kl_step
-workload 1-helm-demo StatefulSet demo
-run 0 "kube-linter: the accepted no-liveness-probe on StatefulSet demo passes" kl_step
-workload 1-helm-other StatefulSet other-workload
-run 1 "kube-linter: no-liveness-probe on StatefulSet other-workload fails" kl_step
-workload 1-helm-demo StatefulSet demo
-run 1 "kube-linter: the finding fails with no ignore file" env RENDERED="$work/kube-linter" "$validate" kube-linter
-run 1 "kube-linter: an ignore file that does not exist stops the step" \
-  env RENDERED="$work/kube-linter" KUBE_LINTER_IGNORE_FILE="$work/no-kl-file.yaml" "$validate" kube-linter
-says "kube-linter: the step names the ignore file that does not exist" "$work/no-kl-file.yaml does not exist"
-sed -i 's/expired_at: 2999-12-31/expired_at: 2000-01-01/' "$kl_ignore"
-run 1 "kube-linter: an expired judgment stops the step" kl_step
-says "kube-linter: the step names the expired judgment" "judgment for no-liveness-probe expired on 2000-01-01"
+run 1 "kube-linter: a workload with no liveness probe fails" kl_step
+run 0 "kube-linter: an excluded no-liveness-probe passes" kl_step no-liveness-probe
+run 0 "kube-linter: each line of the exclusion is one check" \
+  kl_step "$(printf 'no-readiness-probe\nno-liveness-probe\n\n')"
+run 1 "kube-linter: a check that is not excluded still fails" kl_step no-readiness-probe
+run 1 "kube-linter: a name that is no check excludes nothing" kl_step no-such-check
 
 echo "$((cases - failures)) of $cases cases passed"
 [ "$failures" -eq 0 ]

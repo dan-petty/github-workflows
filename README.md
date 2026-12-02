@@ -285,16 +285,15 @@ jobs:
 | `kustomize-roots` | The Kustomize folders to build, one on each line. |
 | `helm-charts` | The Helm chart folders to lint, render and test, one on each line. Each `ci/*-values.yaml` file of a chart gives one render. |
 | `kube-linter-config` | The kube-linter config file of the caller. Empty selects the shared `.kube-linter.yaml` of this repository. |
-| `kube-linter-ignorefile` | The kube-linter ignore file of the caller: a list `checks` of entries with `check`, `paths` (patterns of the rendered files), `statement` and `expired_at`. The step adds the annotation `ignore-check.kube-linter.io/<check>` to each object that an entry names. After `expired_at`, the step stops. Empty gives no ignore file. |
+| `kube-linter-exclude` | The names of the kube-linter checks to turn off, one on each line. The step gives each name to `kube-linter lint --exclude`, so the check is off for each object. For one object, set the annotation `ignore-check.kube-linter.io/<check>` on it. Empty turns off no check. |
 | `promtool-rules` | The Prometheus rule files to check, one on each line. |
 | `trivy-ignorefile` | The trivy ignore file of the caller, in the YAML form of trivy (`misconfigurations` with `id`, `paths`, `statement` and `expired_at`), which `trivy config` gets with `--ignorefile`. Empty gives no ignore file. |
 | `runs-on` | The runner label of the jobs. Empty selects `ubuntu-26.04` ("Call the reusable workflows"). |
 | `check-targets`, `working-directory`, `timeout-minutes` | The inputs of the job `Repository checks` ("Repository checks"). |
 
 Each path is relative to the root of the caller repository. The shared `.kube-linter.yaml` holds
-the default checks of kube-linter, five more checks and two custom checks. `pvc-prune-protection`:
+the default checks of kube-linter, five more checks and one custom check. `pvc-prune-protection`:
 a PersistentVolumeClaim must have the Argo CD sync options `Prune=false` and `Delete=false`.
-`network-policy-egress-alone`: a NetworkPolicy with egress rules must not have the type `Ingress`.
 
 A ruleset cannot require the check of a call that a condition can skip: GitHub names it
 `<job> / Validate` when it runs and `<job>` when it is skipped. Require a gate job that needs the
