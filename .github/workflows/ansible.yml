@@ -106,6 +106,8 @@ jobs:
       - name: Run the check targets
         if: inputs.check-targets != ''
         timeout-minutes: 5
+        # The default shell of a container job is sh, which has no array.
+        shell: bash
         env:
           CHECK_TARGETS: ${{ inputs.check-targets }}
         run: |
