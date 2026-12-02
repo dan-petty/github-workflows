@@ -5,12 +5,12 @@ self-hosted-runner:
   labels:
     - ubuntu-26.04
 paths:
-  .github/workflows/ansible.yml:
-    ignore:
-      - 'property "workflow_(repository|sha)" is not defined in object type \{check_run_id: number;'
   # The properties workflow_repository and workflow_sha of the job context, which give a reusable
   # workflow its own commit (rhysd/actionlint#707). Only this message is ignored, and only in the
   # reusable workflows that check out their own commit.
+  .github/workflows/ansible.yml:
+    ignore:
+      - 'property "workflow_(repository|sha)" is not defined in object type \{check_run_id: number;'
   .github/workflows/k8s-validate.yml:
     ignore:
       - 'property "workflow_(repository|sha)" is not defined in object type \{check_run_id: number;'

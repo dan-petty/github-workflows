@@ -3,10 +3,9 @@
 # installs them, and the checks run them with `mise exec --` (README.md, "Tools"). The reusable
 # workflows ansible.yml, k8s-validate.yml, lint.yml, opentofu.yml and private-data.yml install their
 # tools from the mise.toml and mise.lock of their own commit, so a caller gets the tool versions of
-# its tag. The names are the
-# short names of the mise registry, which the mise manager of Renovate can update. helm-unittest has
-# no short name, so it comes from its GitHub release. To change a version, edit it here and run
-# `mise lock --platform linux-x64,linux-arm64`.
+# its tag. The names are the short names of the mise registry, which the mise manager of Renovate
+# can update. helm-unittest has no short name, so it comes from its GitHub release. To change a
+# version, edit it here and run `mise lock --platform linux-x64,linux-arm64`.
 [tools]
 actionlint = "1.7.12"
 gitleaks = "8.30.1"

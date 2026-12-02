@@ -113,7 +113,8 @@ Thus it pins no release of itself, and a release opens no pull request in this r
 A repository calls a reusable workflow at the commit of a release tag ("Pin a release"). The job
 that calls it gives the permissions that the called job needs: a called workflow can only reduce
 them. Each workflow runs the actions and the tools of its own commit, so a caller gets the versions
-of its tag and needs no `mise.toml` or `mise.lock`. This repository calls each workflow of its own commit, so its checks test them:
+of its tag and needs no `mise.toml` or `mise.lock`. This repository calls each workflow of its own
+commit, so its checks test them:
 `ci.yml` calls `k8s-validate.yml` with the fixtures of `tests/fixtures/`, calls `private-data.yml`,
 calls `changes.yml`, calls `lint.yml`, calls `ansible.yml` with the fixture of `tests/fixtures/ansible/` and calls
 `opentofu.yml` with the fixture of `tests/fixtures/opentofu/`,
@@ -257,9 +258,9 @@ last adds a notice to the run. A chart that fails each attempt fails the job. An
 first failed chart download, so a chart with three or more dependencies whose links have all expired
 fails. The `helmCharts` of a Kustomize root have one attempt.
 
-mise in the jobs `Validate` and `Repository checks` reads no mise config file of the caller, such as `mise.toml`,
-`.miserc.toml` or `.tool-versions`. So such a file cannot fail the job, change a tool or set a
-variable of a step. Give the paths and the config files of the checks with the inputs below.
+mise in the jobs `Validate` and `Repository checks` reads no mise config file of the caller, such as
+`mise.toml`, `.miserc.toml` or `.tool-versions`. So such a file cannot fail the job, change a tool
+or set a variable of a step. Give the paths and the config files of the checks with the inputs below.
 
 ```yaml
 jobs:
@@ -316,8 +317,8 @@ The job does the work that each caller of such checks would otherwise repeat wit
    and the checkout leave the workspace, so the checks see only the files of the caller.
 2. It installs the mise program that this repository pins, and then the tools in `tools` with
    `mise install --locked`, so the `mise.toml` and the `mise.lock` of this repository hold the
-   versions and the checksums, and mise reads no config file of the caller. A tool such as `uv` comes this way,
-   so the job needs no `setup-uv` action: `uv run` and `uv sync` read the `uv.lock` and the
+   versions and the checksums, and mise reads no config file of the caller. A tool such as `uv`
+   comes this way, so the job needs no `setup-uv` action: `uv run` and `uv sync` read the `uv.lock` and the
    `requires-python` of the caller, and uv downloads only its own CPython builds
    (`UV_MANAGED_PYTHON=1`). uv takes the newest CPython that `requires-python` allows, so a caller
    that needs one minor version names it there, such as `==3.14.*`. The folders of the tools come
@@ -660,8 +661,7 @@ actionlint knows it, keep the form `./` and ignore the rule for the file that ho
 the actions and the mise program. mise installs uv at the version and checksum of the `mise.lock` of
 the commit of the workflow, so the caller needs no `mise.toml` or `mise.lock`, and uv installs
 ansible-core, ansible-lint and the other Python tools at the versions and hashes of the `uv.lock`
-of the caller. The job runs these
-steps, each one only when its input asks for it:
+of the caller. The job runs these steps, each one only when its input asks for it:
 
 | Step | Command | Input |
 | --- | --- | --- |
