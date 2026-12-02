@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Tests of scripts/opentofu-check.sh. Run it with `mise exec -- tests/test-opentofu-check.sh`. It runs
+# Tests of scripts/opentofu-check.sh. Run it with `tests/test-opentofu-check.sh`. It runs
 # the script with tofu, tflint and trivy.
 #
 # The cases: the fixture of tests/fixtures/opentofu/ passes each step; each step fails on a defect

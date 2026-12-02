@@ -4,7 +4,7 @@
 # guard must refuse the file, 0 when it must admit it. The cases of a caller config run in a folder
 # that looks as the checkout of a caller of private-data.yml: the config of the caller, and the
 # shared rules in .workflow-source. The cases build each private value at run time, so this file
-# holds no value that the guard refuses. Run it with `mise exec -- tests/test-private-data-scan.sh`.
+# holds no value that the guard refuses. Run it with `tests/test-private-data-scan.sh`.
 set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"

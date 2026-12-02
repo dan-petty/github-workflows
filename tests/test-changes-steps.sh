@@ -3,7 +3,7 @@
 # step `mode` (which source gives the changed files) and the step `result` (which turns the outputs of
 # dorny/paths-filter into one JSON object). The test reads the scripts from the workflow, so it runs the
 # text that a caller gets. It needs yq and jq. Run it from the repository root:
-# `mise exec -- tests/test-changes-steps.sh`.
+# `tests/test-changes-steps.sh`.
 set -euo pipefail
 
 workflow=".github/workflows/changes.yml"
