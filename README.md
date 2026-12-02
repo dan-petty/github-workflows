@@ -214,7 +214,7 @@ The output `changes` is a string, here `{"k8s":true,"docs":false}`. A caller rea
 `fromJSON(needs.<job>.outputs.changes).<filter>`, and a name with a hyphen with
 `fromJSON(...)['private-data']`. When the job fails, the output is `{}`, so each filter is `null`
 and a job with the condition above is skipped. Add the calling job to the `needs` of the gate job,
-so the failure shows there. A job of the gate has a condition, so name it in `allowed-skips`.
+so the failure shows there. The gate job of the caller accepts the skip of a job with a condition.
 
 The check of the caller above has the name `Changes / Changes`. The workflow does not report a
 check that a ruleset can require: a job that a condition skips reports no such name, so no ruleset
@@ -297,11 +297,12 @@ a PersistentVolumeClaim must have the Argo CD sync options `Prune=false` and `De
 
 A ruleset cannot require the check of a call that a condition can skip: GitHub names it
 `<job> / Validate` when it runs and `<job>` when it is skipped. Require a gate job that needs the
-call and each job that the condition of the call reads. The gate job runs with `if: always()` and
-judges the results with [re-actors/alls-green](https://github.com/re-actors/alls-green), as the job
-`CI gate` of `ci.yml` does. Name in its `allowed-skips` each needed job that a condition can skip.
-The action fails on each other skip. A gate job that does not need the job that the condition reads
-passes when that job fails, because the call is then skipped.
+call and each job that the condition of the call reads. This repository has no gate workflow: the
+caller writes the gate job. It runs with `if: always()`, gets `NEEDS: ${{ toJSON(needs) }}` in its
+`env`, and runs the shell condition
+`jq -e 'all(.[]; .result == "success" or .result == "skipped")' <<<"$NEEDS"`, which fails the job
+when a needed job failed or was cancelled. A gate job that does not need the job that the condition
+reads passes when that job fails, because the call is then skipped.
 
 ### Repository checks
 
