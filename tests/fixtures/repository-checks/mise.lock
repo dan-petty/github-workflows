@@ -3,18 +3,18 @@
 lockfile_version = 5
 
 [[tools.gojq]]
-version = "0.12.19"
+version = "0.12.20"
 backend = "aqua:itchyny/gojq"
-specifiers = ["0.12.19"]
+specifiers = ["0.12.20"]
 
 [tools.gojq."platforms.linux-arm64"]
-checksum = "sha256:b22794b4bebad11c42af52550bda317c5cd7ee79aaa729eb6ec91a63f623d8b5"
+checksum = "sha256:14384db99511f57f0dcb35c7b825f8afd5407f9c203631aad4dd163af1856c35"
 checksum_source = "mise-versions"
-url = "https://github.com/itchyny/gojq/releases/download/v0.12.19/gojq_v0.12.19_linux_arm64.tar.gz"
-url_api = "https://api.github.com/repos/itchyny/gojq/releases/assets/386278786"
+url = "https://github.com/itchyny/gojq/releases/download/v0.12.20/gojq_v0.12.20_linux_arm64.tar.gz"
+url_api = "https://api.github.com/repos/itchyny/gojq/releases/assets/698221703"
 
 [tools.gojq."platforms.linux-x64"]
-checksum = "sha256:bdfaf9acbe088973c549dadbf299c06dc9a84f1ca38c731ca04a08a901077f64"
+checksum = "sha256:92ce2328ce3099532d2b23abfa25a348ecdc48caa584d821feab563f7df4a856"
 checksum_source = "mise-versions"
-url = "https://github.com/itchyny/gojq/releases/download/v0.12.19/gojq_v0.12.19_linux_amd64.tar.gz"
-url_api = "https://api.github.com/repos/itchyny/gojq/releases/assets/386278789"
+url = "https://github.com/itchyny/gojq/releases/download/v0.12.20/gojq_v0.12.20_linux_amd64.tar.gz"
+url_api = "https://api.github.com/repos/itchyny/gojq/releases/assets/698221710"

@@ -3,4 +3,4 @@
 # tool at the version and the checksum of the mise.lock next to it. To change the version, edit it
 # here and run `mise lock --platform linux-x64,linux-arm64`.
 [tools]
-gojq = "0.12.19"
+gojq = "0.12.20"
