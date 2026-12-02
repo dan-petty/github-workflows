@@ -123,7 +123,7 @@ jobs:
     runs-on: ubuntu-26.04
     timeout-minutes: 5
     container:
-      image: ghcr.io/dan-petty/devtools:1.7.4@sha256:35a1c4e2dd5e5e41b963dc845affb6bd461acc6d15d8de7282235565b2f170ed
+      image: ghcr.io/dan-petty/devtools:1.8.0@sha256:4e2b60e1ef90bf99e143e141fa17820c584569b7abd018ed84536fe3c1ce6aff
     permissions:
       contents: read
 
@@ -164,7 +164,7 @@ jobs:
     runs-on: ubuntu-26.04
     timeout-minutes: 10
     container:
-      image: ghcr.io/dan-petty/devtools:1.7.4@sha256:35a1c4e2dd5e5e41b963dc845affb6bd461acc6d15d8de7282235565b2f170ed
+      image: ghcr.io/dan-petty/devtools:1.8.0@sha256:4e2b60e1ef90bf99e143e141fa17820c584569b7abd018ed84536fe3c1ce6aff
     permissions:
       contents: read
 
@@ -267,7 +267,7 @@ jobs:
     runs-on: ubuntu-26.04
     timeout-minutes: 10
     container:
-      image: ghcr.io/dan-petty/devtools:1.7.4@sha256:35a1c4e2dd5e5e41b963dc845affb6bd461acc6d15d8de7282235565b2f170ed
+      image: ghcr.io/dan-petty/devtools:1.8.0@sha256:4e2b60e1ef90bf99e143e141fa17820c584569b7abd018ed84536fe3c1ce6aff
     permissions:
       contents: read
 
@@ -289,7 +289,7 @@ jobs:
     runs-on: ubuntu-26.04
     timeout-minutes: 10
     container:
-      image: ghcr.io/dan-petty/devtools:1.7.4@sha256:35a1c4e2dd5e5e41b963dc845affb6bd461acc6d15d8de7282235565b2f170ed
+      image: ghcr.io/dan-petty/devtools:1.8.0@sha256:4e2b60e1ef90bf99e143e141fa17820c584569b7abd018ed84536fe3c1ce6aff
     permissions:
       contents: read
 
@@ -333,7 +333,7 @@ jobs:
     runs-on: ubuntu-26.04
     timeout-minutes: 10
     container:
-      image: ghcr.io/dan-petty/devtools:1.7.4@sha256:35a1c4e2dd5e5e41b963dc845affb6bd461acc6d15d8de7282235565b2f170ed
+      image: ghcr.io/dan-petty/devtools:1.8.0@sha256:4e2b60e1ef90bf99e143e141fa17820c584569b7abd018ed84536fe3c1ce6aff
     permissions:
       contents: read
 
@@ -357,7 +357,7 @@ jobs:
     runs-on: ubuntu-26.04
     timeout-minutes: 10
     container:
-      image: ghcr.io/dan-petty/devtools:1.7.4@sha256:35a1c4e2dd5e5e41b963dc845affb6bd461acc6d15d8de7282235565b2f170ed
+      image: ghcr.io/dan-petty/devtools:1.8.0@sha256:4e2b60e1ef90bf99e143e141fa17820c584569b7abd018ed84536fe3c1ce6aff
     permissions:
       contents: read
 
