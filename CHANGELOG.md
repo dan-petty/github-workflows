@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.7.0](https://github.com/dan-petty/github-workflows/compare/v0.6.1...v0.7.0) (2026-12-02)
+
+
+### Features
+
+* **ci:** add inputs for collections and Renovate files ([#105](https://github.com/dan-petty/github-workflows/issues/105)) ([7b6a3db](https://github.com/dan-petty/github-workflows/commit/7b6a3dbc930c7d44ef7e48af54b83bd4eb350243)), closes [#104](https://github.com/dan-petty/github-workflows/issues/104)
+
 ## [0.6.1](https://github.com/dan-petty/github-workflows/compare/v0.6.0...v0.6.1) (2026-12-02)
 
 
