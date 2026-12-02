@@ -595,6 +595,11 @@ A caller turns on yamllint or the validator with the config file. With no such f
 the step. With `--strict`, a warning of yamllint fails the job, and so does a Renovate config that
 needs a migration. It reads no preset that the config extends.
 
+The input `renovate-config-files` adds a second validator run for Renovate config files at other
+locations, such as shared presets: one path on each line, relative to the root of the repository.
+The action validates only the files that it gets, so the second run leaves the files of the default
+locations to the first one, which runs as before. With the input empty, the job has no second run.
+
 The action takes the latest release of the Renovate config validator, so a new release of Renovate
 can fail a Renovate config that the last release accepted. Set the options of a linter in its config
 file.
@@ -638,6 +643,7 @@ actionlint knows it, keep the form `./` and ignore the rule for the file that ho
 | Input | Content |
 | --- | --- |
 | `runs-on` | The runner label of the job. Empty selects `ubuntu-26.04` ("Call the reusable workflows"). |
+| `renovate-config-files` | Extra Renovate config files, one path on each line, validated with `--strict`. Empty validates none. |
 
 ### `ansible.yml`
 
