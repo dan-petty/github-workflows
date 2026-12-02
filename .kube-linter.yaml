@@ -47,8 +47,9 @@ customChecks:
     remediation: >-
       Move the egress rules to a NetworkPolicy of the type Egress only, with the same pod selector.
     template: cel-expression
+    # The expression reads a NetworkPolicy only, so another object kind costs no run.
     scope:
-      objectKinds: [Any]
+      objectKinds: [NetworkPolicy]
     params:
       check: >-
         object.kind == "NetworkPolicy" &&

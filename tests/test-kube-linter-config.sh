@@ -3,7 +3,8 @@
 # refuses a PersistentVolumeClaim that Argo CD can prune or delete, and admits one with the sync
 # options Prune=false and Delete=false. The custom check network-policy-egress-alone
 # refuses a NetworkPolicy with egress rules and the type Ingress, as written or as the API server
-# sets it. Run it with `tests/test-kube-linter-config.sh`.
+# sets it. The custom check network-policy-egress-alone runs on NetworkPolicy objects only.
+# Run it with `tests/test-kube-linter-config.sh`.
 set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
