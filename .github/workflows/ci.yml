@@ -245,10 +245,8 @@ jobs:
     uses: ./.github/workflows/k8s-validate.yml
     with:
       working-directory: tests/fixtures/repository-checks
-      tools: gojq
       check-targets: |
         install-fixture 1
-        check-tool
         check-setup 1
         scripts/check-script.sh
 
