@@ -4,67 +4,15 @@
   "extends": [
     "github>dan-petty/infra//renovate/base"
   ],
-  "ignorePaths": [
-    "**/node_modules/**"
-  ],
   "packageRules": [
     {
-      "description": "Renovate publishes several releases a day, so even a patch of the npm package waits for the schedule, as the Renovate images do in the base preset.",
-      "matchDatasources": [
-        "npm"
-      ],
-      "matchPackageNames": [
-        "renovate"
-      ],
-      "schedule": [
-        "* * * * 1"
-      ]
-    },
-    {
-      "description": "A caller runs the actions and the versions that a reusable workflow of its release tag names, and release-please makes no release for chore(deps), the prefix of the base preset. So such an update gets the prefix fix(deps), which makes a patch release, and its own branch prefix, so no group holds both prefixes (README.md, \"Releases\"). ci.yml is the one workflow with actions that no caller runs.",
+      "description": "A caller runs the actions and the devtools image that a reusable workflow of its release tag names, and release-please makes no release for chore(deps), the prefix of the base preset. So such an update gets the prefix fix(deps), which makes a patch release, and its own branch prefix, so no group holds both prefixes (README.md, \"Releases\"). The github-actions manager reads the image of each `container:` too. ci.yml is the one workflow with actions and an image that no caller runs.",
       "matchManagers": [
         "github-actions"
       ],
       "matchFileNames": [
         ".github/workflows/**",
         "!.github/workflows/ci.yml"
-      ],
-      "commitMessagePrefix": "fix(deps):",
-      "additionalBranchPrefix": "released-"
-    },
-    {
-      "description": "The same release for each tool of mise.toml that a reusable workflow installs. The other tools run only in the checks of this repository.",
-      "matchManagers": [
-        "mise"
-      ],
-      "matchDepNames": [
-        "actionlint",
-        "gitleaks",
-        "github:helm-unittest/helm-unittest",
-        "helm",
-        "kube-linter",
-        "kubeconform",
-        "kustomize",
-        "node",
-        "promtool",
-        "shellcheck",
-        "trivy",
-        "uv",
-        "yq",
-        "zizmor"
-      ],
-      "commitMessagePrefix": "fix(deps):",
-      "additionalBranchPrefix": "released-"
-    },
-    {
-      "description": "The same release for the Python tool of uv.lock and the npm package of package-lock.json that a reusable workflow installs.",
-      "matchManagers": [
-        "npm",
-        "pep621"
-      ],
-      "matchDepNames": [
-        "renovate",
-        "yamllint"
       ],
       "commitMessagePrefix": "fix(deps):",
       "additionalBranchPrefix": "released-"
