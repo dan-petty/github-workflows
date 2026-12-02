@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.7.3](https://github.com/dan-petty/github-workflows/compare/v0.7.2...v0.7.3) (2026-12-02)
+
+
+### Bug Fixes
+
+* **deps:** unify Renovate branches for workflows and templates ([#114](https://github.com/dan-petty/github-workflows/issues/114)) ([0a79bad](https://github.com/dan-petty/github-workflows/commit/0a79bad81be5587c1db3a032c9e637454e6a235a))
+
 ## [0.7.2](https://github.com/dan-petty/github-workflows/compare/v0.7.1...v0.7.2) (2026-12-02)
 
 
