@@ -14,48 +14,48 @@ The reusable workflow `opentofu.yml` SHALL run one job with the name `OpenTofu` 
 - **THEN** the live check of the check runs of the head commit, `GET /repos/dan-petty/github-workflows/commits/<sha>/check-runs`, gives `OpenTofu run / OpenTofu` with the conclusion `success`
 
 #### Scenario: Each step finds its defect
-- **WHEN** `mise exec -- tests/test-opentofu-check.sh` runs `scripts/opentofu-check.sh` on copies of the fixture with a file that `tofu fmt` would change, a variable with no description, a security group that is open to the internet, and an example with a missing argument
+- **WHEN** `tests/test-opentofu-check.sh` runs `scripts/opentofu-check.sh` on copies of the fixture with a file that `tofu fmt` would change, a variable with no description, a security group that is open to the internet, and an example with a missing argument
 - **THEN** the step `fmt`, `tflint`, `trivy` and `validate` each exits with a failure, and names the file, the rule, the finding or the argument
 
 #### Scenario: A step of the job
-- **WHEN** `mise exec -- scripts/opentofu-check.sh fmt tflint trivy validate` runs with `DIRECTORY=tf`, `EXAMPLES='tf/examples/*'`, `TFLINT_CONFIG=.tflint.hcl` and `TRIVY_IGNORE_FILE=tf/.trivyignore.yaml` in a checkout of dan-petty/infra
+- **WHEN** `scripts/opentofu-check.sh fmt tflint trivy validate` runs with `DIRECTORY=tf`, `EXAMPLES='tf/examples/*'`, `TFLINT_CONFIG=.tflint.hcl` and `TRIVY_IGNORE_FILE=tf/.trivyignore.yaml` in a checkout of dan-petty/infra
 - **THEN** it exits 0 and runs `tofu validate` once for each of the folders of `tf/examples/`
 
 ### Requirement: The caller names its examples
 The input `examples` SHALL take one path or pattern on each line, relative to the repository root. Empty, it SHALL select each folder of `<directory>/examples/`, and a directory with no such folder SHALL have no example. A pattern that matches no folder SHALL fail the steps `trivy` and `validate`.
 
 #### Scenario: A pattern with no folder
-- **WHEN** `mise exec -- tests/test-opentofu-check.sh` runs the step `validate` with `EXAMPLES='tf/none/*'`
+- **WHEN** `tests/test-opentofu-check.sh` runs the step `validate` with `EXAMPLES='tf/none/*'`
 - **THEN** the step exits with a failure
 
 #### Scenario: A directory with no examples
-- **WHEN** `mise exec -- tests/test-opentofu-check.sh` runs the steps `trivy` and `validate` with a `DIRECTORY` that has no folder `examples`
+- **WHEN** `tests/test-opentofu-check.sh` runs the steps `trivy` and `validate` with a `DIRECTORY` that has no folder `examples`
 - **THEN** both steps exit 0
 
 #### Scenario: A folder name with a space
-- **WHEN** `mise exec -- tests/test-opentofu-check.sh` runs the steps `trivy` and `validate` with `DIRECTORY="my tf"`, once with an empty `EXAMPLES` and once with `EXAMPLES='my tf/examples/*'`
+- **WHEN** `tests/test-opentofu-check.sh` runs the steps `trivy` and `validate` with `DIRECTORY="my tf"`, once with an empty `EXAMPLES` and once with `EXAMPLES='my tf/examples/*'`
 - **THEN** each run exits 0 and runs `tofu validate` once for the one example
 
 ### Requirement: The caller gives the trivy ignore file and the values of an example
 The input `trivy-ignorefile` SHALL be passed to `trivy config` with `--ignorefile`, and a file that does not exist SHALL fail the step. The step SHALL pass the file `<example>/<name>.tfvars.example` to `trivy config` with `--tf-vars` when the file exists.
 
 #### Scenario: An ignore file that names the findings
-- **WHEN** `mise exec -- tests/test-opentofu-check.sh` runs the step `trivy` on an example with two findings, once with no ignore file and once with an ignore file that names both
+- **WHEN** `tests/test-opentofu-check.sh` runs the step `trivy` on an example with two findings, once with no ignore file and once with an ignore file that names both
 - **THEN** the first run exits with a failure and names the finding, and the second run exits 0
 
 #### Scenario: An ignore file that does not exist
-- **WHEN** `mise exec -- tests/test-opentofu-check.sh` runs the step `trivy` with `TRIVY_IGNORE_FILE` of a missing file
+- **WHEN** `tests/test-opentofu-check.sh` runs the step `trivy` with `TRIVY_IGNORE_FILE` of a missing file
 - **THEN** the step exits with a failure
 
 ### Requirement: The caller can run its own test script
 The input `test-script` SHALL name an executable script of the caller. The job SHALL run it after the checks of the examples, with OpenTofu, tflint and trivy on `PATH`, and SHALL fail when the script fails or is not an executable file. Empty, the job SHALL run no script.
 
 #### Scenario: A script that fails
-- **WHEN** `mise exec -- tests/test-opentofu-check.sh` runs the step `test` with a script that exits 3
+- **WHEN** `tests/test-opentofu-check.sh` runs the step `test` with a script that exits 3
 - **THEN** the step exits with a failure and its output holds the output of the script
 
 #### Scenario: No script
-- **WHEN** `mise exec -- tests/test-opentofu-check.sh` runs the step `test` with an empty `TEST_SCRIPT`
+- **WHEN** `tests/test-opentofu-check.sh` runs the step `test` with an empty `TEST_SCRIPT`
 - **THEN** the step exits 0
 
 ### Requirement: The tools have the versions of the caller
@@ -73,7 +73,7 @@ The job SHALL install OpenTofu, tflint and trivy with `mise install --locked` fr
 The job `OpenTofu` SHALL ask for the permission `contents: read` and for no other permission, SHALL set `timeout-minutes`, SHALL set `DO_NOT_TRACK`, and SHALL pin each action to a commit. A caller SHALL grant `contents: read` on the calling job.
 
 #### Scenario: The linters
-- **WHEN** `mise exec -- actionlint` and `mise exec -- zizmor --offline .github/` run in this repository
+- **WHEN** `actionlint` and `zizmor --offline .github/` run in this repository
 - **THEN** both exit 0
 
 #### Scenario: A caller with no grant

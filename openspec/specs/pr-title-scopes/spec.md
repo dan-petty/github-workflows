@@ -18,7 +18,7 @@ The reusable workflow `pr-title.yml` SHALL declare the required `string` input `
 - **THEN** the live check of the same check runs gives a new `PR title / Semantic PR title` with the conclusion `failure`
 
 #### Scenario: A caller with no scopes input
-- **WHEN** `mise exec -- actionlint` checks a caller of `./.github/workflows/pr-title.yml` that passes no `scopes`
+- **WHEN** `actionlint` checks a caller of `./.github/workflows/pr-title.yml` that passes no `scopes`
 - **THEN** it reports that the input `scopes` is required
 
 ### Requirement: The title check reads the title only
@@ -37,12 +37,12 @@ The title caller that the repository template renders SHALL pass in `scopes` eac
 
 #### Scenario: Each answer set renders the scopes of its labels
 - **WHEN** Copier renders the working tree with each answer set of the template test
-- **THEN** `mise exec -- tests/test-repository-template.sh` finds in each title caller the scope of each `scope/*` label of the same render, `main` and `spec`, each once
+- **THEN** `tests/test-repository-template.sh` finds in each title caller the scope of each `scope/*` label of the same render, `main` and `spec`, each once
 
 #### Scenario: An answer that names a scope of the template
 - **WHEN** Copier renders the working tree with `release_flow=true` and `scopes=api, worker,docs`
-- **THEN** `mise exec -- tests/test-repository-template.sh` finds the scopes `api`, `ci`, `deps`, `docs`, `main`, `spec` and `worker`
+- **THEN** `tests/test-repository-template.sh` finds the scopes `api`, `ci`, `deps`, `docs`, `main`, `spec` and `worker`
 
 #### Scenario: A repository adds a scope
 - **WHEN** `copier update --skip-answered --defaults --vcs-ref=:current: --data scopes=api` runs on a render of the tag `v1.0.0`
-- **THEN** `mise exec -- tests/test-repository-template.sh` finds the scope `api` in the title caller, and each caller pins the commit that it pinned before
+- **THEN** `tests/test-repository-template.sh` finds the scope `api` in the title caller, and each caller pins the commit that it pinned before

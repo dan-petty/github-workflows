@@ -18,11 +18,11 @@ The reusable workflow `lint.yml` SHALL run one job with the name `Lint` on the r
 - **THEN** the live check of the check runs of that commit gives `Workflows / Lint` with the conclusion `failure`
 
 #### Scenario: A repository with no shell script
-- **WHEN** `bash -o pipefail -c "git ls-files -z '*.sh' | xargs -0 -r mise exec -- shellcheck"` runs in a repository that tracks no `*.sh` file
+- **WHEN** `bash -o pipefail -c "git ls-files -z '*.sh' | xargs -0 -r shellcheck"` runs in a repository that tracks no `*.sh` file
 - **THEN** it exits 0
 
 #### Scenario: A caller with no config entry for the hosted runner
-- **WHEN** `mise exec -- actionlint -ignore 'label "ubuntu-26.04" is unknown'` checks a workflow with `runs-on: ubuntu-26.04` in a repository with no actionlint config file
+- **WHEN** `actionlint -ignore 'label "ubuntu-26.04" is unknown'` checks a workflow with `runs-on: ubuntu-26.04` in a repository with no actionlint config file
 - **THEN** it exits 0
 
 ### Requirement: The linters have the versions of the called commit
@@ -66,7 +66,7 @@ mise in the job `Lint` SHALL read no config file at or above the root of the che
 When the root of the caller holds `.yamllint`, `.yamllint.yaml` or `.yamllint.yml`, the job SHALL run `yamllint --strict` with that config on each `*.yaml` and `*.yml` file that git tracks. With no such file, the job SHALL skip the step.
 
 #### Scenario: A finding in a tracked file
-- **WHEN** `git ls-files -z '*.yaml' '*.yml' | xargs -0 -r .venv/bin/yamllint --strict` runs in a repository whose tracked YAML file holds a duplicate key
+- **WHEN** `git ls-files -z '*.yaml' '*.yml' | xargs -0 -r yamllint --strict` runs in a repository whose tracked YAML file holds a duplicate key
 - **THEN** it exits non-zero and names the file
 
 #### Scenario: A file that the config ignores

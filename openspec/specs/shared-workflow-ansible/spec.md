@@ -28,7 +28,7 @@ The job SHALL install uv at the version of the `mise.lock` of the caller. It SHA
 `ansible.yml` SHALL name no version of uv, ansible-core, ansible-lint or another Python tool. The only version that it names is the mise program, as the input of its pinned action.
 
 #### Scenario: The versions come from the files of the caller
-- **WHEN** `mise exec -- actionlint` and `mise exec -- zizmor --offline .github/` run on this repository
+- **WHEN** `actionlint` and `zizmor --offline .github/` run on this repository
 - **THEN** both exit 0, and the commands of the job on `tests/fixtures/ansible` print the uv version of the `mise.lock` of this repository
 
 ### Requirement: Inputs add the build and the test of the caller
@@ -50,5 +50,5 @@ The job SHALL install uv at the version of the `mise.lock` of the caller. It SHA
 `ci.yml` SHALL call `./.github/workflows/ansible.yml` on the fixture `tests/fixtures/ansible/` in the jobs `ansible` and `ansible-targets`, when a change touches the workflow, the fixture or the tools, and on each manual run. The job `gate` SHALL need both jobs and accept their skip.
 
 #### Scenario: The gate holds the jobs
-- **WHEN** `mise exec -- actionlint` runs on `ci.yml`
+- **WHEN** `actionlint` runs on `ci.yml`
 - **THEN** it exits 0, and the live check of a pull request that touches `ansible.yml` gives `Ansible / Ansible` and `Ansible targets / Ansible` with the conclusion `success`
