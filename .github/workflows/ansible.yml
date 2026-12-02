@@ -13,6 +13,7 @@ name: Ansible
 #       permissions:
 #         contents: read
 #       with:
+#         requirements-file: collections/requirements.yml
 #         lint-directory: ansible
 #         collection-directory: ansible
 #         test-script: tests/test-ansible-collection.sh
@@ -27,7 +28,8 @@ name: Ansible
 # The job runs in the devtools image, which holds ansible-core and ansible-lint at the versions of
 # the image tag of this workflow, so each caller runs the tools at the versions of its tag. The job
 # checks out the repository of the caller only. Each input path is relative to working-directory,
-# and the job runs each command in it.
+# and the job runs each command in it. The one install of the job is the step of requirements-file:
+# the collections that the project needs are project dependencies, and the image holds none.
 on:
   workflow_call:
     inputs:
@@ -43,6 +45,13 @@ on:
           each command in it.
         type: string
         default: "."
+      requirements-file:
+        description: >-
+          The requirements file of the Ansible collections that the project needs, such as
+          collections/requirements.yml. Before the checks, the job installs them with
+          ansible-galaxy into the default collections path. Empty installs nothing.
+        type: string
+        default: ""
       check-targets:
         description: >-
           The make targets that run the checks, separated by spaces, which make runs in the given
@@ -97,6 +106,14 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+
+      # The collections go to ~/.ansible/collections, which each later step of the job reads.
+      - name: Install the collections
+        if: inputs.requirements-file != ''
+        timeout-minutes: 5
+        env:
+          REQUIREMENTS_FILE: ${{ inputs.requirements-file }}
+        run: ansible-galaxy collection install -r "$REQUIREMENTS_FILE"
 
       - name: Run ansible-lint
         if: inputs.check-targets == ''

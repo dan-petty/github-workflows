@@ -214,7 +214,7 @@ The output `changes` is a string, here `{"k8s":true,"docs":false}`. A caller rea
 `fromJSON(needs.<job>.outputs.changes).<filter>`, and a name with a hyphen with
 `fromJSON(...)['private-data']`. When the job fails, the output is `{}`, so each filter is `null`
 and a job with the condition above is skipped. Add the calling job to the `needs` of the gate job,
-so the failure shows there. A job of the gate has a condition, so name it in `allowed-skips`.
+so the failure shows there. The gate job of the caller accepts the skip of a job with a condition.
 
 The check of the caller above has the name `Changes / Changes`. The workflow does not report a
 check that a ruleset can require: a job that a condition skips reports no such name, so no ruleset
@@ -297,11 +297,12 @@ a PersistentVolumeClaim must have the Argo CD sync options `Prune=false` and `De
 
 A ruleset cannot require the check of a call that a condition can skip: GitHub names it
 `<job> / Validate` when it runs and `<job>` when it is skipped. Require a gate job that needs the
-call and each job that the condition of the call reads. The gate job runs with `if: always()` and
-judges the results with [re-actors/alls-green](https://github.com/re-actors/alls-green), as the job
-`CI gate` of `ci.yml` does. Name in its `allowed-skips` each needed job that a condition can skip.
-The action fails on each other skip. A gate job that does not need the job that the condition reads
-passes when that job fails, because the call is then skipped.
+call and each job that the condition of the call reads. This repository has no gate workflow: the
+caller writes the gate job. It runs with `if: always()`, gets `NEEDS: ${{ toJSON(needs) }}` in its
+`env`, and runs the shell condition
+`jq -e 'all(.[]; .result == "success" or .result == "skipped")' <<<"$NEEDS"`, which fails the job
+when a needed job failed or was cancelled. A gate job that does not need the job that the condition
+reads passes when that job fails, because the call is then skipped.
 
 ### Repository checks
 
@@ -595,6 +596,11 @@ A caller turns on yamllint or the validator with the config file. With no such f
 the step. With `--strict`, a warning of yamllint fails the job, and so does a Renovate config that
 needs a migration. It reads no preset that the config extends.
 
+The input `renovate-config-files` adds a second validator run for Renovate config files at other
+locations, such as shared presets: one path on each line, relative to the root of the repository.
+The action validates only the files that it gets, so the second run leaves the files of the default
+locations to the first one, which runs as before. With the input empty, the job has no second run.
+
 The action takes the latest release of the Renovate config validator, so a new release of Renovate
 can fail a Renovate config that the last release accepted. Set the options of a linter in its config
 file.
@@ -638,6 +644,7 @@ actionlint knows it, keep the form `./` and ignore the rule for the file that ho
 | Input | Content |
 | --- | --- |
 | `runs-on` | The runner label of the job. Empty selects `ubuntu-26.04` ("Call the reusable workflows"). |
+| `renovate-config-files` | Extra Renovate config files, one path on each line, validated with `--strict`. Empty validates none. |
 
 ### `ansible.yml`
 
@@ -648,15 +655,20 @@ each one only when its input asks for it:
 
 | Step | Command | Input |
 | --- | --- | --- |
+| Install the collections | `ansible-galaxy collection install -r <requirements-file>` | `requirements-file` |
 | Check | `make <check-targets>`, else `ansible-lint` in `lint-directory` | `check-targets`, `lint-directory` |
 | Build the collection | `ansible-galaxy collection build`, and a check that it wrote an archive | `collection-directory` |
 | Test | the script, run from `working-directory` | `test-script` |
 
 Work that only the caller does, such as a lint wrapper or a test play, is a make target or a script
-of the caller. The workflow copies no caller logic. The job installs nothing, so a check that needs
-more than the image holds, such as a collection of a requirements file, stays in a make target or a
-script of the caller. It runs shellcheck on no script, because `lint.yml` checks each `*.sh` file that git tracks: a caller
-of both calls `lint.yml` for the scripts and this workflow for the Ansible content.
+of the caller. The workflow copies no caller logic. The one install of the job is the step
+`Install the collections`: the collections of a project, such as `ansible.posix` or a git collection,
+are project dependencies that the image does not hold, and the step puts them in the default
+collections path, which each later step reads. The official ansible-lint action does not replace the
+step, because it needs `wget` and installs its own ansible-lint, so it cannot run in the image. The
+job installs no other package. It runs shellcheck on no script, because `lint.yml` checks each `*.sh`
+file that git tracks: a caller of both calls `lint.yml` for the scripts and this workflow for the
+Ansible content.
 
 ```yaml
 permissions: {}
@@ -680,6 +692,7 @@ make targets passes `check-targets: syntax ansible-lint`.
 | --- | --- |
 | `runs-on` | The runner label of the job. Empty selects `ubuntu-26.04` ("Call the reusable workflows"). |
 | `working-directory` | The folder of the Ansible project, in which each command runs. Default `.`. |
+| `requirements-file` | The requirements file of the collections, relative to `working-directory`, such as `collections/requirements.yml`. Empty installs nothing. |
 | `check-targets` | The make targets of the checks, separated by spaces. Empty runs ansible-lint. |
 | `lint-directory` | The folder, relative to `working-directory`, in which ansible-lint runs when `check-targets` is empty. Default `.`. |
 | `collection-directory` | The folder of the collection (`galaxy.yml`) to build. Empty builds nothing. |
@@ -737,7 +750,7 @@ To run a job locally, run its command from the repository root in the devtools i
 | Private-data rules | `tests/test-private-data-scan.sh` |
 | K8s run | `KUSTOMIZE_ROOTS=tests/fixtures/k8s/tests/example HELM_CHARTS=tests/fixtures/charts/example PROMTOOL_RULES=tests/fixtures/k8s/components/example/rules/example.rules.yaml scripts/k8s-validate.sh all` |
 | Ansible / Ansible | In `tests/fixtures/ansible/`: `cd collection && ansible-lint`, then `./test.sh` |
-| Ansible targets / Ansible | In `tests/fixtures/ansible/`: `make syntax lint` |
+| Ansible targets / Ansible | In `tests/fixtures/ansible/`: `ansible-galaxy collection install -r requirements.yml`, then `make syntax lint` |
 | OpenTofu run / OpenTofu | `DIRECTORY=tests/fixtures/opentofu EXAMPLES='tests/fixtures/opentofu/examples/*' TFLINT_CONFIG=tests/fixtures/opentofu/.tflint.hcl TRIVY_IGNORE_FILE=tests/fixtures/opentofu/.trivyignore.yaml TEST_SCRIPT=tests/fixtures/opentofu/test.sh scripts/opentofu-check.sh all` |
 | OpenTofu script | `tests/test-opentofu-check.sh` |
 | kube-linter config | `tests/test-kube-linter-config.sh` |

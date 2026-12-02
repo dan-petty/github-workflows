@@ -27,7 +27,8 @@ name: Lint
 # keeps for it, such as .github/actionlint.yaml, .shellcheckrc and .github/zizmor.yml. Two checks run
 # only for a caller that keeps their config: yamllint, on each *.yaml and *.yml file that git tracks,
 # with a yamllint config file at the root, and renovate-config-validator, with a Renovate config file
-# at a default location of Renovate (README.md, "lint.yml").
+# at a default location of Renovate, and a second renovate-config-validator run on the files of the
+# input renovate-config-files (README.md, "lint.yml").
 on:
   workflow_call:
     inputs:
@@ -35,6 +36,13 @@ on:
         description: >-
           The runner label of the job, such as the name of a runner scale set of the caller. Empty
           selects the GitHub-hosted runner ubuntu-26.04.
+        type: string
+        default: ""
+      renovate-config-files:
+        description: >-
+          Renovate config files at other locations than the defaults, such as shared presets, one
+          path on each line and relative to the root of the repository. The job validates them
+          strictly. Empty validates no file.
         type: string
         default: ""
 
@@ -102,3 +110,13 @@ jobs:
         uses: suzuki-shunsuke/github-action-renovate-config-validator@1e1604219a6b38ae9a10aff42a28a3656322c31a # v2.4.1
         with:
           node-version: none
+
+      # The action validates only the listed files when it gets config_file_path, so this second run
+      # keeps the default locations of the step above.
+      - name: Validate the extra Renovate config files
+        if: inputs.renovate-config-files != ''
+        timeout-minutes: 5
+        uses: suzuki-shunsuke/github-action-renovate-config-validator@1e1604219a6b38ae9a10aff42a28a3656322c31a # v2.4.1
+        with:
+          node-version: none
+          config_file_path: ${{ inputs.renovate-config-files }}
