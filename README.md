@@ -83,18 +83,19 @@ document or of a test only is not a release: its type is `docs` or `test`.
 
 The shared Renovate preset of dan-petty/infra gives an update the prefix `chore(deps)`, which makes
 no release. A caller runs the actions and the devtools image of its release tag, so
-`.github/renovate.json` gives each update of a reusable workflow or of the template the prefix
-`fix(deps)`, which makes a patch release:
+`.github/renovate.json` gives each update of `.github/workflows/**`, `templates/` and
+`.pre-commit-config.yaml` the prefix `fix(deps)`, which makes a patch release:
 
 | Update of Renovate | Prefix | Branch |
 | --- | --- | --- |
-| An action or the devtools image (`container: image:`, a tag with its digest) in a workflow of `.github/workflows/` other than `ci.yml` | `fix(deps)` | `renovate/released-*` |
-| A pin in `templates/` | `fix(deps)` | `renovate/released-*` |
-| Each other update, such as one of `ci.yml`, and lock file maintenance | `chore(deps)` | `renovate/*` |
+| An action or the devtools image (`container: image:`, a tag with its digest) in `.github/workflows/**` | `fix(deps)` | `renovate/*` |
+| A pin in `templates/` or `.pre-commit-config.yaml` | `fix(deps)` | `renovate/*` |
+| Each other update and lock file maintenance | `chore(deps)` | `renovate/*` |
 
-The branch prefix `released-` keeps each group to one prefix: an update of an action or of the image
-that `ci.yml` and a reusable workflow use comes in two pull requests. A security update is an
-exception: the shared preset gives it the prefix `fix(deps)` in each file, so it makes a release.
+Sharing `fix(deps)` and the standard `renovate/*` branch naming across `.github/workflows/**`,
+`templates/` and `.pre-commit-config.yaml` keeps an action, container image or hook pin in one
+pull request instead of splitting `ci.yml` or `.pre-commit-config.yaml` into a second `chore(deps)`
+pull request. A security update also keeps `fix(deps)` from the shared preset.
 
 The release App gives the token of the job, so the checks of `ci.yml` run on the release pull
 request. A pull request that `GITHUB_TOKEN` opens starts no workflow. The job runs in the
