@@ -58,17 +58,6 @@ The input `test-script` SHALL name an executable script of the caller. The job S
 - **WHEN** `tests/test-opentofu-check.sh` runs the step `test` with an empty `TEST_SCRIPT`
 - **THEN** the step exits 0
 
-### Requirement: The tools have the versions of the caller
-The job SHALL install OpenTofu, tflint and trivy with `mise install --locked` from the `mise.toml` and `mise.lock` of the caller, and SHALL run them from the `PATH`. The job SHALL export no variable of the mise config of the caller to its steps.
-
-#### Scenario: A caller that pins the tools
-- **WHEN** `mise install --locked opentofu tflint trivy` and `mise bin-paths opentofu tflint trivy` run in a checkout of dan-petty/infra
-- **THEN** each folder that `mise bin-paths` prints holds the version of the `mise.lock` of that checkout
-
-#### Scenario: The lock file of this repository
-- **WHEN** `mise install --locked opentofu tflint` runs in this repository
-- **THEN** it exits 0 for the platforms `linux-x64` and `linux-arm64` of `mise.lock`
-
 ### Requirement: The job asks for the read of the contents only
 The job `OpenTofu` SHALL ask for the permission `contents: read` and for no other permission, SHALL set `timeout-minutes`, SHALL set `DO_NOT_TRACK`, and SHALL pin each action to a commit. A caller SHALL grant `contents: read` on the calling job.
 
@@ -86,3 +75,10 @@ The job `OpenTofu` SHALL ask for the permission `contents: read` and for no othe
 #### Scenario: A caller passes no runner input
 - **WHEN** `ci.yml` calls `opentofu.yml` with no `runs-on` input
 - **THEN** the live check of the jobs of the run, `GET /repos/dan-petty/github-workflows/actions/runs/<run-id>/jobs`, gives the label `ubuntu-26.04` for the job `OpenTofu run / OpenTofu`
+
+### Requirement: The job runs in the devtools image
+The job `OpenTofu` SHALL run in a container with the devtools image, named as a tag with its digest in `container: image:`, and SHALL call OpenTofu, tflint and trivy from `PATH`. The job SHALL install no package and run no mise.
+
+#### Scenario: The fixture
+- **WHEN** `ci.yml` runs the job `opentofu` on the fixture `tests/fixtures/opentofu/`
+- **THEN** the live check of the check runs of the head commit gives `OpenTofu run / OpenTofu` with the conclusion `success`
