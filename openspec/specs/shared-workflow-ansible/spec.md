@@ -2,7 +2,7 @@
 
 ## Purpose
 
-The reusable workflow `ansible.yml` gives each repository with an Ansible project one job that installs the Python tools of its lock file and runs its Ansible checks, with the actions of the release that the repository pins.
+The reusable workflow `ansible.yml` gives each repository with an Ansible project one job that runs its Ansible checks in the devtools image, after it installs the collections of an optional requirements file, with the actions of the release that the repository pins.
 
 ## Requirements
 
