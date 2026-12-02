@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.8.0](https://github.com/dan-petty/github-workflows/compare/v0.7.4...v0.8.0) (2026-12-02)
+
+
+### ⚠ BREAKING CHANGES
+
+* **ci:** use native kube-linter exclusion ([#121](https://github.com/dan-petty/github-workflows/issues/121))
+
+### Code Refactoring
+
+* **ci:** use native kube-linter exclusion ([#121](https://github.com/dan-petty/github-workflows/issues/121)) ([cc8d312](https://github.com/dan-petty/github-workflows/commit/cc8d3125696e8c471edcfd9cf1a357cf5b447847)), closes [#120](https://github.com/dan-petty/github-workflows/issues/120)
+
 ## [0.7.4](https://github.com/dan-petty/github-workflows/compare/v0.7.3...v0.7.4) (2026-12-02)
 
 
