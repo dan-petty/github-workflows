@@ -1,0 +1,4 @@
+---
+# The collections that the call of ansible.yml with requirements-file installs before its checks.
+collections:
+  - name: ansible.posix

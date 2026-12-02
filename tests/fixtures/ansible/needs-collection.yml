@@ -1,0 +1,12 @@
+---
+# A playbook with a module of a collection that only requirements.yml installs: its syntax check
+# fails with no install.
+- name: Use a module of an installed collection
+  hosts: localhost
+  gather_facts: false
+  tasks:
+    - name: Set a kernel parameter
+      ansible.posix.sysctl:
+        name: vm.swappiness
+        value: "10"
+        state: present

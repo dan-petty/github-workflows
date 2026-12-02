@@ -4,6 +4,7 @@
 
 syntax:
 	ansible-playbook --syntax-check collection/playbooks/greet.yml
+	ansible-playbook --syntax-check needs-collection.yml
 
 lint:
 	cd collection && ansible-lint
