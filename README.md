@@ -666,8 +666,9 @@ of the caller. The workflow copies no caller logic. The one install of the job i
 are project dependencies that the image does not hold, and the step puts them in the default
 collections path, which each later step reads. The official ansible-lint action does not replace the
 step, because it needs `wget` and installs its own ansible-lint, so it cannot run in the image. The
-job installs no other package. It runs shellcheck on no script, because `lint.yml` checks each `*.sh` file that git tracks: a caller
-of both calls `lint.yml` for the scripts and this workflow for the Ansible content.
+job installs no other package. It runs shellcheck on no script, because `lint.yml` checks each `*.sh`
+file that git tracks: a caller of both calls `lint.yml` for the scripts and this workflow for the
+Ansible content.
 
 ```yaml
 permissions: {}

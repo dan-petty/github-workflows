@@ -29,9 +29,7 @@ name: Ansible
 # the image tag of this workflow, so each caller runs the tools at the versions of its tag. The job
 # checks out the repository of the caller only. Each input path is relative to working-directory,
 # and the job runs each command in it. The one install of the job is the step of requirements-file:
-# the collections that the project needs are project dependencies, and the image holds none. The
-# official ansible-lint action cannot run in the image, because it needs wget and installs its own
-# ansible-lint.
+# the collections that the project needs are project dependencies, and the image holds none.
 on:
   workflow_call:
     inputs:

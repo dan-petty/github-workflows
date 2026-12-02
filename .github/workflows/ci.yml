@@ -229,10 +229,9 @@ jobs:
   # The shared Ansible checks, which other repositories also call (README.md, "ansible.yml"). The
   # first call runs the default checks on the fixture collection: ansible-lint, the build of the
   # collection and a test script. The second call installs the collections of the requirements file of
-  # the fixture, and runs make targets of the fixture. GitHub names
-  # each check "Ansible / Ansible" or "Ansible targets / Ansible" when it runs, and only the caller
-  # job name when it is skipped, so no ruleset can require it under one name. The job gate reports
-  # their result.
+  # the fixture, and runs make targets of the fixture. GitHub names each check "Ansible / Ansible" or
+  # "Ansible targets / Ansible" when it runs, and only the caller job name when it is skipped, so no
+  # ruleset can require it under one name. The job gate reports their result.
   ansible:
     name: Ansible
     needs: changes
