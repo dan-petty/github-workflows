@@ -20,17 +20,14 @@ name: Lint
 # The job runs on the runner label of the input runs-on, so a caller can select its own runner. Empty
 # selects the GitHub-hosted runner ubuntu-26.04 (README.md, "Call the reusable workflows").
 #
-# The job checks out the repository of the caller, and the commit of this workflow
-# (job.workflow_sha) into .workflow-source. It installs actionlint, shellcheck, zizmor, uv and Node
-# of the mise.toml and mise.lock of that commit, yamllint of its uv.lock and
-# renovate-config-validator of its package-lock.json, so each caller runs the linters at the versions
-# of its tag. mise reads no config file of the caller. actionlint also runs shellcheck on the script
-# of each run step, shellcheck checks each *.sh file that git tracks, and zizmor checks .github/.
-# Each linter reads the config file that the caller keeps for it, such as .github/actionlint.yaml,
-# .shellcheckrc and .github/zizmor.yml. Two checks run only for a caller that keeps their config:
-# yamllint, on each *.yaml and *.yml file that git tracks, with a yamllint config file at the root,
-# and renovate-config-validator, with a Renovate config file at a default location of Renovate
-# (README.md, "lint.yml").
+# The job runs in the devtools image, which holds actionlint, shellcheck, zizmor and yamllint at the
+# versions of the image tag of this workflow, so each caller runs the linters at the versions of its
+# tag. actionlint also runs shellcheck on the script of each run step, shellcheck checks each *.sh
+# file that git tracks, and zizmor checks .github/. Each linter reads the config file that the caller
+# keeps for it, such as .github/actionlint.yaml, .shellcheckrc and .github/zizmor.yml. Two checks run
+# only for a caller that keeps their config: yamllint, on each *.yaml and *.yml file that git tracks,
+# with a yamllint config file at the root, and renovate-config-validator, with a Renovate config file
+# at a default location of Renovate (README.md, "lint.yml").
 on:
   workflow_call:
     inputs:
@@ -46,23 +43,17 @@ permissions: {}
 env:
   # No tool of the job reports usage.
   DO_NOT_TRACK: "1"
-  MISE_USE_VERSIONS_HOST_TRACK: "false"
   npm_config_update_notifier: "false"
-  # uv runs only its own CPython builds, never the Python of the runner image.
-  UV_MANAGED_PYTHON: "1"
 
 jobs:
   lint:
     name: Lint
     runs-on: ${{ inputs.runs-on || 'ubuntu-26.04' }}
     timeout-minutes: 10
+    container:
+      image: ghcr.io/dan-petty/devtools:1.7.0@sha256:ac437bc70e61bc886f1507344839d2fd8d617ed71431b271bdf177ab6c964b4a
     permissions:
       contents: read # Check out the repository.
-    env:
-      # mise searches for no config file in the workspace, which holds the checkout of the caller, or
-      # above it. So a mise config of the caller cannot fail the job, change a linter or set a
-      # variable of a step. mise still reads .workflow-source, which is below the workspace.
-      MISE_CEILING_PATHS: ${{ github.workspace }}
 
     steps:
       - name: Check out the repository
@@ -70,50 +61,9 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Check out the commit of this workflow
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          repository: ${{ job.workflow_repository }}
-          ref: ${{ job.workflow_sha }}
-          path: .workflow-source
-          persist-credentials: false
-          sparse-checkout-cone-mode: false
-          sparse-checkout: |
-            /mise.toml
-            /mise.lock
-            /pyproject.toml
-            /uv.lock
-            /package.json
-            /package-lock.json
-
-      # The job takes only the mise program from the action. env: false stops the export of the
-      # variables and PATH entries of a mise config to the later steps.
-      - name: Install mise
-        uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
-        with:
-          version: "2026.12.0"
-          install: false
-          cache: false
-          env: false
-
-      # mise installs only the linters and the installers of the other linters (uv and Node), at the
-      # URLs and checksums of mise.lock, and puts their folders first on PATH.
-      - name: Install the linters of mise.lock
-        timeout-minutes: 3
-        working-directory: .workflow-source
-        env:
-          WORKFLOW_SHA: ${{ job.workflow_sha }}
-        run: |
-          test "$(git rev-parse HEAD)" = "$WORKFLOW_SHA"
-          mise install --locked actionlint node shellcheck uv zizmor
-          mise bin-paths actionlint node shellcheck uv zizmor >>"$GITHUB_PATH"
-
-      # actionlint 1.7.12, the newest release, does not know the GitHub-hosted runner ubuntu-26.04
-      # (rhysd/actionlint#723), and a caller need not have a config file that names the label.
-      # Remove the option when a release of actionlint knows the label.
       - name: Run actionlint
         timeout-minutes: 2
-        run: actionlint -ignore 'label "ubuntu-26.04" is unknown'
+        run: actionlint
 
       # shell: bash sets pipefail, so a failure of git ls-files also fails the step. xargs -r runs
       # no shellcheck in a repository with no *.sh file.
@@ -127,21 +77,17 @@ jobs:
         timeout-minutes: 2
         run: zizmor --offline .github/
 
-      # A yamllint config file of the caller turns the check on. uv installs only the group lint of
-      # uv.lock into .workflow-source. yamllint checks the files that git tracks, so it reads no file
-      # of that checkout, and it skips the files that the config of the caller ignores.
+      # A yamllint config file of the caller turns the check on. yamllint checks the files that git
+      # tracks, and it skips the files that the config of the caller ignores.
       - name: Run yamllint
         if: hashFiles('.yamllint', '.yamllint.yaml', '.yamllint.yml') != ''
         timeout-minutes: 3
         shell: bash
-        run: |
-          uv sync --project .workflow-source --frozen --only-group lint
-          git ls-files -z '*.yaml' '*.yml' | xargs -0 -r .workflow-source/.venv/bin/yamllint --strict
+        run: git ls-files -z '*.yaml' '*.yml' | xargs -0 -r yamllint --strict
 
       # A Renovate config file of the caller turns the check on: the files of the default locations
-      # of Renovate. npm installs the packages of package-lock.json, with their checksums, and runs no
-      # install script. With no file argument, the validator checks each config file that it finds at
-      # a default location as a repository config.
+      # of Renovate. The action validates each config file that it finds as a repository config, and it
+      # takes the Node of the image.
       - name: Validate the Renovate config
         if: >-
           hashFiles('renovate.json', 'renovate.jsonc', 'renovate.json5',
@@ -149,7 +95,6 @@ jobs:
           '.gitlab/renovate.json', '.gitlab/renovate.jsonc', '.gitlab/renovate.json5',
           '.renovaterc', '.renovaterc.json', '.renovaterc.jsonc', '.renovaterc.json5') != ''
         timeout-minutes: 5
-        shell: bash
-        run: |
-          npm ci --prefix .workflow-source --omit=dev --ignore-scripts --no-audit --no-fund
-          .workflow-source/node_modules/.bin/renovate-config-validator --strict
+        uses: suzuki-shunsuke/github-action-renovate-config-validator@1e1604219a6b38ae9a10aff42a28a3656322c31a # v2.4.1
+        with:
+          node-version: none
