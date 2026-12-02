@@ -6,8 +6,8 @@ name: CI
 # tab or `gh workflow run ci.yml`) runs every job, because each filter is then true. The job
 # private-data, which calls the shared private-data guard, runs on each event, because a change to any
 # file can add private data. The job workflows, which calls the shared lint, also runs on each event. Each
-# check job installs its tools from mise.toml and mise.lock, and the Python tools from uv.lock, as a
-# local run does. The job gate reports the one check "CI gate" with the result of the check jobs (README.md, "Checks").
+# check job runs in the devtools image, as the reusable workflows do. The job gate reports the one check
+# "CI gate" with the result of the check jobs (README.md, "Checks").
 on:
   pull_request:
   push:
@@ -26,12 +26,8 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
-  # No tool of the jobs reports usage. mise exec runs only the tools that the job installed.
+  # No tool of the jobs reports usage.
   DO_NOT_TRACK: "1"
-  MISE_USE_VERSIONS_HOST_TRACK: "false"
-  MISE_EXEC_AUTO_INSTALL: "false"
-  # uv runs only its own CPython builds, never the Python of the runner image.
-  UV_MANAGED_PYTHON: "1"
 
 jobs:
   # The shared path filter, which other repositories also call (README.md, "changes.yml"). It reads a
@@ -47,12 +43,6 @@ jobs:
       filters: |
         tools: &tools
           - .github/workflows/ci.yml
-          - mise.toml
-          - mise.lock
-        python: &python
-          - *tools
-          - pyproject.toml
-          - uv.lock
         k8s:
           - *tools
           - .github/workflows/k8s-validate.yml
@@ -74,9 +64,7 @@ jobs:
           - tests/fixtures/opentofu/**
           - tests/test-opentofu-check.sh
         template:
-          - *python
-          - package.json
-          - package-lock.json
+          - *tools
           - .github/workflows/pr-title.yml
           - .github/workflows/release.yml
           - .yamllint.yaml
@@ -130,6 +118,8 @@ jobs:
       - changes-fixture-all
     runs-on: ubuntu-26.04
     timeout-minutes: 5
+    container:
+      image: ghcr.io/dan-petty/devtools:1.7.0@sha256:ac437bc70e61bc886f1507344839d2fd8d617ed71431b271bdf177ab6c964b4a
     permissions:
       contents: read
 
@@ -139,20 +129,9 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Install mise
-        uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
-        with:
-          version: "2026.12.0"
-          install: false
-          cache: false
-
-      - name: Install yq and jq
-        timeout-minutes: 3
-        run: mise install --locked yq jq
-
       - name: Test the scripts of the workflow
         timeout-minutes: 2
-        run: mise exec -- tests/test-changes-steps.sh
+        run: tests/test-changes-steps.sh
 
       - name: Compare the output of the calls with the event
         timeout-minutes: 2
@@ -180,6 +159,8 @@ jobs:
       !cancelled() && fromJSON(needs.changes.outputs.changes)['private-data']
     runs-on: ubuntu-26.04
     timeout-minutes: 10
+    container:
+      image: ghcr.io/dan-petty/devtools:1.7.0@sha256:ac437bc70e61bc886f1507344839d2fd8d617ed71431b271bdf177ab6c964b4a
     permissions:
       contents: read
 
@@ -189,20 +170,9 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Install mise
-        uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
-        with:
-          version: "2026.12.0"
-          install: false
-          cache: false
-
-      - name: Install gitleaks
-        timeout-minutes: 3
-        run: mise install --locked gitleaks
-
       - name: Test the rules of the guard
         timeout-minutes: 3
-        run: mise exec -- tests/test-private-data-scan.sh
+        run: tests/test-private-data-scan.sh
 
   # The shared lint of the workflows, shell scripts, YAML files and Renovate config, which other
   # repositories also call (README.md, "lint.yml"). It has no condition, so it always reports the
@@ -289,6 +259,8 @@ jobs:
       !cancelled() && fromJSON(needs.changes.outputs.changes).k8s
     runs-on: ubuntu-26.04
     timeout-minutes: 10
+    container:
+      image: ghcr.io/dan-petty/devtools:1.7.0@sha256:ac437bc70e61bc886f1507344839d2fd8d617ed71431b271bdf177ab6c964b4a
     permissions:
       contents: read
 
@@ -298,20 +270,9 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Install mise
-        uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
-        with:
-          version: "2026.12.0"
-          install: false
-          cache: false
-
-      - name: Install kube-linter
-        timeout-minutes: 3
-        run: mise install --locked kube-linter
-
       - name: Test the custom checks of .kube-linter.yaml
         timeout-minutes: 3
-        run: mise exec -- tests/test-kube-linter-config.sh
+        run: tests/test-kube-linter-config.sh
 
   k8s-script:
     name: K8s script
@@ -320,6 +281,8 @@ jobs:
       !cancelled() && fromJSON(needs.changes.outputs.changes).k8s
     runs-on: ubuntu-26.04
     timeout-minutes: 10
+    container:
+      image: ghcr.io/dan-petty/devtools:1.7.0@sha256:ac437bc70e61bc886f1507344839d2fd8d617ed71431b271bdf177ab6c964b4a
     permissions:
       contents: read
 
@@ -329,24 +292,13 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Install mise
-        uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
-        with:
-          version: "2026.12.0"
-          install: false
-          cache: false
-
-      - name: Install kustomize, yq, helm, kubeconform, trivy and kube-linter
-        timeout-minutes: 3
-        run: mise install --locked kustomize yq helm kubeconform trivy kube-linter
-
       # The test runs the steps of scripts/k8s-validate.sh on the fixtures of tests/fixtures/ and on
       # files that it writes: the render of a test chart and of each object to its own file, the
       # schema of a CRD, and the scope of each entry of a trivy and of a kube-linter ignore file
       # (tests/test-k8s-validate.sh).
       - name: Test scripts/k8s-validate.sh
         timeout-minutes: 5
-        run: mise exec -- tests/test-k8s-validate.sh
+        run: tests/test-k8s-validate.sh
 
   # GitHub names the check of this job "OpenTofu run / OpenTofu" when it runs, and "OpenTofu run" when
   # it is skipped, so no ruleset can require it under one name. The job gate reports its result. The
@@ -373,6 +325,8 @@ jobs:
       !cancelled() && fromJSON(needs.changes.outputs.changes).opentofu
     runs-on: ubuntu-26.04
     timeout-minutes: 10
+    container:
+      image: ghcr.io/dan-petty/devtools:1.7.0@sha256:ac437bc70e61bc886f1507344839d2fd8d617ed71431b271bdf177ab6c964b4a
     permissions:
       contents: read
 
@@ -382,22 +336,11 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Install mise
-        uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
-        with:
-          version: "2026.12.0"
-          install: false
-          cache: false
-
-      - name: Install OpenTofu, tflint and trivy
-        timeout-minutes: 3
-        run: mise install --locked opentofu tflint trivy
-
       # The test runs the steps of scripts/opentofu-check.sh on the fixture of tests/fixtures/opentofu/
       # and on copies of it with one defect each (tests/test-opentofu-check.sh).
       - name: Test scripts/opentofu-check.sh
         timeout-minutes: 5
-        run: mise exec -- tests/test-opentofu-check.sh
+        run: tests/test-opentofu-check.sh
 
   template:
     name: Repository template
@@ -406,6 +349,8 @@ jobs:
       !cancelled() && fromJSON(needs.changes.outputs.changes).template
     runs-on: ubuntu-26.04
     timeout-minutes: 10
+    container:
+      image: ghcr.io/dan-petty/devtools:1.7.0@sha256:ac437bc70e61bc886f1507344839d2fd8d617ed71431b271bdf177ab6c964b4a
     permissions:
       contents: read
 
@@ -415,33 +360,12 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Install mise
-        uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
-        with:
-          version: "2026.12.0"
-          install: false
-          cache: false
-
-      - name: Install uv, Node, actionlint, shellcheck, zizmor, jq and yq
-        timeout-minutes: 3
-        run: mise install --locked uv node actionlint shellcheck zizmor jq yq
-
-      - name: Install the Python tools of uv.lock
-        timeout-minutes: 5
-        run: mise exec -- uv sync --frozen
-
-      - name: Install the npm packages of package-lock.json
-        timeout-minutes: 5
-        run: mise exec -- npm ci --ignore-scripts --no-audit --no-fund
-
       # The test renders the template with each answer set and checks the files with actionlint,
-      # zizmor, yamllint, tomllib, pre-commit, check-jsonschema and the config validator of Renovate
-      # (tests/test-repository-template.sh). It also checks that this repository holds each reusable
-      # workflow that a rendered caller calls. The validator and the release-please schemas of the
-      # test come from the npm packages of package-lock.json.
+      # zizmor, yamllint, tomllib and pre-commit (tests/test-repository-template.sh). It also checks
+      # that this repository holds each reusable workflow that a rendered caller calls.
       - name: Render and check the template with each answer set
         timeout-minutes: 6
-        run: mise exec -- tests/test-repository-template.sh
+        run: tests/test-repository-template.sh
 
   # The one check of this workflow that the ruleset of github/repository.yaml requires. It always
   # reports, and it fails when a needed job failed or was cancelled. Add each new check job to
