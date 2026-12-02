@@ -28,6 +28,10 @@ concurrency:
 env:
   # No tool of the jobs reports usage.
   DO_NOT_TRACK: "1"
+  # The container runs as root on a workspace of another owner, so git needs this to read it.
+  GIT_CONFIG_COUNT: "1"
+  GIT_CONFIG_KEY_0: safe.directory
+  GIT_CONFIG_VALUE_0: "*"
 
 jobs:
   # The shared path filter, which other repositories also call (README.md, "changes.yml"). It reads a

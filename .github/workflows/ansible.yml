@@ -73,6 +73,10 @@ permissions: {}
 env:
   # No tool of the job reports usage.
   DO_NOT_TRACK: "1"
+  # The container runs as root on a workspace of another owner, so git needs this to read it.
+  GIT_CONFIG_COUNT: "1"
+  GIT_CONFIG_KEY_0: safe.directory
+  GIT_CONFIG_VALUE_0: "*"
 
 jobs:
   ansible:
