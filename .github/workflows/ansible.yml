@@ -25,11 +25,11 @@ name: Ansible
 # The job runs on the runner label of the input runs-on, so a caller can select its own runner. Empty
 # selects the GitHub-hosted runner ubuntu-26.04 (README.md, "Call the reusable workflows").
 #
-# The job checks out the repository of the caller only. This workflow pins the actions and the mise
-# program. The tools come from the files of the caller: mise installs uv at the URL and checksum of
-# the mise.lock of the caller (the mise.toml of the caller must name uv), and uv installs ansible-core,
-# ansible-lint and the other Python tools at the versions and hashes of the uv.lock of the caller.
-# Each input path is relative to working-directory, and the job runs each command in it.
+# The job checks out the repository of the caller, and the commit of this workflow (job.workflow_sha)
+# into .workflow-source. mise installs uv at the URL and checksum of the mise.lock of that commit, so
+# a caller needs no mise.toml or mise.lock, and mise reads no config file of the caller. uv installs
+# ansible-core, ansible-lint and the other Python tools at the versions and hashes of the uv.lock of
+# the caller. Each input path is relative to working-directory, and the job runs each command in it.
 on:
   workflow_call:
     inputs:
@@ -93,6 +93,9 @@ jobs:
     timeout-minutes: 15
     permissions:
       contents: read # Check out the repository.
+    env:
+      # mise reads no config file of the caller, but still reads .workflow-source, below the workspace.
+      MISE_CEILING_PATHS: ${{ github.workspace }}
     defaults:
       run:
         working-directory: ${{ inputs.working-directory }}
@@ -104,8 +107,21 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Check out the commit of this workflow
+        timeout-minutes: 2
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .workflow-source
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /mise.toml
+            /mise.lock
+
       # The job takes only the mise program from the action. env: false stops the export of the
-      # variables and PATH entries of the mise config of the caller to the later steps.
+      # variables and PATH entries of a mise config to the later steps.
       - name: Install mise
         timeout-minutes: 2
         uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
@@ -115,11 +131,14 @@ jobs:
           cache: false
           env: false
 
-      # mise installs only uv, at the URL and checksum of the mise.lock of the caller, and puts its
-      # folder first on PATH.
+      # mise installs only uv, at the URL and checksum of mise.lock, and puts its folder first on PATH.
       - name: Install uv of mise.lock
         timeout-minutes: 3
+        working-directory: .workflow-source
+        env:
+          WORKFLOW_SHA: ${{ job.workflow_sha }}
         run: |
+          test "$(git rev-parse HEAD)" = "$WORKFLOW_SHA"
           mise install --locked uv
           mise bin-paths uv >>"$GITHUB_PATH"
 
