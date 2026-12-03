@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.8.6](https://github.com/dan-petty/github-workflows/compare/v0.8.5...v0.8.6) (2026-12-03)
+
+
+### Bug Fixes
+
+* **ci:** give the project steps of the instructions to agents ([#141](https://github.com/dan-petty/github-workflows/issues/141)) ([8df6f56](https://github.com/dan-petty/github-workflows/commit/8df6f5627fd5bf98cd8ebf04132a58e9f5a8b968)), closes [#140](https://github.com/dan-petty/github-workflows/issues/140)
+
 ## [0.8.5](https://github.com/dan-petty/github-workflows/compare/v0.8.4...v0.8.5) (2026-12-03)
 
 
