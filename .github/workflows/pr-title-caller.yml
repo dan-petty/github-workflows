@@ -5,10 +5,11 @@ name: PR Title
 # at a release tag. Thus each pull request also tests the workflow, and this repository pins no
 # release of itself. The list scopes holds the scope of each scope/* label of .github/labels.yml,
 # and main and spec of every repository. The agent that adds a scope label there adds the scope here
-# in the same pull request. A second agent checks in one comment that 0 scope/* labels there lack
-# their scope here; after 2 failed retries the first agent stops and comments the evidence. The
-# check has the name PR title / Semantic PR title, which the ruleset main requires
-# (github/repository.yaml).
+# in the same pull request. A second agent in a separate session runs `devops repos onboard
+# dan-petty/github-workflows --plan --only 8` and checks in one comment that 0 scope/* labels there
+# lack their scope here. If a label lacks its scope, the first agent adds the scope and pushes once;
+# after 1 failed retry it stops and comments the evidence. The check has the name PR title /
+# Semantic PR title, which the ruleset main requires (github/repository.yaml).
 on:
   pull_request:
     types: [opened, edited, synchronize, reopened]

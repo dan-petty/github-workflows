@@ -16,7 +16,7 @@ This file is the single source of truth for AI agent instructions. [CLAUDE.md](.
 8. Change a file that the template renders in `templates/repository/` or in `copier.yml`, and keep the cases of `tests/test-repository-template.sh` passing.
 9. Keep the names of the jobs that a ruleset requires, such as `PR title / Semantic PR title` and `CI gate`.
 10. Write the pull request title and each commit subject that lands on `main` as a Conventional Commit. release-please reads their types for the next release version (README.md, "Releases"). A change of a workflow input or a template question that a caller must follow is a breaking change.
-11. Use `devops gh` and `devops pr`, never bare `gh`. Only a person merges pull requests.
+11. Use `devops gh` and `devops pr`, never bare `gh`. A person keeps only 7 steps: the merge of a pull request outside homelab (homelab agents merge per the owner rule of 2026-11-27), seeing a secret value, physical work on hardware, a release, the rotation of a credential that was exposed or that needs a login at a provider, a risk accepted for longer than the 14-day ignore limit of SECURITY.md, and any edit of config.yaml. An agent does each other step that a command can do. Each agent step names the command, one number or testable limit, and a review: an agent compares at least 2 options against a named best-practice source before the step, or a second agent in a separate session checks the result against the acceptance criteria and posts one comment after. If a check fails, the agent retries 1 time, then stops and comments the evidence. The rule is that of [SECURITY.md#agent-steps](https://github.com/dan-petty/devops-cli/blob/main/SECURITY.md#agent-steps) of devops-cli.
 
 ## Where to look
 
