@@ -68,7 +68,7 @@ jobs:
     runs-on: ${{ inputs.runs-on || 'ubuntu-26.04' }}
     timeout-minutes: 10
     container:
-      image: ghcr.io/dan-petty/devtools:1.8.0@sha256:4e2b60e1ef90bf99e143e141fa17820c584569b7abd018ed84536fe3c1ce6aff
+      image: ghcr.io/dan-petty/devtools:1.9.0@sha256:a5534d4d5e6bf7be782f2721ba0d5918b66481679171dd6eebebd664a1b69281
     permissions:
       contents: read # Check out the repository.
 
