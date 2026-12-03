@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.8.12](https://github.com/dan-petty/github-workflows/compare/v0.8.11...v0.8.12) (2026-12-03)
+
+
+### Bug Fixes
+
+* **ci:** add each chart repository and check chart digests ([#153](https://github.com/dan-petty/github-workflows/issues/153)) ([4081b73](https://github.com/dan-petty/github-workflows/commit/4081b73641106305361456f0d5607b7c95eef415))
+
 ## [0.8.11](https://github.com/dan-petty/github-workflows/compare/v0.8.10...v0.8.11) (2026-12-03)
 
 
