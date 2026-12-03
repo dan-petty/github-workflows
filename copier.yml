@@ -69,6 +69,13 @@ release_publish_permissions:
   default: {}
   when: "{{ release_flow }}"
 
+# The five answers below hold no validator, for the same rule: Copier 9.19.1 discards a stored
+# answer that a validator refuses and takes the default, so `copier update` or `copier recopy` then
+# removes a scope label, a scope description, an extra label, the code owner or a required check with
+# no error. The template file that uses the answer checks it, and the render fails:
+# templates/repository/.github/labels.yml.jinja for scopes, scope_descriptions and extra_labels,
+# templates/repository/.github/CODEOWNERS.jinja for code_owner, and
+# templates/repository/github/repository.yaml.jinja for required_checks.
 scopes:
   type: str
   help: >-
@@ -77,22 +84,11 @@ scopes:
     it. The template always adds the scopes ci, deps and docs, and the check also accepts main and
     spec.
   default: ""
-  validator: >-
-    {% for scope in scopes.split(',') | map('trim') | reject('equalto', '') -%}
-    {% if not (scope | regex_search('^[a-z0-9]+(-[a-z0-9]+)*$')) -%}
-    The scope "{{ scope }}" is not a lowercase name, such as api or event-stream.
-    {% elif scope == 'main' -%}
-    The scope main is the scope of the release pull request of release-please.
-    {% endif %}{% endfor %}
 
 code_owner:
   type: str
   help: The code owner of each file, whom GitHub asks to review each pull request.
   default: "@dan-petty"
-  validator: >-
-    {% if not (code_owner | regex_search('^@[A-Za-z0-9-]+(/[A-Za-z0-9_.-]+)?$')) -%}
-    The code owner is a GitHub user or team, such as @dan-petty.
-    {% endif %}
 
 scope_descriptions:
   type: yaml
@@ -101,16 +97,6 @@ scope_descriptions:
     the repository with no description gets "The area <scope> of this repository", and ci, deps and
     docs get the description of the template. GitHub allows 100 characters.
   default: {}
-  validator: >-
-    {% set known = ['ci', 'deps', 'docs'] + (scopes.split(',') | map('trim') | list) -%}
-    {% if scope_descriptions is not mapping -%}
-    The scope descriptions are a mapping of a scope to its description, such as {api: "The API"}.
-    {% else %}{% for scope, text in scope_descriptions.items() -%}
-    {% if scope not in known -%}
-    The scope "{{ scope }}" has a description, but it is not ci, deps, docs or a scope of scopes.
-    {% elif text is not string or not text or text | length > 100 or '"' in text or '\\' in text -%}
-    The description of the scope "{{ scope }}" is not a text of 1 to 100 characters with no " or \.
-    {% endif %}{% endfor %}{% endif %}
 
 extra_labels:
   type: yaml
@@ -122,29 +108,6 @@ extra_labels:
     autorelease: labels from release-please. GitHub allows 50 characters in a name and 100 in a
     description.
   default: {}
-  validator: >-
-    {% if extra_labels is not mapping -%}
-    The extra labels are a mapping of a name to its color and description, such as {needs-review:
-    {color: "D93F0B", description: "A change that a person must review"}}.
-    {% else %}{% set names = extra_labels.keys() | map('string') | map('lower') | list -%}
-    {% for name, label in extra_labels.items() -%}
-    {% if name is not string or not name or name | length > 50 or '"' in name or '\\' in name -%}
-    The label name "{{ name }}" is not a text of 1 to 50 characters with no " or \.
-    {% elif (name | lower).startswith(('scope/', 'autorelease:')) -%}
-    The label "{{ name }}" is a label of the template: a scope/* label comes from scopes, and an
-    autorelease: label from release-please.
-    {% elif names | select('equalto', name | lower) | list | length > 1 -%}
-    The label "{{ name }}" is in extra_labels twice, with another letter case. GitHub ignores the letter case.
-    {% elif label is not mapping or label.keys() | map('string') | sort | list != ['color', 'description'] -%}
-    The label "{{ name }}" is not a mapping of a color and a description, such as {color: "D93F0B",
-    description: "A change that a person must review"}.
-    {% elif label['color'] is not string or not (label['color'] | regex_search('^[0-9A-Fa-f]{6}$')) -%}
-    The color of the label "{{ name }}" is not a text of six hexadecimal digits, such as "D93F0B".
-    {% elif label['description'] is not string or not label['description']
-      or label['description'] | length > 100 or '"' in label['description']
-      or '\\' in label['description'] -%}
-    The description of the label "{{ name }}" is not a text of 1 to 100 characters with no " or \.
-    {% endif %}{% endfor %}{% endif %}
 
 required_checks:
   type: str
@@ -153,11 +116,6 @@ required_checks:
     the title check of the template, separated by commas, such as K8s,Lint. The ruleset main of
     github/repository.yaml requires each of them from GitHub Actions.
   default: ""
-  validator: >-
-    {% for check in required_checks.split(',') | map('trim') | reject('equalto', '') -%}
-    {% if not (check | regex_search('^[A-Za-z0-9][A-Za-z0-9 ._/()-]*$')) -%}
-    The check "{{ check }}" is not the name of a job, such as K8s or Lint / yamllint.
-    {% endif %}{% endfor %}
 
 code_coverage:
   type: bool

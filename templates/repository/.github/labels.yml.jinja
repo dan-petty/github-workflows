@@ -8,6 +8,53 @@
 # description or a label of this repository that is not a scope with
 # `copier update --data scopes=<scopes>`, `--data scope_descriptions=<mapping>` or
 # `--data extra_labels=<mapping>`, not here.
+{#- The check of the answers scopes, scope_descriptions and extra_labels. copier.yml gives each
+    question no validator: Copier 9.19.1 discards a stored answer that a validator refuses and takes
+    the default, which drops a scope label, a scope description or an extra label with no error. A
+    render that fails stops the command. The filter mandatory fails with its message for an
+    undefined value. #}
+{%- set refused = "The answer scopes " %}
+{%- for scope in scopes.split(',') | map('trim') | reject('equalto', '') %}
+{%- if not (scope | regex_search('^[a-z0-9]+(-[a-z0-9]+)*$')) %}
+{{- scopes_refused | mandatory(refused ~ "holds '" ~ scope ~ "', which is not a lowercase name, such as api or event-stream.") }}
+{%- elif scope == 'main' %}
+{{- scopes_refused | mandatory(refused ~ "holds main, which is the scope of the release pull request of release-please.") }}
+{%- endif %}
+{%- endfor %}
+{%- set refused = "The answer scope_descriptions " %}
+{%- if scope_descriptions is not mapping %}
+{{- scope_descriptions_refused | mandatory(refused ~ "is not a mapping of a scope to its description, such as {api: \"The API\"}.") }}
+{%- else %}
+{%- set known = ['ci', 'deps', 'docs'] + (scopes.split(',') | map('trim') | list) %}
+{%- for scope, text in scope_descriptions.items() %}
+{%- if scope not in known %}
+{{- scope_descriptions_refused | mandatory(refused ~ "holds '" ~ scope ~ "', which is not ci, deps, docs or a scope of scopes.") }}
+{%- elif text is not string or not text or text | length > 100 or '"' in text or '\\' in text %}
+{{- scope_descriptions_refused | mandatory(refused ~ "gives the scope '" ~ scope ~ "' a description that is not a text of 1 to 100 characters with no quote or backslash.") }}
+{%- endif %}
+{%- endfor %}
+{%- endif %}
+{%- set refused = "The answer extra_labels " %}
+{%- if extra_labels is not mapping %}
+{{- extra_labels_refused | mandatory(refused ~ "is not a mapping of a name to its color and description, such as {needs-review: {color: \"D93F0B\", description: \"A change that a person must review\"}}.") }}
+{%- else %}
+{%- set names = extra_labels.keys() | map('string') | map('lower') | list %}
+{%- for name, label in extra_labels.items() %}
+{%- if name is not string or not name or name | length > 50 or '"' in name or '\\' in name %}
+{{- extra_labels_refused | mandatory(refused ~ "holds a name that is not a text of 1 to 50 characters with no quote or backslash.") }}
+{%- elif (name | lower).startswith(('scope/', 'autorelease:')) %}
+{{- extra_labels_refused | mandatory(refused ~ "holds '" ~ name ~ "', which is a label of the template: a scope/* label comes from scopes, and an autorelease: label from release-please.") }}
+{%- elif names | select('equalto', name | lower) | list | length > 1 %}
+{{- extra_labels_refused | mandatory(refused ~ "holds '" ~ name ~ "' twice, with another letter case. GitHub ignores the letter case.") }}
+{%- elif label is not mapping or label.keys() | map('string') | sort | list != ['color', 'description'] %}
+{{- extra_labels_refused | mandatory(refused ~ "gives the label '" ~ name ~ "' no mapping of a color and a description, such as {color: \"D93F0B\", description: \"A change that a person must review\"}.") }}
+{%- elif label['color'] is not string or not (label['color'] | regex_search('^[0-9A-Fa-f]{6}$')) %}
+{{- extra_labels_refused | mandatory(refused ~ "gives the label '" ~ name ~ "' a color that is not a text of six hexadecimal digits, such as \"D93F0B\".") }}
+{%- elif label['description'] is not string or not label['description'] or label['description'] | length > 100 or '"' in label['description'] or '\\' in label['description'] %}
+{{- extra_labels_refused | mandatory(refused ~ "gives the label '" ~ name ~ "' a description that is not a text of 1 to 100 characters with no quote or backslash.") }}
+{%- endif %}
+{%- endfor %}
+{%- endif %}
 {%- set template_scopes = {
   'ci': 'GitHub Actions workflows and pre-commit hooks',
   'deps': 'Dependency pins and the updates of Renovate',

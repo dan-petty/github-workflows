@@ -78,6 +78,16 @@ rulesets:
         parameters:
           do_not_enforce_on_create: true
           required_status_checks:
+{#- The check of the answer required_checks. copier.yml gives the question no validator: Copier
+    9.19.1 discards a stored answer that a validator refuses and takes the default, which drops a
+    required check with no error. A render that fails stops the command. The filter mandatory fails
+    with its message for an undefined value. #}
+{%- set refused = "The answer required_checks " %}
+{%- for check in required_checks.split(',') | map('trim') | reject('equalto', '') %}
+{%- if not (check | regex_search('^[A-Za-z0-9][A-Za-z0-9 ._/()-]*$')) %}
+{{- required_checks_refused | mandatory(refused ~ "holds '" ~ check ~ "', which is not the name of a job, such as K8s or Lint / yamllint.") }}
+{%- endif %}
+{%- endfor %}
 {%- for check in ((required_checks.split(',') | map('trim') | reject('equalto', '') | list)
   + ['PR title / Semantic PR title']) | unique %}
             - context: {{ check }}
