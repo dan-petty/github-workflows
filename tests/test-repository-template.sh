@@ -37,7 +37,10 @@
 #     scope description of an unknown scope, or that is not a plain text of 1 to 100 characters,
 #     and an extra label that is a label of the template or that GitHub or the YAML file cannot hold,
 #   - that the render fails for publish permissions that are not a mapping of a permission to read,
-#     write or none, also for a stored answer of `copier recopy`.
+#     write or none, also for a stored answer of `copier recopy`,
+#   - that each answer the template refuses stops `copier copy`, `copier update` and `copier recopy`
+#     with a message that names the answer, also for a stored answer of .copier-answers.yml, and that
+#     an accepted answer still renders.
 # Run it from the repository root in the devtools image: `tests/test-repository-template.sh`.
 set -euo pipefail
 
@@ -378,6 +381,116 @@ else
   echo "ok   copier recopy stops at a stored answer that the template refuses"
 fi
 
+# The accepted answers still render, and a stored answer that the template refuses stops `copier
+# recopy` and `copier update`. Copier 9.19.1 discards a stored answer that a validator of copier.yml
+# refuses and takes the default, so the command exits 0 and the render loses content. Each check now
+# lives in the template file that uses the answer, so a refused stored answer fails the render with a
+# message that names the answer.
+accepted="$work/accepted"
+check "accepted answers still render: copier copy" copier copy --quiet --defaults --vcs-ref v1.1.0 \
+  --data required_checks=K8s,Lint --data scopes=api \
+  --data 'extra_labels={certified-by-sentinel: {color: 0E8A16, description: "The sentinel workflow found no violation"}}' \
+  "$src" "$accepted"
+gitq -C "$accepted" init --quiet
+gitq -C "$accepted" add --all
+gitq -C "$accepted" commit --quiet -m "the render of the accepted answers"
+
+# refused_stored NAME DIR: `copier recopy --skip-answered --defaults --overwrite` on DIR, whose stored
+# answers hold a value that the template refuses, exits nonzero with the message of the template that
+# names the answer NAME.
+refused_stored() {
+  local name="$1" dir="$2"
+  local log="$work/refused-$name.log"
+  cases=$((cases + 1))
+  if copier recopy --quiet --skip-answered --defaults --overwrite --vcs-ref v1.1.0 "$dir" \
+    >"$log" 2>&1; then
+    echo "FAIL refused stored $name: copier recopy exits 0"
+    failures=$((failures + 1))
+  elif ! grep -q "The answer $name " "$log"; then
+    echo "FAIL refused stored $name: the message of the template is missing"
+    tail -n 3 "$log" | sed 's/^/     /'
+    failures=$((failures + 1))
+  else
+    echo "ok   refused stored $name"
+  fi
+}
+
+# Each refused stored answer: the render of the accepted answers, one refused value of the answer,
+# and a commit, as a person or an older template writes it. The value of each case is the default of
+# the question, or a value that the template cannot render.
+for answer in required_checks code_owner scopes scope_descriptions extra_labels; do
+  dir="$work/stored-$answer"
+  cp -R "$accepted" "$dir"
+  case "$answer" in
+    required_checks)
+      sed -i 's|^required_checks: .*|required_checks: "K8s,Lint,Build: x"|' "$dir/.copier-answers.yml" ;;
+    code_owner)
+      sed -i 's|^code_owner: .*|code_owner: dan-petty|' "$dir/.copier-answers.yml" ;;
+    scopes)
+      sed -i 's|^scopes: .*|scopes: "Bad Scope"|' "$dir/.copier-answers.yml" ;;
+    scope_descriptions)
+      sed -i 's|^scope_descriptions: {}|scope_descriptions: [docs]|' "$dir/.copier-answers.yml" ;;
+    extra_labels)
+      sed -i 's|^\( *\)certified-by-sentinel:$|\1scope/docs:|' "$dir/.copier-answers.yml" ;;
+  esac
+  gitq -C "$dir" add --all
+  gitq -C "$dir" commit --quiet -m "a stored answer that the template refuses"
+  refused_stored "$answer" "$dir"
+done
+expect "refused stored required_checks: the ruleset keeps the checks" "K8s,Lint,$title_check" \
+  "$(required stored-required_checks)"
+expect "refused stored code_owner: the code owner file keeps its content" "* @dan-petty" \
+  "$(grep -v '^#' "$work/stored-code_owner/.github/CODEOWNERS")"
+for answer in scopes scope_descriptions extra_labels; do
+  expect "refused stored $answer: the labels keep the accepted answers" \
+    "scope/ci scope/deps scope/docs scope/api certified-by-sentinel" "$(labels "stored-$answer")"
+done
+
+# The case `accepted answers still render`: `copier recopy` exits 0, and each file keeps the value of
+# the accepted answers.
+cp -R "$accepted" "$work/accepted-recopied"
+check "accepted answers still render: copier recopy" copier recopy --quiet --skip-answered \
+  --defaults --overwrite --vcs-ref v1.1.0 "$work/accepted-recopied"
+expect "accepted answers still render: the checks of the ruleset" "K8s,Lint,$title_check" \
+  "$(required accepted-recopied)"
+expect "accepted answers still render: the code owner" "* @dan-petty" \
+  "$(grep -v '^#' "$work/accepted-recopied/.github/CODEOWNERS")"
+expect "accepted answers still render: the labels" \
+  "scope/ci scope/deps scope/docs scope/api certified-by-sentinel" "$(labels accepted-recopied)"
+expect "accepted answers still render: required_checks in .copier-answers.yml" "K8s,Lint" \
+  "$(yq -r '.required_checks' "$work/accepted-recopied/.copier-answers.yml")"
+expect "accepted answers still render: scopes in .copier-answers.yml" "api" \
+  "$(yq -r '.scopes' "$work/accepted-recopied/.copier-answers.yml")"
+expect "accepted answers still render: extra_labels in .copier-answers.yml" "certified-by-sentinel" \
+  "$(yq -r '.extra_labels | keys | join(" ")' "$work/accepted-recopied/.copier-answers.yml")"
+
+# A release that refuses the stored answer stops `copier update`, as the copier manager of Renovate
+# runs it.
+check "refused stored required_checks at update: copier copy at the first tag" \
+  copier copy --quiet --defaults --vcs-ref v1.0.0 --data required_checks=K8s,Lint \
+  "$src" "$work/stored-update"
+gitq -C "$work/stored-update" init --quiet
+gitq -C "$work/stored-update" add --all
+gitq -C "$work/stored-update" commit --quiet -m "the render of v1.0.0"
+sed -i 's|^required_checks: .*|required_checks: "K8s,Lint,Build: x"|' \
+  "$work/stored-update/.copier-answers.yml"
+gitq -C "$work/stored-update" add --all
+gitq -C "$work/stored-update" commit --quiet -m "a stored answer that the template refuses"
+cases=$((cases + 1))
+if copier update --quiet --skip-answered --defaults --vcs-ref v1.1.0 "$work/stored-update" \
+  >"$work/stored-update.log" 2>&1; then
+  echo "FAIL refused stored required_checks at update: copier update exits 0"
+  failures=$((failures + 1))
+elif ! grep -q 'The answer required_checks ' "$work/stored-update.log"; then
+  echo "FAIL refused stored required_checks at update: the message of the template is missing"
+  tail -n 3 "$work/stored-update.log" | sed 's/^/     /'
+  failures=$((failures + 1))
+else
+  echo "ok   refused stored required_checks at update"
+fi
+expect "refused stored required_checks at update: the ruleset keeps the checks" \
+  "K8s,Lint,$title_check" "$(required stored-update)"
+
 # A template folder that is not a git repository gives Copier no commit (_copier_conf.vcs_ref_hash
 # is None). The render fails with a message, and writes no caller with `@None`.
 mkdir "$work/plain"
@@ -547,10 +660,12 @@ check "release workflow requests review on the release pull request" \
   yq -e '.jobs.release-please.steps[] | select(.name == "Request review on the release pull request")' \
   "$root/.github/workflows/release.yml"
 
-# Copier refuses a scope that is not a lowercase name, the scope main of the release pull request,
+# The case `refused value at copy`: one refused value of each of the five answers stops `copier copy`
+# with the message of the template, which names the answer. The template refuses a scope that is not a
+# lowercase name, the scope main of the release pull request, the code owner of a GitHub user or team,
 # a check name that is not a plain YAML text, a description of a scope that the repository does not
 # have, and a description that is not a text of 1 to 100 characters with no quote or backslash.
-for data in "scopes=Bad Scope" "scopes=api,main" "required_checks=K8s: lint" \
+for data in "scopes=Bad Scope" "scopes=api,main" "code_owner=dan-petty" "required_checks=K8s: lint" \
   "scope_descriptions={api: The API}" 'scope_descriptions={docs: "The \"docs\""}' \
   "scope_descriptions={docs: ''}" "scope_descriptions=[docs]"; do
   cases=$((cases + 1))
@@ -558,18 +673,23 @@ for data in "scopes=Bad Scope" "scopes=api,main" "required_checks=K8s: lint" \
     "$root" "$work/refused" >"$work/refused.log" 2>&1; then
     echo "FAIL copier refuses $data"
     failures=$((failures + 1))
+  elif ! grep -q "The answer ${data%%=*} " "$work/refused.log"; then
+    echo "FAIL copier refuses $data: the message of the template is missing"
+    tail -n 3 "$work/refused.log" | sed 's/^/     /'
+    failures=$((failures + 1))
   else
     echo "ok   copier refuses $data"
   fi
   rm -rf "$work/refused"
 done
 
-# Copier refuses an extra label with the message of the validator of extra_labels: a name of a label
-# of the template in any case (scope/* comes from the answer scopes, autorelease: * from
-# release-please), one name twice with another letter case, a name that is not a text of 1 to 50
-# characters, a color that is not a text of six hexadecimal digits (123456 with no quotes is a
-# number), no description or a description that GitHub or the YAML file cannot hold, a key other
-# than color and description, and a list in place of a mapping.
+# The case `refused value at copy` of an extra label: Copier refuses it with the message of the
+# template, which names the answer extra_labels. The template refuses a name of a label of the
+# template in any case (scope/* comes from the answer scopes, autorelease: * from release-please), one
+# name twice with another letter case, a name that is not a text of 1 to 50 characters, a color that
+# is not a text of six hexadecimal digits (123456 with no quotes is a number), no description or a
+# description that GitHub or the YAML file cannot hold, a key other than color and description, and a
+# list in place of a mapping.
 long="$(printf 'x%.0s' {1..51})"
 for data in 'extra_labels={scope/docs: {color: DCDCD6, description: "The docs"}}' \
   'extra_labels={Scope/API: {color: DCDCD6, description: "The API"}}' \
@@ -589,8 +709,8 @@ for data in 'extra_labels={scope/docs: {color: DCDCD6, description: "The docs"}}
     "$root" "$work/refused" >"$work/refused.log" 2>&1; then
     echo "FAIL copier refuses $data"
     failures=$((failures + 1))
-  elif ! grep -q "Validation error for question 'extra_labels'" "$work/refused.log"; then
-    echo "FAIL copier refuses $data: the message of the validator of extra_labels is missing"
+  elif ! grep -q 'The answer extra_labels ' "$work/refused.log"; then
+    echo "FAIL copier refuses $data: the message of the template is missing"
     tail -n 3 "$work/refused.log" | sed 's/^/     /'
     failures=$((failures + 1))
   else

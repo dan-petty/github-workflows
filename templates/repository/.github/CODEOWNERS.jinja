@@ -1,4 +1,12 @@
 # GitHub asks each code owner to review a pull request when it opens, the release pull request
 # of release-please too. It needs no workflow step and no key. The template writes this file from
 # the answer code_owner: change it with `copier update --data code_owner=<owner>`, not here.
+{#- The check of the answer code_owner. copier.yml gives the question no validator: Copier 9.19.1
+    discards a stored answer that a validator refuses and takes the default, which drops the code
+    owner with no error. A render that fails stops the command. The filter mandatory fails with its
+    message for an undefined value. #}
+{%- set refused = "The answer code_owner " %}
+{%- if not (code_owner | regex_search('^@[A-Za-z0-9-]+(/[A-Za-z0-9_.-]+)?$')) %}
+{{- code_owner_refused | mandatory(refused ~ "is not a GitHub user or team, such as @dan-petty.") }}
+{%- endif %}
 * {{ code_owner }}
