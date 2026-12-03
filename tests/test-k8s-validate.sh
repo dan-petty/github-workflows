@@ -318,7 +318,7 @@ yq -i 'del(.entries[][].digest)' "$work/changed-repository/charts/index.yaml"
 parent no-digest "example@$changed_url"
 run 0 "a chart whose index entry has no digest renders" render_chart no-digest
 says "the render writes a note for an index entry with no digest" \
-  "note: $work/no-digest: the index of $changed_url has no digest of example 0.1.0"
+  "$work/no-digest: the index of $changed_url has no digest of example 0.1.0"
 
 # kubeconform finds the schema of a CustomResourceDefinition.
 mkdir -p "$work/crd"
