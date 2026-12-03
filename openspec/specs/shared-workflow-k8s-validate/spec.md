@@ -7,7 +7,7 @@ The reusable workflow `k8s-validate.yml` gives each repository one job that chec
 ## Requirements
 
 ### Requirement: The render makes a failed chart download again
-The render step of the job `Validate` SHALL run `helm repo add`, for an HTTP repository of the first dependency of a chart, and `helm dependency build` of the chart up to three times when one of the two fails. It SHALL stop with a failure after the third failed attempt, and it SHALL name the chart and the number of attempts.
+The render step of the job `Validate` SHALL run the repository adds of a chart and `helm dependency build` of the chart up to three times when one of the two fails. It SHALL stop with a failure after the third failed attempt, and it SHALL name the chart and the number of attempts.
 
 #### Scenario: The first download of a chart fails
 - **WHEN** `tests/test-k8s-validate.sh` renders a chart whose chart repository on the loopback address answers the first chart download with the status 618
@@ -18,8 +18,8 @@ The render step of the job `Validate` SHALL run `helm repo add`, for an HTTP rep
 - **THEN** the render fails after three downloads, and its output names the chart and the 3 attempts
 
 #### Scenario: The first index download of a locked chart fails
-- **WHEN** `tests/test-k8s-validate.sh` renders a chart with a `Chart.lock` whose chart repository answers the first download of its index with the status 618
-- **THEN** the render passes after one chart download, and its output shows the status 618 of the index
+- **WHEN** `tests/test-k8s-validate.sh` runs the case `the render makes a failed index download of a locked chart again`, which renders a chart that holds a lock file whose chart repository answers the first download of its index with the status 618
+- **THEN** the command exits 0, and the render passes after one chart download and shows the status 618 of the index
 
 ### Requirement: A call with check-targets runs the job Repository checks
 `k8s-validate.yml` SHALL declare the `string` inputs `check-targets` and `working-directory` (default `.`), and the `number` input `timeout-minutes` (default 30). The job `Repository checks` SHALL run only when `check-targets` is not empty. The job `Validate` SHALL run when `check-targets` is empty, or when `kustomize-roots`, `helm-charts` or `promtool-rules` is not empty. Each job SHALL use the runner label of `runs-on` and the permission `contents: read` only.
@@ -100,3 +100,59 @@ The step `trivy` of `scripts/k8s-validate.sh` MUST write the note `The step read
 #### Scenario: The note names the file and the input
 - **WHEN** The command `bash tests/test-k8s-validate-trivy.sh` runs in the devtools image, and its case runs the step `trivy` from a folder that holds a `.trivyignore`, with an empty `TRIVY_IGNORE_FILE`
 - **THEN** The case prints `ok   trivy: a caller root .trivyignore gets a note`, and the output holds the note `The step reads no .trivyignore of the caller root. Pass the input trivy-ignorefile.`
+
+### Requirement: The render checks each downloaded chart against its index digest
+The render step of the job `Validate` SHALL compare each chart archive that `helm dependency build` downloaded from an HTTP repository with the SHA-256 digest of the entry of its chart name and version in the repository index, with `sha256sum --check --strict`.
+
+#### Scenario: A chart that agrees with its index
+- **WHEN** `tests/test-k8s-validate.sh` runs the case `the render makes a failed chart download again`
+- **THEN** the command exits 0, and the output of the render names the archive of the chart with `OK`
+
+### Requirement: A chart with other bytes stops the render
+The render step MUST stop with a non-zero exit when the SHA-256 of a downloaded chart archive differs from the digest of its index entry.
+
+#### Scenario: An archive with other bytes than its index digest
+- **WHEN** `tests/test-k8s-validate.sh` runs the case `a chart with other bytes than the digest of its index stops the render`, whose repository serves an archive that the test packaged again after it wrote the index
+- **THEN** the command exits 0, and the case asserts that the render exits 1 and names the archive with `FAILED`
+
+### Requirement: An index entry with no digest gets a note
+The render step SHALL write a note that names the repository, the chart and its version when the index entry of a dependency holds no digest, and SHALL continue the render.
+
+#### Scenario: An index with no digest
+- **WHEN** `tests/test-k8s-validate.sh` runs the case `a chart whose index entry has no digest renders`
+- **THEN** the command exits 0, and the case asserts that the render exits 0 and writes the note
+
+### Requirement: Every HTTP repository of a chart
+The render step of the job `Validate` SHALL run `helm repo add` once for each dependency of the chart file whose repository URL is HTTP or HTTPS, before it runs `helm dependency build` of the chart.
+
+#### Scenario: A locked chart with two HTTP repositories
+- **WHEN** `tests/test-k8s-validate.sh` runs the case `a locked chart with two HTTP repositories renders`, whose chart has a lock file and two dependencies with distinct names from two HTTP chart repositories on the loopback address, with the repository configuration and the repository cache of the test in the work folder of the test
+- **THEN** the command exits 0, and the render wrote the ConfigMap of each dependency under the render folder of the case
+
+### Requirement: One entry for each repository
+The render step MUST run `helm repo add` with the name of the dependency and the URL of its repository, so the file that `HELM_REPOSITORY_CONFIG` names holds one entry for each HTTP repository of the chart file.
+
+#### Scenario: Two dependencies, two entries
+- **WHEN** `tests/test-k8s-validate.sh` runs the case `a locked chart with two HTTP repositories renders` and its render ends
+- **THEN** the command exits 0, and the file that `HELM_REPOSITORY_CONFIG` names holds two entries whose URLs are the two URLs of the chart file
+
+### Requirement: A repository that is not HTTP
+The render step SHALL NOT run `helm repo add` for a dependency whose repository URL is not HTTP or HTTPS.
+
+#### Scenario: A dependency with a file repository
+- **WHEN** `tests/test-k8s-validate.sh` runs the case `a test chart renders`, whose dependency has a file repository, with an empty file that `HELM_REPOSITORY_CONFIG` names
+- **THEN** the command exits 0, and the file that `HELM_REPOSITORY_CONFIG` names holds no entry
+
+### Requirement: A repository that helm cannot add
+The render step MUST stop with a non-zero exit when `helm repo add` fails, and its output MUST name the URL of the repository.
+
+#### Scenario: A repository that refuses the connection
+- **WHEN** `tests/test-k8s-validate.sh` runs the case `an unreachable repository stops the render`, with a dependency on `http://localhost:1`
+- **THEN** the command exits 0, and the case asserts that the output of the render holds `http://localhost:1`
+
+### Requirement: A second render with one repository config
+The render step SHALL run `helm repo add` with `--force-update` for a repository that the file that `HELM_REPOSITORY_CONFIG` names already holds with the same URL.
+
+#### Scenario: Two renders share one configuration
+- **WHEN** `tests/test-k8s-validate.sh` runs the case `a second render with one repository configuration passes`, which renders the locked chart twice with one file that `HELM_REPOSITORY_CONFIG` names
+- **THEN** the command exits 0, and the file that `HELM_REPOSITORY_CONFIG` names holds two entries after the second render
