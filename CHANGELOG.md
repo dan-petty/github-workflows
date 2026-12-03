@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.8.4](https://github.com/dan-petty/github-workflows/compare/v0.8.3...v0.8.4) (2026-12-03)
+
+
+### Bug Fixes
+
+* **ci:** Refuse a stored answer that the render rejects ([#136](https://github.com/dan-petty/github-workflows/issues/136)) ([d30ea0b](https://github.com/dan-petty/github-workflows/commit/d30ea0b0a06c7b1f9734e52b0c4cc1bdde82863b))
+
 ## [0.8.3](https://github.com/dan-petty/github-workflows/compare/v0.8.2...v0.8.3) (2026-12-03)
 
 
