@@ -36,7 +36,9 @@
 #   KUBE_LINTER_EXCLUDE     the names of the kube-linter checks to turn off, one on each line, which
 #                           kube-linter gets with --exclude. Empty turns off no check.
 #   TRIVY_IGNORE_FILE       a trivy ignore file (the YAML form of trivy), which trivy config gets with
-#                           --ignorefile. Empty gives no ignore file.
+#                           --ignorefile. Empty gives no ignore file: the step runs trivy in the work
+#                           folder of the run, so trivy reads no default .trivyignore of the caller
+#                           root, and the step writes a note when the caller root holds one.
 #   RENDERED                the folder of the rendered manifests. Empty selects a new temporary folder,
 #                           which only the steps of one run share.
 set -euo pipefail
@@ -201,6 +203,11 @@ check_kube_linter() {
   fi
 }
 
+# absolute PATH: the absolute form of the path PATH.
+absolute() {
+  (cd "$(dirname "$1")" && printf '%s/%s\n' "$(pwd)" "$(basename "$1")")
+}
+
 check_trivy() {
   local -a ignore=()
   if [ -n "$trivy_ignore_file" ]; then
@@ -208,10 +215,14 @@ check_trivy() {
       echo "The trivy ignore file $trivy_ignore_file does not exist." >&2
       exit 1
     fi
-    ignore=(--ignorefile "$trivy_ignore_file")
+    ignore=(--ignorefile "$(absolute "$trivy_ignore_file")")
+  elif [ -f .trivyignore ]; then
+    note "The step reads no .trivyignore of the caller root. Pass the input trivy-ignorefile."
   fi
   if rendered; then
-    trivy config --exit-code 1 --severity HIGH,CRITICAL "${ignore[@]}" "$RENDERED"
+    # trivy reads the default .trivyignore of its working folder, so the step runs it in the work
+    # folder of the run, which holds no file of the caller (#46).
+    (cd "$work" && trivy config --exit-code 1 --severity HIGH,CRITICAL "${ignore[@]}" "$(absolute "$RENDERED")")
   fi
 }
 
