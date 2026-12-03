@@ -4,9 +4,9 @@
 # templates/github-repository.schema.json of this repository. This repository is the template
 # source, not a render of it, so an agent keeps this file by pull request, not Copier
 # (templates/README.md, "Owners"). After the merge, the agent runs `devops repos onboard
-# dan-petty/github-workflows --plan` once. A second agent compares each difference with the pull
-# request in one comment; on a difference that the pull request does not explain, the first agent
-# stops and comments the evidence.
+# dan-petty/github-workflows --plan` once. A second agent in a separate session compares each
+# difference with the pull request in one comment; on a difference that the pull request does not
+# explain, the first agent retries 1 time, then stops and comments the evidence.
 
 # PATCH /repos/{owner}/{repo}. Squash is the only merge method. The squash commit gets the title and
 # the body of the pull request, so the pull request title is the Conventional Commit that

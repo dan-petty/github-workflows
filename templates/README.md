@@ -49,7 +49,7 @@ copier copy --vcs-ref vX.Y.Z --data scopes=api,worker https://github.com/dan-pet
 | `version.txt` | With the release type `simple`: the version that release-please writes. |
 | `.pre-commit-config.yaml` | The hooks of `pre-commit-hooks`: no commit on `main`, the syntax of the YAML, JSON and TOML files, no private key, no large file, no conflict marker, and LF line endings with no trailing whitespace. Renovate updates `rev` in the template of this repository. |
 | `github/repository.yaml` | The settings baseline ("Settings baseline"). |
-| `openspec/config.yaml` | The OpenSpec config, with the schema `spec-driven`. The file tells devops-cli that the repository plans each roadmap item as an OpenSpec change. Its rules are those of the jobs of devops-cli, and its context holds no fact of the repository. An agent writes the first line, which tells what the repository makes, from README.md in at most 300 characters. A second agent compares the line with README.md in one comment; after 2 failed retries the first agent stops and comments the evidence. |
+| `openspec/config.yaml` | The OpenSpec config, with the schema `spec-driven`. The file tells devops-cli that the repository plans each roadmap item as an OpenSpec change. Its rules are those of the jobs of devops-cli, and its context holds no fact of the repository. An agent writes the first line, which tells what the repository makes, from README.md in at most 300 characters. A second agent in a separate session compares the line with README.md in one comment; after 1 failed retry the first agent stops and comments the evidence. |
 | `openspec/specs/.gitkeep`, `openspec/changes/archive/.gitkeep` | Empty files that keep the folders of the specs and of the archived changes, as `openspec init` writes them. Git keeps no empty folder, and the OpenSpec row of `devops repos onboard` reads `openspec/specs/` on the default branch. |
 | `.devops/project.toml` | The project profile of devops-cli, with no key: a new repository has no fact that the detection of devops-cli does not find. devops-cli owns its keys. |
 
@@ -184,9 +184,9 @@ conflict. It keeps each file of `_skip_if_exists`. Then Renovate gives each new 
 This repository is the template source, not a render of it: it has no `.copier-answers.yml`. An
 agent keeps its own copies of the template files by pull request, not Copier: `openspec/config.yaml`,
 `.github/labels.yml` and `github/repository.yaml`. The pull request that changes a rule of a template
-file changes the same rule in its copy. A second agent compares the 2 files in one comment; after 2
-failed retries the first agent stops and comments the evidence. The callers of this repository call
-the workflows of the same commit (README.md, "Releases").
+file changes the same rule in its copy. A second agent in a separate session compares the 2 files in
+one comment; after 1 failed retry the first agent stops and comments the evidence. The callers of
+this repository call the workflows of the same commit (README.md, "Releases").
 
 ## Settings baseline
 
