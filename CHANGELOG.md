@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.8.5](https://github.com/dan-petty/github-workflows/compare/v0.8.4...v0.8.5) (2026-12-03)
+
+
+### Bug Fixes
+
+* **ci:** Read no default trivy ignore file of the caller ([#138](https://github.com/dan-petty/github-workflows/issues/138)) ([c935c45](https://github.com/dan-petty/github-workflows/commit/c935c456360815344920ec9cf35c1e8ad991dec3))
+
 ## [0.8.4](https://github.com/dan-petty/github-workflows/compare/v0.8.3...v0.8.4) (2026-12-03)
 
 
