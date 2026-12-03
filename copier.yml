@@ -103,7 +103,7 @@ extra_labels:
   help: >-
     The labels of the repository that are not scopes, such as a label that a workflow of the
     repository applies, by name, each with its color and description, such as {needs-review:
-    {color: "D93F0B", description: "A change that a person must review"}}. The template writes them
+    {color: "D93F0B", description: "A change that waits for a review"}}. The template writes them
     into .github/labels.yml after its own labels. The scope/* labels come from scopes, and the
     autorelease: labels from release-please. GitHub allows 50 characters in a name and 100 in a
     description.
