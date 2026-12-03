@@ -188,7 +188,9 @@ jobs:
       contents: read
     uses: ./.github/workflows/lint.yml
     with:
-      renovate-config-files: tests/fixtures/renovate/extra.json
+      renovate-config-files: |
+        tests/fixtures/renovate/extra.json
+        templates/repository/.github/renovate.json
 
   # GitHub names the check of this job "K8s run / Validate" when it runs, and "K8s run" when it is
   # skipped, so no ruleset can require it under one name. The job gate reports its result.
