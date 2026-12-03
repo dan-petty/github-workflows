@@ -54,6 +54,7 @@ jobs:
           - scripts/k8s-validate.sh
           - scripts/run-checks.sh
           - tests/test-k8s-validate.sh
+          - tests/test-k8s-validate-trivy.sh
           - tests/test-run-checks.sh
           - tests/test-kube-linter-config.sh
           - tests/fixtures/**
@@ -306,6 +307,13 @@ jobs:
       - name: Test scripts/k8s-validate.sh
         timeout-minutes: 5
         run: tests/test-k8s-validate.sh
+
+      # The test runs the step trivy from a caller folder that holds the default .trivyignore of
+      # trivy, and checks that the step reads only the ignore file of its input
+      # (tests/test-k8s-validate-trivy.sh).
+      - name: Test the trivy ignore file of the caller root
+        timeout-minutes: 3
+        run: tests/test-k8s-validate-trivy.sh
 
   # GitHub names the check of this job "OpenTofu run / OpenTofu" when it runs, and "OpenTofu run" when
   # it is skipped, so no ruleset can require it under one name. The job gate reports its result. The

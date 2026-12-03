@@ -287,7 +287,7 @@ jobs:
 | `kube-linter-config` | The kube-linter config file of the caller. Empty selects the shared `.kube-linter.yaml` of this repository. |
 | `kube-linter-exclude` | The names of the kube-linter checks to turn off, one on each line. The step gives each name to `kube-linter lint --exclude`, so the check is off for each object. The input has no expiry date: write the reason and the issue that removes the exclusion in a comment beside each name. For one object, set the annotation `ignore-check.kube-linter.io/<check>` on it. Empty turns off no check. |
 | `promtool-rules` | The Prometheus rule files to check, one on each line. |
-| `trivy-ignorefile` | The trivy ignore file of the caller, in the YAML form of trivy (`misconfigurations` with `id`, `paths`, `statement` and `expired_at`), which `trivy config` gets with `--ignorefile`. Empty gives no ignore file. |
+| `trivy-ignorefile` | The trivy ignore file of the caller, in the YAML form of trivy (`misconfigurations` with `id`, `paths`, `statement` and `expired_at`), which `trivy config` gets with `--ignorefile`. Empty gives no ignore file: the step reads no `.trivyignore` of the caller root, and it writes a note when the caller root holds one. |
 | `runs-on` | The runner label of the jobs. Empty selects `ubuntu-26.04` ("Call the reusable workflows"). |
 | `check-targets`, `working-directory`, `timeout-minutes` | The inputs of the job `Repository checks` ("Repository checks"). |
 
@@ -754,7 +754,7 @@ To run a job locally, run its command from the repository root in the devtools i
 | OpenTofu run / OpenTofu | `DIRECTORY=tests/fixtures/opentofu EXAMPLES='tests/fixtures/opentofu/examples/*' TFLINT_CONFIG=tests/fixtures/opentofu/.tflint.hcl TRIVY_IGNORE_FILE=tests/fixtures/opentofu/.trivyignore.yaml TEST_SCRIPT=tests/fixtures/opentofu/test.sh scripts/opentofu-check.sh all` |
 | OpenTofu script | `tests/test-opentofu-check.sh` |
 | kube-linter config | `tests/test-kube-linter-config.sh` |
-| K8s script | `tests/test-k8s-validate.sh` |
+| K8s script | `tests/test-k8s-validate.sh` and `tests/test-k8s-validate-trivy.sh` |
 | Workflows / Lint | `actionlint`, `git ls-files -z '*.sh' \| xargs -0 -r shellcheck`, `zizmor --offline .github/` and `git ls-files -z '*.yaml' '*.yml' \| xargs -0 -r yamllint --strict`. The Renovate validator runs only in CI, as the action of `lint.yml`. |
 | Repository template | `tests/test-repository-template.sh` ([templates/README.md](templates/README.md#test)) |
 
