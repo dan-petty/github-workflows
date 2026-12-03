@@ -1,0 +1,21 @@
+# Design
+
+## Decisions
+
+- **Pass the Renovate config that the template renders in `renovate-config-files` of the job `workflows`.**: The extra step validates each path of the input as a repository config (`.github/workflows/lint.yml:114:# The action validates only the listed files when it gets config_file_path, so this second run` and `.github/workflows/lint.yml:122:config_file_path: ${{ inputs.renovate-config-files }}`), and `README.md:599:The input `renovate-config-files` adds a second validator run for Renovate config files at other` locations.
+- **Keep the fixture path `tests/fixtures/renovate/extra.json` in the input.**: The scenario `A valid extra file` of `openspec/specs/shared-workflow-lint/spec.md` names the path at line 84, and the change carries no spec delta, so the file must stay in the input.
+- **Add no validator call to `tests/test-repository-template.sh` and no version variable.**: `git_show` of f1a4953 removed the check `check "defaults: renovate-config-validator --strict"`, and `AGENTS.md:15` forbids a new `package-lock.json`, which held the program that the check ran.
+- **Change no living spec.**: `openspec/specs/template-source/spec.md:31` already holds `renovate-config-validator --strict --no-global .github/renovate.json`, and `search_code` for `renovate@` over `openspec/specs` answered `No match`.
+- **Rely on the base spec scenario `An extra file with a global option` for the failure of a config with `autodiscover`.**: `openspec/specs/shared-workflow-lint/spec.md:89:- **THEN** the step fails` states the failure, and the runner capability list names no `renovate-config-validator`, so no offline test can run the validator.
+- **Name the jobs endpoint of the run as the live proof of the step.**: The endpoint `GET /repos/dan-petty/github-workflows/actions/runs/<run-id>/jobs` returns the steps of a job, and the base spec uses it for a step: `openspec/specs/shared-workflow-lint/spec.md:85:the live check of the steps of the job`. The check-runs endpoint returns check runs and no steps.
+- **Carry no spec delta.**: The only changed path is under `.github/workflows/`, and the plan check refuses a spec delta for that path.
+
+## Rejected alternatives
+
+- **Restore the `renovate-config-validator --strict --no-global` check in `tests/test-repository-template.sh`.**: `git_show` of f1a4953 holds the removed lines `-check "defaults: renovate-config-validator --strict" \` and `- "$root/node_modules/.bin/renovate-config-validator" --strict "$work/defaults/.github/renovate.json"`, and `AGENTS.md:15` forbids the `package-lock.json` that held the program.
+- **Keep `renovate@45.6.0` or pin another fixed release in the spec.**: `search_code` for `renovate@` over `openspec/specs` answered `No match`, and `openspec/specs/template-source/spec.md:31` holds the command with no release.
+- **Prove the change with `mise exec -- tests/test-repository-template.sh`.**: f1a4953 replaced that line with `tests/test-repository-template.sh:41:Run it from the repository root in the devtools image`, and the runner capability list names no `mise`.
+- **Add a case file with a global option that a test reads.**: The runner capability list names no `renovate-config-validator`, and a test that reads a config file asserts no value of it; the proof is the scenario at `openspec/specs/shared-workflow-lint/spec.md:88:- **WHEN** the action runs with `config_file_path` set to a file that sets `autodiscover``.
+- **Name the check-runs endpoint `GET /repos/dan-petty/github-workflows/commits/<sha>/check-runs` as the live proof of the step.**: That endpoint returns check runs and no steps. The base spec gives the step through the jobs endpoint: `openspec/specs/shared-workflow-lint/spec.md:33:the live check of the jobs of the run, `GET /repos/dan-petty/github-workflows/actions/runs/<run-id>/jobs``.
+- **Delete `tests/fixtures/renovate/extra.json` and put only the template config in the input.**: `openspec/specs/shared-workflow-lint/spec.md:84` names the fixture, and the change carries no spec delta that could replace that text.
+- **Change `templates/repository/.github/renovate.json`.**: `read_file` of that file gives the keys `$schema`, `description` and `extends` only, so the config holds no global option and needs no edit.
