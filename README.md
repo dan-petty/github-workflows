@@ -254,13 +254,21 @@ the file of one object. A chart folder `test-chart` is the test chart of the val
 values template under the name of that dependency. Both jobs run in the devtools image, so a caller
 gets the tool versions of its tag.
 
-When the repository of the first dependency of a chart is an HTTP URL, the render adds it with
-`helm repo add`. Then it runs `helm dependency build` of the chart. It tries the two up to three
-times, 5 s apart, because github.com can send an expired link of a release asset, which the download
-answers with `618 jwt:expired`, and helm does not try a download again. Each failed attempt but the
-last adds a notice to the run. A chart that fails each attempt fails the job. An attempt stops at its
-first failed chart download, so a chart with three or more dependencies whose links have all expired
-fails. The `helmCharts` of a Kustomize root have one attempt.
+The render adds the repository of each dependency of a chart whose URL is HTTP or HTTPS with
+`helm repo add`, under the name of the dependency, because with a `Chart.lock`, `helm dependency
+build` stops at a repository that no `helm repo add` added. Then it runs `helm dependency build` of
+the chart. It tries the two up to three times, 5 s apart, because github.com can send an expired
+link of a release asset, which the download answers with `618 jwt:expired`, and helm does not try a
+download again. A failed add fails the attempt, and the error of helm names the URL. Each failed
+attempt but the last adds a notice to the run. A chart that fails each attempt fails the job. An
+attempt stops at its first failed chart download, so a chart with three or more dependencies whose
+links have all expired fails. The `helmCharts` of a Kustomize root have one attempt.
+
+Then the render compares each chart that helm downloaded from an HTTP repository with the SHA-256
+digest of its entry in the repository index, with `sha256sum --check --strict`. helm 4.3.2 does not
+do this check ([helm/helm#32686](https://github.com/helm/helm/pull/32686)). A chart with other bytes
+fails the job. An index entry with no digest adds a notice to the run. A dependency from a `file://`
+or an `oci://` repository has no index, so the render does not check its digest.
 
 The job `Validate` reads no config file of the caller except the ones that the inputs below name.
 Give the paths and the config files of the checks with the inputs.
@@ -586,7 +594,7 @@ linters at the versions of the image tag of its own commit, except the Renovate 
 
 | Linter | Runs | Files | Config file of the caller |
 | --- | --- | --- | --- |
-| [actionlint](https://github.com/rhysd/actionlint) | Always | The workflows of `.github/workflows/`, with shellcheck on the script of each `run` step | `.github/actionlint.yaml` |
+| [actionlint](https://github.com/kjanat/actionlint), the maintained fork of rhysd/actionlint | Always | The workflows of `.github/workflows/`, with shellcheck on the script of each `run` step | `.github/actionlint.yaml` |
 | [shellcheck](https://github.com/koalaman/shellcheck) | Always | Each `*.sh` file that git tracks | `.shellcheckrc` |
 | [zizmor](https://docs.zizmor.sh/), offline | Always | `.github/` | `.github/zizmor.yml` |
 | [yamllint](https://github.com/adrienverge/yamllint) `--strict` | With a yamllint config file | Each `*.yaml` and `*.yml` file that git tracks, less the files that the config ignores | `.yamllint`, `.yamllint.yaml` or `.yamllint.yml` at the root |

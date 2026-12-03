@@ -2,13 +2,17 @@
 # Tests of scripts/k8s-validate.sh. Run it with `tests/test-k8s-validate.sh`. It runs
 # the script with kustomize, helm, yq, kubeconform and trivy.
 #
-# The cases: a test chart renders its one dependency with the values template of its folder; the
-# render writes each object to its own file; the render makes a failed download of a chart or of a
-# repository index again, at most three times; kubeconform accepts a CustomResourceDefinition; a
-# trivy ignore file admits only the findings that it names, on the objects that it names; and the
-# kube-linter exclusion turns off only the checks that it names. The charts and the Kustomize root come from tests/fixtures/, and the test
-# writes the other files, so it needs no file of a consumer. The cases of a failed download use
-# python3 as a chart repository on the loopback address.
+# The cases: a test chart renders its one dependency with the values template of its folder, and
+# the render adds no repository for it; the render writes each object to its own file; the render
+# makes a failed download of a chart or of a repository index again, at most three times; a locked
+# chart with two HTTP repositories renders, also a second time with one repository config; an
+# unreachable repository stops the render; the render compares each downloaded chart with the
+# digest of its repository index, stops at a chart with other bytes, and writes a note for an index
+# entry with no digest; kubeconform accepts a CustomResourceDefinition; a trivy ignore file admits
+# only the findings that it names, on the objects that it names; and the kube-linter exclusion turns
+# off only the checks that it names. The charts and the Kustomize root come from tests/fixtures/,
+# and the test writes the other files, so it needs no file of a consumer. The cases of a download
+# use python3 as chart repositories on the loopback address.
 set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -83,9 +87,13 @@ dependencies:
     repository: file://$fixtures/charts/example
 EOF
 out="$work/test-chart"
-run 0 "a test chart renders" env HELM_CHARTS="$template/test-chart" RENDERED="$out" "$validate" render
+: >"$work/test-chart-repositories.yaml"
+run 0 "a test chart renders" env HELM_REPOSITORY_CONFIG="$work/test-chart-repositories.yaml" \
+  HELM_CHARTS="$template/test-chart" RENDERED="$out" "$validate" render
 expect "a test chart renders its dependency with the values template, as a release of the dependency" \
   "$out/1-helm-example/ConfigMap-example-example.yaml" '.data.url' 'https://template.example.com/'
+expect "the render adds no repository for a dependency with a file repository" \
+  "$work/test-chart-repositories.yaml" '.repositories // [] | length' 0
 
 # A test chart with two dependencies has no one name for the values template.
 yq -i '.dependencies += [.dependencies[0] | .alias = "second"]' "$template/test-chart/Chart.yaml"
@@ -131,13 +139,11 @@ done >"$twice/templates/configmaps.yaml"
 run 1 "two objects with one file stop the render" env HELM_CHARTS="$twice" RENDERED="$work/twice-out" "$validate" render
 says "the render names the file of the two objects" "more than one object with the file ConfigMap-same.yaml"
 
-# A chart repository on the loopback address, which holds the chart tests/fixtures/charts/example.
-# It writes the path of each request to its file requests. Its file failures-tgz or failures-yaml
-# says how many of the next requests for a file with that suffix, a chart or the index, it answers as
-# GitHub answers an expired link of a release asset (#57).
-served="$work/chart-repository/charts"
-mkdir -p "$served"
-cat >"$work/chart-repository/serve.py" <<'EOF'
+# A chart repository on the loopback address serves the charts of its folder STATE/charts. It
+# writes the path of each request to its file STATE/requests. Its file STATE/failures-tgz or
+# STATE/failures-yaml says how many of the next requests for a file with that suffix, a chart or the
+# index, it answers as GitHub answers an expired link of a release asset (#57).
+cat >"$work/serve.py" <<'EOF'
 import functools
 import http.server
 import pathlib
@@ -164,36 +170,72 @@ server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
 (state / "port").write_text(str(server.server_port))
 server.serve_forever()
 EOF
-python3 -I "$work/chart-repository/serve.py" "$work/chart-repository" 2>"$work/chart-repository/log" &
-server=$!
-trap 'kill "$server" 2>/dev/null || true; rm -rf "$work"' EXIT
-for _ in $(seq 100); do
-  [ -s "$work/chart-repository/port" ] && break
-  sleep 0.1
-done
-url="http://127.0.0.1:$(cat "$work/chart-repository/port")"
-helm package "$fixtures/charts/example" --destination "$served" >/dev/null
-helm repo index "$served" --url "$url"
+servers=()
+trap 'kill "${servers[@]}" 2>/dev/null || true; rm -rf "$work"' EXIT
+
+# serve NAME CHART...: package each chart folder CHART into the chart repository $work/NAME, write
+# its index, start it, and set served to its URL.
+serve() {
+  local state="$work/$1" chart
+  shift
+  mkdir -p "$state/charts"
+  python3 -I "$work/serve.py" "$state" 2>"$state/log" &
+  servers+=("$!")
+  for _ in $(seq 100); do
+    [ -s "$state/port" ] && break
+    sleep 0.1
+  done
+  served="http://127.0.0.1:$(cat "$state/port")"
+  for chart in "$@"; do
+    helm package "$chart" --destination "$state/charts" >/dev/null
+  done
+  helm repo index "$state/charts" --url "$served"
+}
+
+# The chart repository of the chart tests/fixtures/charts/example.
+serve chart-repository "$fixtures/charts/example"
+url="$served"
+
+# parent NAME DEPENDENCY...: write a new chart $work/NAME with one dependency of version 0.1.0 for
+# each DEPENDENCY, which is a chart name and a repository URL joined by "@".
+parent() {
+  local chart="$work/$1" dependency
+  shift
+  mkdir -p "$chart/templates"
+  printf 'apiVersion: v2\nname: %s\nversion: 0.1.0\ndependencies:\n' "$(basename "$chart")" >"$chart/Chart.yaml"
+  for dependency in "$@"; do
+    printf '  - name: %s\n    version: 0.1.0\n    repository: %s\n' "${dependency%%@*}" "${dependency#*@}" \
+      >>"$chart/Chart.yaml"
+  done
+  printf '{}\n' >"$chart/values.yaml"
+}
+
+# helm_env NAME COMMAND...: run COMMAND with the empty Helm folders $work/NAME-helm, so no download
+# comes from a cache and no repository of the user changes.
+helm_env() {
+  local home="$work/$1-helm"
+  shift
+  env HELM_CACHE_HOME="$home/cache" HELM_CONFIG_HOME="$home/config" HELM_DATA_HOME="$home/data" "$@"
+}
+
+# render_chart NAME: render the chart $work/NAME into $work/NAME-out, with the Helm folders of NAME.
+render_chart() {
+  helm_env "$1" env HELM_CHARTS="$work/$1" RENDERED="$work/$1-out" "$validate" render
+}
 
 # download NAME SUFFIX FAILURES [LOCK]: render a new chart NAME, whose one dependency comes from the
 # chart repository, which fails the next FAILURES requests for a file with the suffix SUFFIX. LOCK is
-# the Chart.lock of the chart, if it has one. Helm gets empty folders, so no download comes from a
-# cache and no repository of the user changes.
+# the Chart.lock of the chart, if it has one.
 download() {
-  local chart="$work/$1" home="$work/$1-helm"
-  mkdir -p "$chart/templates"
+  parent "$1" "example@$url"
   if [ -n "${4-}" ]; then
-    cp "$4" "$chart/Chart.lock"
+    cp "$4" "$work/$1/Chart.lock"
   fi
-  printf 'apiVersion: v2\nname: %s\nversion: 0.1.0\ndependencies:\n' "$1" >"$chart/Chart.yaml"
-  printf '  - name: example\n    version: 0.1.0\n    repository: %s\n' "$url" >>"$chart/Chart.yaml"
-  printf '{}\n' >"$chart/values.yaml"
   printf '0' >"$work/chart-repository/failures-tgz"
   printf '0' >"$work/chart-repository/failures-yaml"
   printf '%s' "$3" >"$work/chart-repository/failures-$2"
   : >"$work/chart-repository/requests"
-  env HELM_CACHE_HOME="$home/cache" HELM_CONFIG_HOME="$home/config" HELM_DATA_HOME="$home/data" \
-    HELM_CHARTS="$chart" RENDERED="$chart-out" "$validate" render
+  render_chart "$1"
 }
 
 # downloads NAME WANT: the last download case asked the chart repository for the chart WANT times.
@@ -213,6 +255,8 @@ says "the render reports the failed attempt" \
 downloads "the render downloads the chart two times after one failure" 2
 expect "the render has the object of the chart that it downloaded again" \
   "$work/once-out/1-helm-once/ConfigMap-once-example.yaml" '.kind' 'ConfigMap'
+says "the render compares the downloaded chart with the digest of its index" \
+  "$work/once/charts/example-0.1.0.tgz: OK"
 
 run 1 "the render stops when each chart download fails" download always tgz 99
 says "the render shows the status of the failed download" "618 jwt:expired"
@@ -226,6 +270,55 @@ run 0 "the render makes a failed index download of a locked chart again" \
   download locked yaml 1 "$work/once/Chart.lock"
 says "the render shows the status of the failed index download" "index.yaml : 618 jwt:expired"
 downloads "the render downloads the chart of the locked chart one time" 1
+
+# A locked chart with two dependencies from two HTTP repositories (#66): the second repository holds
+# the chart second. helm dependency update writes the Chart.lock with Helm folders of their own,
+# and the test then deletes the downloaded charts, so the render downloads each chart again.
+mkdir -p "$work/second/templates"
+printf 'apiVersion: v2\nname: second\nversion: 0.1.0\n' >"$work/second/Chart.yaml"
+printf '{}\n' >"$work/second/values.yaml"
+printf 'apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: {{ .Release.Name }}-second\n' \
+  >"$work/second/templates/configmap.yaml"
+serve second-repository "$work/second"
+second_url="$served"
+parent pair "example@$url" "second@$second_url"
+helm_env pair-lock helm dependency update "$work/pair" >/dev/null
+rm -rf "$work/pair/charts"
+repositories="$work/pair-helm/config/repositories.yaml"
+run 0 "a locked chart with two HTTP repositories renders" render_chart pair
+expect "the render has the object of the first repository" \
+  "$work/pair-out/1-helm-pair/ConfigMap-pair-example.yaml" '.kind' 'ConfigMap'
+expect "the render has the object of the second repository" \
+  "$work/pair-out/1-helm-pair/ConfigMap-pair-second.yaml" '.kind' 'ConfigMap'
+says "the render compares the chart of the second repository with the digest of its index" \
+  "$work/pair/charts/second-0.1.0.tgz: OK"
+expect "the render adds each HTTP repository of the chart" "$repositories" \
+  '[.repositories[].url] | sort | join(" ")' "$(printf '%s\n' "$url" "$second_url" | LC_ALL=C sort | paste -sd ' ')"
+rm -rf "$work/pair/charts"
+run 0 "a second render with one repository configuration passes" render_chart pair
+expect "the second render keeps one entry for each repository" "$repositories" '.repositories | length' 2
+
+parent unreachable "example@http://localhost:1"
+run 1 "an unreachable repository stops the render" render_chart unreachable
+says "the render names the URL of the unreachable repository" "http://localhost:1"
+
+# A chart repository whose archive of the chart example has other bytes than the digest of its
+# index (#65): after the index, the test packages the chart again with another description. helm
+# dependency build does not compare the two.
+cp -R "$fixtures/charts/example" "$work/changed"
+serve changed-repository "$work/changed"
+changed_url="$served"
+yq -i '.description = "The chart example with other bytes."' "$work/changed/Chart.yaml"
+helm package "$work/changed" --destination "$work/changed-repository/charts" >/dev/null
+parent changed-bytes "example@$changed_url"
+run 1 "a chart with other bytes than the digest of its index stops the render" render_chart changed-bytes
+says "the render names the chart with other bytes" "$work/changed-bytes/charts/example-0.1.0.tgz: FAILED"
+
+yq -i 'del(.entries[][].digest)' "$work/changed-repository/charts/index.yaml"
+parent no-digest "example@$changed_url"
+run 0 "a chart whose index entry has no digest renders" render_chart no-digest
+says "the render writes a note for an index entry with no digest" \
+  "note: $work/no-digest: the index of $changed_url has no digest of example 0.1.0"
 
 # kubeconform finds the schema of a CustomResourceDefinition.
 mkdir -p "$work/crd"
