@@ -1,0 +1,23 @@
+# Design
+
+## Decisions
+
+- **Move the check of each of the five answers from `copier.yml` into the template file that uses it.**: `copier.yml:59:# validator: Copier 9.19.1 discards a stored answer that a validator refuses and takes the default,` states the defect, so only the template file sees a refused value.
+- **Stop the render with the filter `mandatory` of an undefined value, as `templates/repository/.github/workflows/release.yml.jinja` does for `release_publish_permissions`.**: `templates/repository/.github/workflows/release.yml.jinja:37:{%- set refused = "The answer release_publish_permissions " %}` fails the render with the message, and Copier runs the template without `--trust`.
+- **Guard the five answers that hold a `validator`: `scopes`, `code_owner`, `scope_descriptions`, `extra_labels` and `required_checks`.**: `read_file` of `copier.yml` shows the five keys at `copier.yml:80: validator: >-`, `copier.yml:92: validator: >-`, `copier.yml:104: validator: >-`, `copier.yml:125: validator: >-` and `copier.yml:156: validator: >-`, and each one can remove content of the render with no error today.
+- **Keep the answer `release_publish_permissions` as it is.**: `templates/repository/.github/workflows/release.yml.jinja:37:{%- set refused = "The answer release_publish_permissions " %}` already holds its guard, and its question holds no `validator` key.
+- **Write the cases first in the group that adds the guards, and prove each refusal with `copier copy`, `copier recopy` and `copier update`.**: `tests/test-repository-template.sh:368:if copier recopy --quiet --skip-answered --defaults --overwrite --vcs-ref v1.1.0` shows that only a render gives the exit code of the command.
+- **Add the case `accepted answers still render` to the same group, with the added requirement `An accepted answer still renders`.**: The criterion of the issue states "The template MUST render each answer that it accepts, as it does today.", and the case asserts exit 0 and each kept value after the guards land.
+- **Prove each group with the manual check `tests/test-repository-template.sh` in the devtools image, and with no command of the job pod.**: The runner capabilities list `copier` as `NOT_IN_RUNNER`, and `list_files` of the root shows no `pyproject.toml`, so `uv run devops` cannot run here.
+- **Write the living spec from the delta of the change folder, and change no file under `openspec/specs/`.**: `openspec archive` writes the living spec of `template-file-owners` after the merge, and the change folder holds the delta.
+
+## Rejected alternatives
+
+- **Keep the `validator` of a question and add a guard to its template file.**: `copier.yml:59:# validator: Copier 9.19.1 discards a stored answer that a validator refuses and takes the default,` — Copier deletes the refused value before the render, so the guard sees the default.
+- **Add a `_tasks` hook that checks the answers.**: `copier.yml:6:template has no _tasks and no _jinja_extensions, so Copier runs it without --trust.` — a task runs only with `--trust`.
+- **Guard only the answer `required_checks`.**: `read_file` of `copier.yml` shows five `validator` keys at `copier.yml:80: validator: >-`, `copier.yml:92: validator: >-`, `copier.yml:104: validator: >-`, `copier.yml:125: validator: >-` and `copier.yml:156: validator: >-`, so four answers would keep the defect.
+- **Add a guard to `release_publish_permissions` too.**: `templates/repository/.github/workflows/release.yml.jinja:37:{%- set refused = "The answer release_publish_permissions " %}` already holds the guard, and the question holds no `validator` key.
+- **Rely on the message of the question validator of Copier.**: The Reproduction of the issue gives exit code 0 and `required_checks: ''` for a stored answer that the question validator refuses.
+- **Check the new behavior with a live run after the merge.**: `tests/test-repository-template.sh:557:if copier copy --quiet --defaults --vcs-ref HEAD` renders the working tree with no network, so the case is offline and deterministic.
+- **Put the new cases in a group of their own after the group that adds the guards.**: AGENTS.md rule 3, "Write the test before the code", and `openspec/changes/archive/2026-12-01-48-publish-call/tasks.md:7:- [x] 1.1 Add the cases to` — the cases of a change go first, in the group that changes the render.
+- **Leave the accepted answers out of the delta and out of the cases.**: The criterion of the issue, "The template MUST render each answer that it accepts, as it does today.", and the added requirement `An accepted answer still renders`; group 1 adds the case that asserts exit 0 and each kept value.
