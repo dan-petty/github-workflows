@@ -105,9 +105,12 @@ jobs:
           fi
           credentials="the variable RELEASE_APP_CLIENT_ID and the secret RELEASE_APP_PRIVATE_KEY"
           if [ -n "$missing" ]; then
-            message="The environment release of $GITHUB_REPOSITORY has $missing. A repository admin adds"
-            message="$message $credentials of the release App to the environment release, and then"
-            message="$message runs this job again."
+            message="The environment release of $GITHUB_REPOSITORY has $missing. An agent runs devops"
+            message="$message repos onboard $GITHUB_REPOSITORY --confirm --only 5,6, which writes"
+            message="$message $credentials from the stored values and prints 0 characters of the key."
+            message="$message Then it runs this job again, at most 2 times, and a second agent checks"
+            message="$message the log of that run in one comment. A key that is not stored stays with a"
+            message="$message person, because GitHub makes a new App key only after the login of a person."
             echo "::error title=Release credentials missing::$message"
             printf '> [!CAUTION]\n> %s\n' "$message" >>"$GITHUB_STEP_SUMMARY"
             exit 1

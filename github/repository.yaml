@@ -2,7 +2,11 @@
 # `devops repos onboard --all --plan` shows each difference. Each key is the request body of one
 # endpoint of the GitHub REST API, with the field names of that body. The schema of the file is
 # templates/github-repository.schema.json of this repository. This repository is the template
-# source, not a render of it, so a person keeps this file (templates/README.md, "Owners").
+# source, not a render of it, so an agent keeps this file by pull request, not Copier
+# (templates/README.md, "Owners"). After the merge, the agent runs `devops repos onboard
+# dan-petty/github-workflows --plan` once. A second agent compares each difference with the pull
+# request in one comment; on a difference that the pull request does not explain, the first agent
+# stops and comments the evidence.
 
 # PATCH /repos/{owner}/{repo}. Squash is the only merge method. The squash commit gets the title and
 # the body of the pull request, so the pull request title is the Conventional Commit that

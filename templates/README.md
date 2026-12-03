@@ -30,7 +30,7 @@ copier copy --vcs-ref vX.Y.Z --data scopes=api,worker https://github.com/dan-pet
 | `scopes` | empty | The Conventional Commit scopes of the repository, separated by commas. Each scope gets a label `scope/<scope>`, and the title check accepts it. The template always adds `ci`, `deps` and `docs`, and the title check also accepts `main` and `spec`. The render fails for a scope that is not a lowercase name and for the scope `main` of the release pull request, with a message that names the answer `scopes`, also when `.copier-answers.yml` holds the value. |
 | `code_owner` | `@dan-petty` | The code owner of each file in `.github/CODEOWNERS`. The render fails for a value that is not a GitHub user or team, such as `@dan-petty`, with a message that names the answer `code_owner`, also when `.copier-answers.yml` holds the value. |
 | `scope_descriptions` | `{}` | The description of a `scope/<scope>` label, by scope, as a YAML mapping, such as `{api: "The HTTP API in api/"}`. A scope with no description gets "The area `<scope>` of this repository", and `ci`, `deps` and `docs` get the description of the template. The render fails for a scope that is not `ci`, `deps`, `docs` or a scope of `scopes`, and for a description that is not a text of 1 to 100 characters with no `"` or `\`, with a message that names the answer `scope_descriptions`, also when `.copier-answers.yml` holds the value. |
-| `extra_labels` | `{}` | The labels of the repository that are not scopes, such as a label that a workflow of the repository applies, by name, each with its color and description, as a YAML mapping, such as `{needs-review: {color: "D93F0B", description: "A change that a person must review"}}`. The template writes them into `.github/labels.yml` after its own labels, in the order of the answer. The render fails for a name of a label of the template in any case (`scope/*` comes from `scopes`, `autorelease:*` from release-please), one name twice with another letter case (GitHub ignores the letter case), a name that is not a text of 1 to 50 characters with no `"` or `\`, a label with a key other than `color` and `description`, a color that is not a text of six hexadecimal digits (write `"123456"` in quotes: with no quotes YAML reads a number), and a description that is not a text of 1 to 100 characters with no `"` or `\`, with a message that names the answer `extra_labels`, also when `.copier-answers.yml` holds the value. |
+| `extra_labels` | `{}` | The labels of the repository that are not scopes, such as a label that a workflow of the repository applies, by name, each with its color and description, as a YAML mapping, such as `{needs-review: {color: "D93F0B", description: "A change that waits for a review"}}`. The template writes them into `.github/labels.yml` after its own labels, in the order of the answer. The render fails for a name of a label of the template in any case (`scope/*` comes from `scopes`, `autorelease:*` from release-please), one name twice with another letter case (GitHub ignores the letter case), a name that is not a text of 1 to 50 characters with no `"` or `\`, a label with a key other than `color` and `description`, a color that is not a text of six hexadecimal digits (write `"123456"` in quotes: with no quotes YAML reads a number), and a description that is not a text of 1 to 100 characters with no `"` or `\`, with a message that names the answer `extra_labels`, also when `.copier-answers.yml` holds the value. |
 | `required_checks` | empty | The checks of the workflows of the repository that each pull request into `main` must pass, separated by commas, such as `K8s,Lint`. The ruleset `main` of `github/repository.yaml` requires each of them and the title check `PR title / Semantic PR title` of `.github/workflows/pr-title.yml`, from GitHub Actions (integration `15368`). The render fails for a name with a character other than a letter, a digit, a space or `._/()-`, with a message that names the answer `required_checks`, also when `.copier-answers.yml` holds the value. |
 | `code_coverage` | `false` | Gate pull requests with a `code_coverage` rule in the ruleset `main` of `github/repository.yaml`, with `minimum_coverage: 80`. The default is `false`. Answer `true` for a repository that reports coverage. |
 | `template_ref` | the tag that Copier renders | Copier does not ask it and does not write it into `.copier-answers.yml`. The default is `_commit`, the tag in the comment of each caller of a reusable workflow. The caller pins `_copier_conf.vcs_ref_hash`, the commit of that tag ("Files"). |
@@ -49,7 +49,7 @@ copier copy --vcs-ref vX.Y.Z --data scopes=api,worker https://github.com/dan-pet
 | `version.txt` | With the release type `simple`: the version that release-please writes. |
 | `.pre-commit-config.yaml` | The hooks of `pre-commit-hooks`: no commit on `main`, the syntax of the YAML, JSON and TOML files, no private key, no large file, no conflict marker, and LF line endings with no trailing whitespace. Renovate updates `rev` in the template of this repository. |
 | `github/repository.yaml` | The settings baseline ("Settings baseline"). |
-| `openspec/config.yaml` | The OpenSpec config, with the schema `spec-driven`. The file tells devops-cli that the repository plans each roadmap item as an OpenSpec change. Its rules are those of the jobs of devops-cli, and its context holds no fact of the repository: a person writes the first line, which tells what the repository makes. |
+| `openspec/config.yaml` | The OpenSpec config, with the schema `spec-driven`. The file tells devops-cli that the repository plans each roadmap item as an OpenSpec change. Its rules are those of the jobs of devops-cli, and its context holds no fact of the repository. An agent writes the first line, which tells what the repository makes, from README.md in at most 300 characters. A second agent compares the line with README.md in one comment; after 2 failed retries the first agent stops and comments the evidence. |
 | `openspec/specs/.gitkeep`, `openspec/changes/archive/.gitkeep` | Empty files that keep the folders of the specs and of the archived changes, as `openspec init` writes them. Git keeps no empty folder, and the OpenSpec row of `devops repos onboard` reads `openspec/specs/` on the default branch. |
 | `.devops/project.toml` | The project profile of devops-cli, with no key: a new repository has no fact that the detection of devops-cli does not find. devops-cli owns its keys. |
 
@@ -174,16 +174,19 @@ repository with the label `needs-review` of its own workflow keeps it with:
 extra_labels:
   needs-review:
     color: "D93F0B"
-    description: "A change that a person must review"
+    description: "A change that waits for a review"
 ```
 
 `copier recopy` renders the tag over the repository with no 3-way merge, so the result has no
 conflict. It keeps each file of `_skip_if_exists`. Then Renovate gives each new release with
 `copier update`.
 
-This repository is the template source, not a render of it: it has no `.copier-answers.yml`, and a
-person keeps its own copies of the template files. Its callers call the workflows of the same
-commit (README.md, "Releases").
+This repository is the template source, not a render of it: it has no `.copier-answers.yml`. An
+agent keeps its own copies of the template files by pull request, not Copier: `openspec/config.yaml`,
+`.github/labels.yml` and `github/repository.yaml`. The pull request that changes a rule of a template
+file changes the same rule in its copy. A second agent compares the 2 files in one comment; after 2
+failed retries the first agent stops and comments the evidence. The callers of this repository call
+the workflows of the same commit (README.md, "Releases").
 
 ## Settings baseline
 
