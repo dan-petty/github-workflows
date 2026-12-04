@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.8.15](https://github.com/dan-petty/github-workflows/compare/v0.8.14...v0.8.15) (2026-12-04)
+
+
+### Bug Fixes
+
+* **deps:** update dan-petty/devtools Docker digest to 6b82876 ([#163](https://github.com/dan-petty/github-workflows/issues/163)) ([5b62f66](https://github.com/dan-petty/github-workflows/commit/5b62f668b226163b5da6feedbc242685b9e2fb43))
+
 ## [0.8.14](https://github.com/dan-petty/github-workflows/compare/v0.8.13...v0.8.14) (2026-12-04)
 
 
