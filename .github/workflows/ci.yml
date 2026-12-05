@@ -76,6 +76,7 @@ jobs:
           - copier.yml
           - templates/**
           - tests/test-repository-template.sh
+          - tests/test-release-hold.sh
         private-data:
           - *tools
           - .gitleaks.toml
@@ -381,6 +382,13 @@ jobs:
       - name: Render and check the template with each answer set
         timeout-minutes: 6
         run: tests/test-repository-template.sh
+
+      # The test runs the script of the step Enable auto-merge on the release pull request with a stub
+      # gh on PATH, so it checks the held and the unheld case of the label hold-release
+      # (tests/test-release-hold.sh).
+      - name: Test the auto-merge step of the release workflow
+        timeout-minutes: 2
+        run: tests/test-release-hold.sh
 
   # The one check of this workflow that the ruleset of github/repository.yaml requires. It always
   # reports, and it fails when a needed job failed or was cancelled. Add each new check job to
