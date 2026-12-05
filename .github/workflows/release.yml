@@ -4,7 +4,9 @@ name: Release
 # (README.md, "Releases"). On each push to main it opens or updates one release pull request, which
 # holds the next version in the files of the release-please config of the caller, and the new entry
 # of CHANGELOG.md. The workflow turns on auto-merge on the release pull request, and GitHub merges
-# it when its required checks pass. The next run creates the tag vX.Y.Z and its GitHub release.
+# it when its required checks pass. A release pull request with the label hold-release gets no
+# auto-merge, and the step turns auto-merge off when it is on, so a person holds the release. The
+# next run creates the tag vX.Y.Z and its GitHub release.
 # Another repository calls the workflow at the commit <sha> of a release tag of this repository, with
 # the tag in a comment, and the copier update of the repository template moves both (README.md,
 # "Call the reusable workflows"):
@@ -147,7 +149,10 @@ jobs:
 
       # Turn on auto-merge on each release pull request with the release App token.
       # GitHub merges it when its required checks pass. The App token merges so that the push event
-      # of the merge commit starts the release workflow to create the tag and release.
+      # of the merge commit starts the release workflow to create the tag and release. A person holds
+      # a release with the label hold-release: the step reads the live labels and the auto-merge
+      # state of each pull request, runs no --auto for a held pull request, and turns auto-merge off
+      # when it is on. A pull request without the label keeps auto-merge.
       - name: Enable auto-merge on the release pull request
         if: >-
           steps.release.outputs.releases_created != 'true' &&
@@ -163,7 +168,14 @@ jobs:
             numbers=$(echo "$RELEASE_PR" | jq -r '.number // empty' 2>/dev/null || true)
           fi
           for num in $numbers; do
-            gh pr merge "$num" --repo "$REPOSITORY" --auto --squash
+            pull_json=$(gh pr view "$num" --repo "$REPOSITORY" --json labels,autoMergeRequest)
+            if jq -e '[.labels[]?.name] | index("hold-release") != null' <<<"$pull_json" >/dev/null; then
+              if jq -e '.autoMergeRequest != null' <<<"$pull_json" >/dev/null; then
+                gh pr merge "$num" --repo "$REPOSITORY" --disable-auto
+              fi
+            else
+              gh pr merge "$num" --repo "$REPOSITORY" --auto --squash
+            fi
           done
 
       # Request review on each release pull request even on private Free repositories or repositories

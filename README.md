@@ -53,10 +53,11 @@ push to `main`, `.github/workflows/release-caller.yml` calls the reusable workfl
 the same commit ("Call the reusable workflows"), which opens or updates one release pull request.
 It holds the next version in `version.txt` and `.release-please-manifest.json`, and the new entry
 of `CHANGELOG.md`. The workflow turns on auto-merge and requests review (`dan-petty` by default) on
-the release pull request, and GitHub merges it when its required checks pass; a person can also
-merge it. The next run of release-please creates the tag `vX.Y.Z` and its GitHub release. With the
-repository setting *immutable releases*, nobody can move or delete a published tag, so a pin
-always gets the same content.
+the release pull request, and GitHub merges it when its required checks pass. A release pull request
+with the label `hold-release` gets no auto-merge ("`release.yml`"); a person can also merge it. The
+next run of release-please creates the tag `vX.Y.Z` and its GitHub release. With the repository
+setting *immutable releases*, nobody can move or delete a published tag, so a pin always gets the
+same content.
 
 The tags are root tags `vX.Y.Z` (`include-component-in-tag: false` of
 `release-please-config.json`). Copier sorts the tags of a template with PEP 440, and the copier
@@ -549,6 +550,16 @@ environment does not hold the variable or the secret, the first step stops the j
 that names each missing credential. Keep the key only in the environment `release`: the workflows
 of each branch can read a repository secret.
 
+The job turns on auto-merge on each release pull request, so GitHub merges it when its required
+checks pass. A release pull request with the label `hold-release` gets no auto-merge. The step
+`Enable auto-merge on the release pull request` reads the live labels and the auto-merge state of
+each release pull request with
+`gh pr view <number> --repo <repository> --json labels,autoMergeRequest`.
+For a pull request with the label, the step runs no `gh pr merge --auto`, and it runs
+`gh pr merge <number> --disable-auto` when auto-merge is on. So a push to `main` leaves auto-merge
+off on a held release pull request, and the release waits for a person who removes the label. A
+caller that does not use the label sees no change.
+
 ```yaml
 on:
   push:
@@ -764,7 +775,7 @@ To run a job locally, run its command from the repository root in the devtools i
 | kube-linter config | `tests/test-kube-linter-config.sh` |
 | K8s script | `tests/test-k8s-validate.sh` and `tests/test-k8s-validate-trivy.sh` |
 | Workflows / Lint | `actionlint`, `git ls-files -z '*.sh' \| xargs -0 -r shellcheck`, `zizmor --offline .github/` and `git ls-files -z '*.yaml' '*.yml' \| xargs -0 -r yamllint --strict`. The Renovate validator runs only in CI, as the action of `lint.yml`. |
-| Repository template | `tests/test-repository-template.sh` ([templates/README.md](templates/README.md#test)) |
+| Repository template | `tests/test-repository-template.sh` ([templates/README.md](templates/README.md#test)) and `tests/test-release-hold.sh` |
 
 ## Private-data guard
 
