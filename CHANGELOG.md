@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.8.17](https://github.com/dan-petty/github-workflows/compare/v0.8.16...v0.8.17) (2026-12-05)
+
+
+### Bug Fixes
+
+* **ci:** keep auto-merge off on a held release pull request ([#173](https://github.com/dan-petty/github-workflows/issues/173)) ([38c177b](https://github.com/dan-petty/github-workflows/commit/38c177bc4903864183299f93a66bdefec8c042b3))
+
 ## [0.8.16](https://github.com/dan-petty/github-workflows/compare/v0.8.15...v0.8.16) (2026-12-04)
 
 
