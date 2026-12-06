@@ -244,6 +244,8 @@ scopes. `--vcs-ref HEAD` renders the working tree, also the changes that are not
 checks the rendered files:
 
 - the set of files of the answer set, and no file with the suffix `.jinja`,
+- the header comment of the labels template: the answer `scopes`, the labels `scope/*` and that the
+  PR title check reads no labels file,
 - `actionlint` on the workflows, `yamllint --strict` with `.yamllint.yaml` on each YAML file,
   `tomllib` on `.devops/project.toml`, `pre-commit validate-config` on `.pre-commit-config.yaml`,
   the schema `spec-driven` of `openspec/config.yaml`, and the empty `.gitkeep` files of

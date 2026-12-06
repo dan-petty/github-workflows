@@ -6,6 +6,8 @@
 # changes that are not committed. Then it checks the rendered files:
 #   - the set of files: the release files only when the release flow is on, version.txt only for
 #     the release type simple, and no file with the suffix .jinja,
+#   - the header comment of the labels template: the answer scopes, the labels scope/* and that the
+#     title check reads no labels file,
 #   - actionlint on the workflows, yamllint --strict on each YAML file, tomllib on
 #     .devops/project.toml, pre-commit validate-config, the schema spec-driven of
 #     openspec/config.yaml, and the empty .gitkeep files of openspec/specs/ and
@@ -157,6 +159,13 @@ labels() {
   yq -r '[.[].name] | join(" ")' "$work/$1/.github/labels.yml"
 }
 
+# header FILE: the header comment of the template file templates/repository/FILE, on one line, with
+# the marker "# " removed. The title check reads no labels file: the answer scopes gives the scope/*
+# labels and the scopes of the title caller.
+header() {
+  sed -n '/^[^#]/q; s/^# \{0,1\}//; p' "$root/templates/repository/$1" | tr '\n' ' '
+}
+
 # required NAME: the required checks of the ruleset main of $work/NAME, separated by commas.
 required() {
   yq -r '[.rulesets[0].rules[] | select(.type == "required_status_checks")
@@ -195,6 +204,15 @@ render defaults
 validate defaults
 expect "defaults: files" "$(printf '%s\n' "$common" | LC_ALL=C sort)" "$(files "$work/defaults")"
 expect "defaults: labels" "scope/ci scope/deps scope/docs" "$(labels defaults)"
+
+# The header of the labels template names the answer scopes, the labels scope/* and the title check
+# that reads no labels file (#143).
+for text in "answer \`scopes\`" 'scope/*' 'no labels file'; do
+  expect "labels template header: $text" "1" \
+    "$(header .github/labels.yml.jinja | grep -c -F -- "$text" || true)"
+done
+expect "labels template header: no sentence that the check accepts the scope of a label of the file" "" \
+  "$(header .github/labels.yml.jinja | grep -o -F 'PR title check accepts the scope of' || true)"
 expect "defaults: no environment" "0" \
   "$(yq -r '.environments // [] | length' "$work/defaults/github/repository.yaml")"
 expect "defaults: the reusable PR title workflow" \
