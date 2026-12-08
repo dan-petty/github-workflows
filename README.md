@@ -791,6 +791,15 @@ This repository holds the one copy of the script, the rules and their test. Anot
 them with the workflow `private-data.yml` ("private-data.yml") and with the pre-commit hook
 `private-data-guard` ("Pre-commit hooks"), and `ci.yml` calls the same workflow.
 
+The rule `local-network-name` refuses a name that ends in `.lan` or `.local` in each file except the
+source code files that the rule `local-network-name-code` scans: `.py`, `.pyi`, `.js`, `.jsx`,
+`.mjs`, `.cjs`, `.ts`, `.tsx`, `.go`, `.rs`, `.rb`, `.java`, `.kt`, `.cs`, `.php` and `.swift`. That
+rule refuses the name only when a quote, `//` or `@` directly precedes it, so an attribute whose last
+name is `local`, such as a module attribute or an enum member, passes, and a host name in a string, a
+URL or an address still fails. The limit: in a source code file, a host name in a comment or a
+docstring that no quote, `//` or `@` directly precedes passes, so a review reads a new host name that
+such a comment holds.
+
 The guard also refuses each domain of the environment variable `PRIVATE_DOMAINS` (one domain on
 each line) and each subdomain of it. gitleaks takes no rule from an environment variable, so the
 script writes this one rule into a temporary copy of the config. In CI, the value comes from the
