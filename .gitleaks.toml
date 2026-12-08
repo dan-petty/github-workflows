@@ -6,7 +6,8 @@
 # extends it ([extend] path). When the environment variable PRIVATE_DOMAINS is set, the script adds
 # the rule private-domain at run time, so no file holds a real domain.
 # tests/test-private-data-scan.sh holds a case for each rule and each allowlist entry of a rule. The
-# path allowlist below skips only tool output and the checkout of the guard.
+# path allowlists below skip only tool output, the checkout of the guard, and the source code files
+# that the rule local-network-name-code scans in place of the rule local-network-name.
 #
 # The default rules of gitleaks find the known secret formats. The rules below find private data.
 # A rule takes the value in its group 1, and an allowlist of the rule compares that value. The
@@ -61,6 +62,24 @@ secretGroup = 1
 id = "local-network-name"
 description = "A host name of a local network: a name that ends in .lan or .local"
 regex = '''(?i)(?:^|[^a-z0-9_.-])((?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+(?:lan|local))(?:[^a-z0-9_.-]|\.[^a-z0-9]|\.$|$)'''
+secretGroup = 1
+
+[[rules.allowlists]]
+description = """A source code file, which the rule local-network-name-code scans instead: the text of \
+a program holds an attribute that ends in lan or local, such as a module attribute or an enum member"""
+paths = ['''(?i)\.(?:py|pyi|js|jsx|mjs|cjs|ts|tsx|go|rs|rb|java|kt|cs|php|swift)$''']
+
+[[rules.allowlists]]
+description = "The default DNS domain of a Kubernetes cluster, which names no local network"
+regexes = ['''(?i)(?:^|\.)cluster\.local$''']
+
+[[rules]]
+id = "local-network-name-code"
+description = """A host name of a local network in a source code file: a name that ends in .lan or \
+.local after a quote, // or @. A host name in a comment or a docstring that no such character \
+precedes passes, because the rule local-network-name skips the file"""
+path = '''(?i)\.(?:py|pyi|js|jsx|mjs|cjs|ts|tsx|go|rs|rb|java|kt|cs|php|swift)$'''
+regex = '''(?i)(?:["']|//|@)((?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+(?:lan|local))(?:[^a-z0-9_.-]|\.[^a-z0-9]|\.$|$)'''
 secretGroup = 1
 
 [[rules.allowlists]]

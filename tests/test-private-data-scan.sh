@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
 # Tests of the private-data guard: scripts/private-data-scan.sh with the rules of .gitleaks.toml.
 # Each case writes one temporary file and checks the exit code of `gitleaks dir` on it: 1 when the
-# guard must refuse the file, 0 when it must admit it. The cases of a caller config run in a folder
-# that looks as the checkout of a caller of private-data.yml: the config of the caller, and the
-# shared rules in .workflow-source. The cases build each private value at run time, so this file
-# holds no value that the guard refuses. Run it with `tests/test-private-data-scan.sh`.
+# guard must refuse the file, 0 when it must admit it. A case of source code writes a .py file, which
+# the rule local-network-name-code scans. The cases of a caller config run in a folder that looks as
+# the checkout of a caller of private-data.yml: the config of the caller, and the shared rules in
+# .workflow-source. The cases build each private value at run time, so this file holds no value that
+# the guard refuses. Run it with `tests/test-private-data-scan.sh`.
 set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -23,15 +24,17 @@ ip() {
 dev=dev
 lan=lan
 local_tld=local
+upper_local=LOCAL
 
-# expect WANT NAME CONTENT [DOMAINS]: scan a file that holds CONTENT, with PRIVATE_DOMAINS set to
-# DOMAINS, and compare the exit code with WANT.
+# expect WANT NAME CONTENT [DOMAINS] [FILE]: scan the file FILE of a folder that holds CONTENT, with
+# PRIVATE_DOMAINS set to DOMAINS, and compare the exit code with WANT. FILE is file.txt when the call
+# names none.
 expect() {
-  local want="$1" name="$2" content="$3" domains="${4-}" got=0
+  local want="$1" name="$2" content="$3" domains="${4-}" file="${5:-file.txt}" got=0
   local dir="$work/$name"
   cases=$((cases + 1))
   mkdir -p "$dir"
-  printf '%s\n' "$content" >"$dir/file.txt"
+  printf '%s\n' "$content" >"$dir/$file"
   PRIVATE_DOMAINS="$domains" GITHUB_ACTIONS='' "$scan" dir "$dir" >"$dir.log" 2>&1 || got=$?
   if [ "$got" -eq "$want" ]; then
     echo "ok   $name"
@@ -112,6 +115,21 @@ expect 1 lan-name "host: printer.$lan"
 expect 1 local-name "host: nas.$local_tld."
 expect 0 cluster-local "url: http://web.default.svc.cluster.$local_tld:8080"
 expect 0 local-file-name "file: mise.$local_tld.toml"
+
+# Source code: the rule local-network-name-code refuses a host name of a local network after a quote,
+# // or @, and the rule local-network-name skips the file, so an attribute of the same form passes.
+expect 1 code-local-in-string "host = \"nas.$local_tld\"" "" code.py
+expect 1 code-lan-in-url "url = \"http://printer.$lan:8080/\"" "" code.py
+expect 1 code-local-in-address "mail = \"admin@nas.$local_tld\"" "" code.py
+expect 1 code-local-upper "host = \"NAS.$upper_local\"" "" code.py
+expect 0 code-local-call "threading.$local_tld()" "" code.py
+expect 0 code-local-attribute "self.$local_tld / path" "" code.py
+expect 0 code-local-key "pins.$local_tld:" "" code.py
+expect 0 code-local-version "version.$local_tld" "" code.py
+expect 0 code-local-enum "TrialReason.$upper_local" "" code.py
+expect 0 code-cluster-local "url = \"http://web.default.svc.cluster.$local_tld:8080\"" "" code.py
+expect 0 code-comment "# printer.$lan" "" code.py
+expect_log code-local-in-string "local-network-name-code"
 
 # Device paths.
 expect 1 block-device "device: /$dev/sda"
