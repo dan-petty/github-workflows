@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.8.20](https://github.com/dan-petty/github-workflows/compare/v0.8.19...v0.8.20) (2026-12-07)
+
+
+### Bug Fixes
+
+* **ci:** correct the labels.yml comment about the PR title ([#181](https://github.com/dan-petty/github-workflows/issues/181)) ([dfa3d28](https://github.com/dan-petty/github-workflows/commit/dfa3d282b275009adb042f15ce3afa8d95c50a6d))
+* **deps:** update dan-petty/devtools Docker tag to v1.10.12 ([#179](https://github.com/dan-petty/github-workflows/issues/179)) ([80f013d](https://github.com/dan-petty/github-workflows/commit/80f013d0dca713a18d0257149e199e9c3ae8154d))
+* **deps:** update dan-petty/devtools Docker tag to v1.10.13 ([#190](https://github.com/dan-petty/github-workflows/issues/190)) ([3287f72](https://github.com/dan-petty/github-workflows/commit/3287f7241828cecccb9d6f7d59954c2ce8ea7ecd))
+* **deps:** update dan-petty/devtools Docker tag to v1.10.14 ([#191](https://github.com/dan-petty/github-workflows/issues/191)) ([c6158af](https://github.com/dan-petty/github-workflows/commit/c6158af5bdd96431b115d93cca58c5481b483681))
+
 ## [0.8.19](https://github.com/dan-petty/github-workflows/compare/v0.8.18...v0.8.19) (2026-12-06)
 
 
