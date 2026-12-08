@@ -1,10 +1,10 @@
 # github-workflows
 
-The reusable GitHub Actions workflows and the Copier repository template of the repositories of
-dan-petty, and the checks that test them. A repository renders the template once, and the template
-writes the callers of the workflows. The workflows and the template have one release stream: a
-release tag `vX.Y.Z` of this repository is a release of both. The shared Renovate presets stay in
-[dan-petty/infra](https://github.com/dan-petty/infra) (`renovate/`).
+The reusable GitHub Actions workflows, the Copier repository template, and the shared Renovate
+presets of the repositories of dan-petty, and the checks that test them. A repository renders the
+template once, and the template writes the callers of the workflows. The workflows and the template
+have one release stream: a release tag `vX.Y.Z` of this repository is a release of both. The shared
+Renovate presets live in [`renovate/`](renovate/README.md).
 
 ## The repository holds no private data
 
@@ -23,6 +23,7 @@ each of these values ("Private-data guard").
 | `.kube-linter.yaml` | The shared kube-linter config of `k8s-validate.yml`. |
 | `.gitleaks.toml` | The shared rules of the private-data guard ("Private-data guard"). |
 | `.pre-commit-hooks.yaml` | The pre-commit hook of the private-data guard ("Pre-commit hooks"). |
+| `renovate/` | The shared Renovate presets (`base.json`, `k8s.json`) that other repositories extend ([renovate/README.md](renovate/README.md)). |
 | `copier.yml`, `templates/` | The Copier template of a new repository (`templates/repository/`) and the schema of its settings baseline ([templates/README.md](templates/README.md)). |
 | `tests/` | The test of each script, of the steps and the output of `changes.yml` and of the template. `tests/fixtures/` holds the Kustomize root, the Helm chart and the repository checks that CI gives to `k8s-validate.yml`, the Ansible collection that CI gives to `ansible.yml`, and the OpenTofu module that CI gives to `opentofu.yml`. |
 | `openspec/` | The specs of the workflows and of the template, and the archived changes. |
@@ -43,7 +44,7 @@ Renovate reads, also for an annotated tag.
 Each pin has one owner. The template renders the callers `.github/workflows/pr-title.yml` and
 `.github/workflows/release.yml` of a repository at the commit of the tag that it renders, so the
 copier update of the template moves these pins, and Renovate leaves them alone (a package rule of
-the `renovate/base.json` preset of dan-petty/infra). Renovate moves each other pin, such as a
+the `renovate/base.json` preset of this repository). Renovate moves each other pin, such as a
 caller of `k8s-validate.yml`.
 
 ## Releases
@@ -82,10 +83,12 @@ change. Before `v1.0.0`, Renovate reads its release as a minor update, so it can
 with other updates, and the caller must follow the change in that pull request. A change of a
 document or of a test only is not a release: its type is `docs` or `test`.
 
-The shared Renovate preset of dan-petty/infra gives an update the prefix `chore(deps)`, which makes
+The shared Renovate preset (`renovate/base.json`) gives an update the prefix `chore(deps)`, which makes
 no release. A caller runs the actions and the devtools image of its release tag, so
 `.github/renovate.json` gives each update of `.github/workflows/**`, `templates/` and
-`.pre-commit-config.yaml` the prefix `fix(deps)`, which makes a patch release:
+`.pre-commit-config.yaml` the prefix `fix(deps)`, which makes a patch release. Non-security
+updates of `ghcr.io/dan-petty/devtools` batch weekly on Monday (aligned with Copier) so daily
+image rebuilds do not trigger daily release cascades:
 
 | Update of Renovate | Prefix | Branch |
 | --- | --- | --- |

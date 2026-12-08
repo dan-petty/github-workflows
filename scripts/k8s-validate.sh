@@ -137,16 +137,24 @@ add_repositories() {
   done < <(yq '.dependencies[] | [.name, .repository // ""] | @tsv' "$1/Chart.yaml")
 }
 
-# dependency_build CHART: add_repositories and helm dependency build of CHART, with three attempts,
-# 5 s apart. github.com can send a signed link of a release asset that has expired, which the
-# download answers with 618 jwt:expired, and a later request gets a new link. helm has no option
-# that tries a download again (#57). Each attempt adds the repositories again, so a failed index
-# download of an add gets a new attempt too. helm moves the downloaded charts into CHART only when
-# each download passed.
+# dependency_build CHART: add_repositories and download the dependencies of CHART, with three
+# attempts, 5 s apart. Locked charts (with a committed Chart.lock) run `helm dependency build`.
+# Floating charts (no Chart.lock, e.g. an infra test-chart with version "*") run
+# `helm dependency update --skip-refresh` so CI validates against the latest upstream chart without
+# pinning versions in git. Sets `generated_lock=1` when it wrote a temporary Chart.lock so the
+# caller removes it after `check_digests`.
 dependency_build() {
-  local chart="$1" attempt
+  local chart="$1" attempt had_lock=0 deps=0
+  generated_lock=0
+  [ -f "$chart/Chart.lock" ] && had_lock=1
+  deps="$(yq '.dependencies // [] | length' "$chart/Chart.yaml")"
   for attempt in 1 2 3; do
-    if add_repositories "$chart" && helm dependency build "$chart"; then
+    if [ "$had_lock" -eq 0 ] && [ "$deps" -gt 0 ]; then
+      if add_repositories "$chart" && helm dependency update --skip-refresh "$chart"; then
+        generated_lock=1
+        return 0
+      fi
+    elif add_repositories "$chart" && helm dependency build "$chart"; then
       return 0
     fi
     if [ "$attempt" -lt 3 ]; then
@@ -204,8 +212,12 @@ render() {
     write_objects "$work/render.yaml" "$RENDERED/$n-kustomize-$(basename "$root")"
   done
   for chart in "${charts[@]}"; do
+    local generated_lock=0
     dependency_build "$chart"
     check_digests "$chart"
+    if [ "$generated_lock" -eq 1 ]; then
+      rm -f "$chart/Chart.lock"
+    fi
     chart_inputs "$chart"
     mapfile -t values < <(find "$chart/ci" -maxdepth 1 -name '*-values.yaml' 2>/dev/null | sort)
     if [ "${#values[@]}" -eq 0 ]; then

@@ -1,8 +1,8 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "description": "Renovate opens the dependency update pull requests of this repository with the shared preset of dan-petty/infra: the schedule, the groups, the labels and the automerge of each update after all checks pass. This repository is the template source, not a render of it, so it has no copier update. config:recommended ignores each tests/ folder, but the tests of this repository are checks that CI runs, so Renovate updates them too.",
+  "description": "Renovate opens the dependency update pull requests of this repository with its local shared preset (renovate/base.json): the groups, the labels, and the automerge of each update after all checks pass. This repository is the template source, not a render of it, so it has no copier update. config:recommended ignores each tests/ folder, but the tests of this repository are checks that CI runs, so Renovate updates them too.",
   "extends": [
-    "github>dan-petty/infra//renovate/base"
+    "local>dan-petty/github-workflows//renovate/base"
   ],
   "packageRules": [
     {
@@ -14,6 +14,17 @@
         ".github/workflows/**"
       ],
       "commitMessagePrefix": "fix(deps):"
+    },
+    {
+      "description": "devtools rebuilds daily on Debian sid; batch non-security devtools tag and digest updates weekly on Monday (aligned with Copier) on one branch so daily rebuilds do not cut daily github-workflows releases across all consumer repositories (#196).",
+      "matchPackageNames": [
+        "ghcr.io/dan-petty/devtools"
+      ],
+      "groupName": "devtools",
+      "separateMinorPatch": false,
+      "schedule": [
+        "* * * * 1"
+      ]
     },
     {
       "description": "The same release for each pin of the repository template and the shared root pre-commit hooks, so an update of pre-commit-hooks opens one pull request across templates/ and the root.",

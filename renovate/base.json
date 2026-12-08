@@ -1,0 +1,240 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "description": "The shared Renovate preset of the repositories of dan-petty: the groups, the labels, the reviewers, the commit messages, the vulnerability alerts and the automerge of each update after all checks pass. A repository extends it with github>dan-petty/github-workflows//renovate/base. A repository with Kubernetes manifests under k8s/ also extends github>dan-petty/github-workflows//renovate/k8s.",
+  "extends": [
+    "config:recommended"
+  ],
+  "timezone": "UTC",
+  "separateMinorPatch": true,
+  "rangeStrategy": "bump",
+  "labels": ["type/chore", "scope/deps"],
+  "commitMessagePrefix": "chore(deps):",
+  "commitMessageAction": "update",
+  "commitMessageTopic": "{{{depName}}}",
+  "platformCommit": "enabled",
+  "automerge": true,
+  "automergeType": "pr",
+  "platformAutomerge": false,
+  "prBodyTemplate": "{{{header}}}{{{table}}}{{{warnings}}}{{{notes}}}{{{changelogs}}}{{{configDescription}}}",
+  "dependencyDashboard": {
+    "enabled": true,
+    "title": "Dependency Dashboard",
+    "labels": ["type/chore", "scope/deps"],
+    "osvVulnerabilitySummary": "unresolved",
+    "reportAbandonment": true
+  },
+  "abandonmentThreshold": "18 months",
+  "osvVulnerabilityAlerts": true,
+  "vulnerabilityAlerts": {
+    "labels": ["type/security", "scope/deps"],
+    "commitMessagePrefix": "fix(deps):",
+    "commitMessageSuffix": "",
+    "prConcurrentLimit": 4,
+    "vulnerabilityFixStrategy": "highest",
+    "separateMajorMinor": false,
+    "automerge": true,
+    "automergeType": "pr",
+    "platformAutomerge": false,
+    "reviewers": ["dan-petty"]
+  },
+  "lockFileMaintenance": {
+    "enabled": true,
+    "commitMessageAction": "lock file maintenance",
+    "automerge": true,
+    "reviewers": ["dan-petty"]
+  },
+  "pin": {
+    "commitMessageAction": "pin"
+  },
+  "pinDigest": {
+    "commitMessageAction": "pin"
+  },
+  "replacement": {
+    "commitMessageAction": "replace"
+  },
+  "rollback": {
+    "commitMessageAction": "roll back"
+  },
+  "pre-commit": {
+    "enabled": true
+  },
+  "packageRules": [
+    {
+      "description": "Non-major updates come in one pull request for each ecosystem.",
+      "matchDatasources": ["pypi"],
+      "matchUpdateTypes": ["minor", "patch"],
+      "groupName": "python dependencies"
+    },
+    {
+      "matchManagers": ["github-actions"],
+      "matchDepTypes": ["action"],
+      "matchUpdateTypes": ["minor", "patch", "digest"],
+      "groupName": "github actions"
+    },
+    {
+      "matchDatasources": ["docker"],
+      "matchUpdateTypes": ["minor", "patch", "digest"],
+      "groupName": "container images"
+    },
+    {
+      "matchDatasources": ["helm"],
+      "matchUpdateTypes": ["minor", "patch"],
+      "groupName": "helm charts"
+    },
+    {
+      "matchManagers": ["pre-commit"],
+      "matchUpdateTypes": ["minor", "patch"],
+      "groupName": "pre-commit hooks"
+    },
+    {
+      "matchManagers": ["devcontainer"],
+      "matchUpdateTypes": ["minor", "patch"],
+      "groupName": "devcontainer features"
+    },
+    {
+      "description": "The terraform manager reads the versions of hashicorp/terraform for required_version, but the repositories run OpenTofu. An agent moves the bound in the pull request that moves the OpenTofu of the devtools image.",
+      "matchManagers": ["terraform"],
+      "matchDepTypes": ["required_version"],
+      "enabled": false
+    },
+    {
+      "matchDatasources": ["terraform-provider"],
+      "matchUpdateTypes": ["minor", "patch"],
+      "groupName": "opentofu providers"
+    },
+    {
+      "description": "Every uv pin (the setup-uv version input and the uv container image) moves in one pull request.",
+      "matchPackageNames": ["astral-sh/uv", "ghcr.io/astral-sh/uv"],
+      "groupName": "uv"
+    },
+    {
+      "description": "The ruff dependency and the ruff-pre-commit hook move in one pull request.",
+      "matchPackageNames": ["ruff", "astral-sh/ruff-pre-commit"],
+      "groupName": "ruff"
+    },
+    {
+      "description": "The rumdl dependency and the rumdl-pre-commit hook move in one pull request.",
+      "matchPackageNames": ["rumdl", "rvben/rumdl-pre-commit"],
+      "groupName": "rumdl"
+    },
+    {
+      "description": "The actionlint image moves in one pull request.",
+      "matchPackageNames": ["kjanat/actionlint", "docker.io/kjanat/actionlint"],
+      "groupName": "actionlint"
+    },
+    {
+      "description": "Owner, 2026-11-20 (#6547), 2026-11-23 (#50) and 2026-11-23 (#52): each update merges itself after all of its checks pass. Renovate merges the pull request on a later run, and only when each check of the pull request passed, so the rule needs no ruleset. GitHub auto-merge is off here: it waits only for the checks that a ruleset requires, and some repositories require none. A group branch merges only when each update in it can merge, so digest is in the rule: the groups github actions and container images hold digest updates.",
+      "matchPackageNames": ["*"],
+      "automerge": true,
+      "automergeType": "pr",
+      "platformAutomerge": false,
+      "reviewers": ["dan-petty"]
+    },
+    {
+      "description": "These images publish several tags a day, so each update of them, a patch too, waits for Monday. A group branch takes the schedule of its first update, so the rule holds only when that update is one of these images.",
+      "matchPackageNames": ["ghcr.io/renovatebot/renovate", "renovatebot/renovate", "searxng/searxng", "docker.io/searxng/searxng"],
+      "schedule": ["* * * * 1"]
+    },
+    {
+      "description": "SearXNG tags carry a date and commit hash; match the date prefix and ignore the commit hash.",
+      "matchPackageNames": ["searxng/searxng", "docker.io/searxng/searxng"],
+      "versioning": "regex:^(?<major>\\d+)\\.(?<minor>\\d+)\\.(?<patch>\\d+)-[0-9a-f]+$"
+    },
+    {
+      "description": "A new Python minor or major is a migration of the runtime. The Dependency Dashboard lists it until a person or an agent approves it when the stack supports it.",
+      "matchPackageNames": ["python"],
+      "matchUpdateTypes": ["minor", "major"],
+      "dependencyDashboardApproval": true
+    },
+    {
+      "description": "A major of the Node runtime or of a data service needs a migration, so it also waits for an approval on the Dependency Dashboard.",
+      "matchPackageNames": ["node", "ghcr.io/cloudnative-pg/postgresql", "mattermost/mattermost-team-edition"],
+      "matchUpdateTypes": ["major"],
+      "dependencyDashboardApproval": true
+    },
+    {
+      "description": "An image with a registry host is named by the last two parts of its reference, and a digest update leaves out the tag, so the title stays within 60 characters. The rule of the devcontainer features comes after this rule and replaces its name.",
+      "matchDatasources": ["docker"],
+      "matchPackageNames": ["/^[^/]*\\.[^/]*\\//"],
+      "commitMessageTopic": "{{{replace '^(.*/)?([^/]+/[^/]+)$' '$2' depName}}} {{#if (equals updateType 'digest')}}Docker digest{{else}}Docker tag{{/if}}"
+    },
+    {
+      "description": "An image of Docker Hub has no registry host. Its title names the full image and leaves out the words Docker tag, so a long name stays within 60 characters. The commit subject of a pull request with one commit is checked too, and the topic sets it.",
+      "matchDatasources": ["docker"],
+      "matchPackageNames": ["/^[^/.]+(\\/[^/]+)?$/"],
+      "commitMessageTopic": "{{{depName}}}"
+    },
+    {
+      "description": "An action dependency names itself without the word action, so the title stays within 60 characters.",
+      "matchManagers": ["github-actions"],
+      "matchDepTypes": ["action"],
+      "commitMessageTopic": "{{{depName}}}"
+    },
+    {
+      "description": "A feature is named by the last part of its reference, so the title stays within 60 characters.",
+      "matchManagers": ["devcontainer"],
+      "matchDatasources": ["docker"],
+      "commitMessageTopic": "feature {{{replace '^.+/' '' depName}}}"
+    },
+    {
+      "matchManagers": ["github-actions", "pre-commit", "devcontainer"],
+      "addLabels": ["scope/ci"]
+    },
+    {
+      "matchManagers": ["dockerfile", "docker-compose", "kubernetes", "argocd", "helm-values", "terraform"],
+      "addLabels": ["scope/infra"]
+    },
+    {
+      "matchManagers": ["github-actions", "dockerfile"],
+      "pinDigests": true
+    },
+    {
+      "description": "A version input of an action, such as the version of setup-uv, names a release tag and has no place for a digest. Renovate cannot write a digest pin of it (update failure), so only the action references and the images pin a digest.",
+      "matchManagers": ["github-actions"],
+      "matchDepTypes": ["uses-with"],
+      "pinDigests": false
+    },
+    {
+      "description": "Each manager names infra in its own form: dan-petty/infra, github.com/dan-petty/infra, https://github.com/dan-petty/infra or https://github.com/dan-petty/infra.git (a Kustomize remote, an OpenTofu module, an Ansible collection, an Argo CD source). The title takes the name, so each form gets the one name dan-petty/infra and the title stays within 60 characters. The rule changes only the title: the lookups still read the name of the manager.",
+      "matchPackageNames": ["/^(https://)?(github\\.com/)?dan-petty/infra(\\.git)?$/"],
+      "commitMessageTopic": "dan-petty/infra"
+    },
+    {
+      "description": "The same title rule for dan-petty/github-workflows, the repository of the reusable workflows and of the repository template: dan-petty/github-workflows (a workflow) and https://github.com/dan-petty/github-workflows.git (the copier template) get the one name dan-petty/github-workflows.",
+      "matchPackageNames": ["/^(https://)?(github\\.com/)?dan-petty/github-workflows(\\.git)?$/"],
+      "commitMessageTopic": "dan-petty/github-workflows"
+    },
+    {
+      "description": "The copier update of the repository template gets its own title, so that it differs from the update of a caller of a reusable workflow of the same release.",
+      "matchManagers": ["copier"],
+      "matchPackageNames": ["/^(https://)?(github\\.com/)?dan-petty/github-workflows(\\.git)?$/"],
+      "commitMessageTopic": "dan-petty/github-workflows template"
+    },
+    {
+      "description": "Each file has one owner (#225). The repository template of dan-petty/github-workflows renders the callers .github/workflows/labels.yml (dan-petty/github-workflows#165), .github/workflows/pr-title.yml and .github/workflows/release.yml with the commit of its release tag, and the copier update moves these pins with the other files of the template. So the github-actions manager leaves them alone: when Renovate also moves them, the copier update conflicts. A caller in another file, such as one of k8s-validate.yml, still gets its updates, on one branch across minor and patch releases.",
+      "matchManagers": ["github-actions"],
+      "matchFileNames": [".github/workflows/labels.yml", ".github/workflows/pr-title.yml", ".github/workflows/release.yml"],
+      "matchPackageNames": ["dan-petty/github-workflows"],
+      "enabled": false
+    },
+    {
+      "description": "Callers of dan-petty/github-workflows outside the template-owned files stay on one branch across minor and patch releases so a newer patch does not open a second pull request while a minor is open.",
+      "matchManagers": ["github-actions"],
+      "matchPackageNames": ["dan-petty/github-workflows"],
+      "separateMinorPatch": false
+    },
+    {
+      "description": "The reusable workflows and the repository template moved from dan-petty/infra to dan-petty/github-workflows (#217), and a newer release of infra holds neither. A caller at a newer tag of infra calls a workflow that does not exist, and a copier update to a newer tag of infra renders the files of the repository root. So Renovate leaves each caller of a workflow of infra and each copier render of infra alone. A repository moves once: copier recopy from https://github.com/dan-petty/github-workflows.git renders the callers of the template, and each other caller names dan-petty/github-workflows (renovate/README.md, \"Move to dan-petty/github-workflows\").",
+      "matchManagers": ["github-actions", "copier"],
+      "matchPackageNames": ["/^(https://)?(github\\.com/)?dan-petty/infra(\\.git)?$/"],
+      "enabled": false
+    },
+    {
+      "description": "The copier update has one branch in each repository, with no split into major, minor and patch, and runs weekly on Monday (UTC), so it batches workflow-only releases instead of opening a second pull request alongside github-actions on every mid-week tag (#225, #343).",
+      "matchManagers": ["copier"],
+      "separateMajorMinor": false,
+      "separateMinorPatch": false,
+      "schedule": ["* * * * 1"]
+    }
+  ]
+}

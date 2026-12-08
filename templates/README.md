@@ -40,7 +40,7 @@ copier copy --vcs-ref vX.Y.Z --data scopes=api,worker https://github.com/dan-pet
 | File | Content |
 | --- | --- |
 | `.copier-answers.yml` | The answers, the tag `_commit` and the source `_src_path`. `copier update` and Renovate read it. |
-| `.github/renovate.json` | Extends `github>dan-petty/infra//renovate/base`, the shared preset of dan-petty/infra ([renovate/README.md](https://github.com/dan-petty/infra/blob/main/renovate/README.md)). The repository owns it after the first copy ("Owners"). |
+| `.github/renovate.json` | Extends `github>dan-petty/github-workflows//renovate/base`, the shared preset of this repository ([renovate/README.md](../renovate/README.md)). The repository owns it after the first copy ("Owners"). |
 | `.github/labels.yml` | The labels of the repository only: one gray `scope/<scope>` label for each scope, with its description of `scope_descriptions`, with the release flow the two `autorelease:` labels of release-please, and then each label of `extra_labels`. The workflow labels come from devops-cli. |
 | `.github/CODEOWNERS` | `* <code_owner>`: GitHub asks the code owner to review each pull request. |
 | `.github/workflows/pr-title.yml` | Calls the reusable workflow `dan-petty/github-workflows/.github/workflows/pr-title.yml@<sha> # <template_ref>`, which checks the pull request title. `<sha>` is the commit that Copier renders (`_copier_conf.vcs_ref_hash`), the commit of the tag `<template_ref>`. The input `scopes` holds the scopes of the answer `scopes` and `ci`, `deps`, `docs`, `main` and `spec`, each once, in sort order. The input `runs-on` gets the repository variable `RUNNER`: with no variable, the check runs on `ubuntu-26.04`. |
@@ -149,7 +149,7 @@ Each file has one owner (#225), so `copier update` has no second change to merge
   a scope in `scopes`, its label description in `scope_descriptions`, a label that is not a scope
   in `extra_labels`, a required check in `required_checks`. Renovate leaves the pins of the
   callers `.github/workflows/pr-title.yml` and `.github/workflows/release.yml` to the copier update
-  (a package rule of [renovate/base.json](https://github.com/dan-petty/infra/blob/main/renovate/base.json) of dan-petty/infra).
+  (a package rule of [renovate/base.json](../renovate/base.json)).
 - The repository owns the files of `_skip_if_exists` of `copier.yml` after the first copy:
   `.github/renovate.json`, `.pre-commit-config.yaml`, `.devops/project.toml` and
   `release-please-config.json` hold its own rules, such as the keys `draft` and
@@ -224,10 +224,10 @@ template and their checks, so each release changes a workflow, a script of a wor
 file. A change of a test or a document only gives no release (README.md, "Releases").
 
 The copier update has one branch in each repository: a package rule of `renovate/base.json` of
-dan-petty/infra sets `separateMajorMinor: false` and `separateMinorPatch: false` for the copier
+this repository sets `separateMajorMinor: false` and `separateMinorPatch: false` for the copier
 manager, so Renovate proposes only the newest tag, never a patch and a minor update in two branches
 that change the same files. The copier update also has a branch of its own, out of the group
-`infra` of `renovate/k8s.json` of dan-petty/infra (dan-petty/infra#216): `copier update` runs only
+`infra` of `renovate/k8s.json` (dan-petty/infra#216): `copier update` runs only
 on a clean branch.
 
 A change that a rendered repository cannot take with `copier update` and its answers is a breaking
