@@ -479,5 +479,33 @@ run 0 "kube-linter: each line of the exclusion is one check" \
 run 1 "kube-linter: a check that is not excluded still fails" kl_step no-readiness-probe
 run 1 "kube-linter: a name that is no check excludes nothing" kl_step no-such-check
 
+# A floating test chart with version "*" and no Chart.lock resolves the latest upstream chart from
+# an HTTP repository, verifies its index digest, renders it, and leaves no Chart.lock behind (#196).
+floating="$work/helm/floating-demo"
+mkdir -p "$floating/test-chart/templates"
+printf 'host: floating.example.com\n' >"$floating/values.yaml"
+printf '{}\n' >"$floating/test-chart/values.yaml"
+cat >"$floating/test-chart/Chart.yaml" <<EOF
+apiVersion: v2
+name: test-chart
+version: 0.1.0
+dependencies:
+  - name: example
+    version: "*"
+    repository: $url
+EOF
+out_float="$work/floating-out"
+: >"$work/floating-repositories.yaml"
+run 0 "a floating test chart without Chart.lock renders against the latest HTTP chart" \
+  env HELM_REPOSITORY_CONFIG="$work/floating-repositories.yaml" \
+  HELM_CHARTS="$floating/test-chart" RENDERED="$out_float" "$validate" render
+expect "the floating test chart renders its dependency with the values template" \
+  "$out_float/1-helm-example/ConfigMap-example-example.yaml" '.data.url' 'https://floating.example.com/'
+if [ ! -f "$floating/test-chart/Chart.lock" ]; then
+  pass "the floating test chart leaves no generated Chart.lock in the checkout"
+else
+  fail "the floating test chart left Chart.lock behind in the checkout"
+fi
+
 echo "$((cases - failures)) of $cases cases passed"
 [ "$failures" -eq 0 ]
