@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.8.22](https://github.com/dan-petty/github-workflows/compare/v0.8.21...v0.8.22) (2026-12-08)
+
+
+### Bug Fixes
+
+* **ci:** device-path must not match Bash socket paths ([#189](https://github.com/dan-petty/github-workflows/issues/189)) ([6dcfd68](https://github.com/dan-petty/github-workflows/commit/6dcfd6868252704337851ab33d4f5f2862e829d4))
+* **deps:** update dan-petty/devtools Docker digest to f92681f ([#194](https://github.com/dan-petty/github-workflows/issues/194)) ([d9a7b51](https://github.com/dan-petty/github-workflows/commit/d9a7b512d06624bb6bca91b6e6000cc49ec17dda))
+
 ## [0.8.21](https://github.com/dan-petty/github-workflows/compare/v0.8.20...v0.8.21) (2026-12-08)
 
 
