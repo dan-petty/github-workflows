@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.8.21](https://github.com/dan-petty/github-workflows/compare/v0.8.20...v0.8.21) (2026-12-08)
+
+
+### Bug Fixes
+
+* **ci:** local-network-name must not match code attributes ([f8c65d0](https://github.com/dan-petty/github-workflows/commit/f8c65d0cfd4815ef0c96dc614c55f9a507d1ac94))
+* **ci:** local-network-name must not match code attributes ([#188](https://github.com/dan-petty/github-workflows/issues/188)) ([f8c65d0](https://github.com/dan-petty/github-workflows/commit/f8c65d0cfd4815ef0c96dc614c55f9a507d1ac94))
+
 ## [0.8.20](https://github.com/dan-petty/github-workflows/compare/v0.8.19...v0.8.20) (2026-12-07)
 
 
