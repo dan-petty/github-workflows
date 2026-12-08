@@ -215,9 +215,6 @@ render() {
     local generated_lock=0
     dependency_build "$chart"
     check_digests "$chart"
-    if [ "$generated_lock" -eq 1 ]; then
-      rm -f "$chart/Chart.lock"
-    fi
     chart_inputs "$chart"
     mapfile -t values < <(find "$chart/ci" -maxdepth 1 -name '*-values.yaml' 2>/dev/null | sort)
     if [ "${#values[@]}" -eq 0 ]; then
@@ -230,11 +227,20 @@ render() {
         args+=(--values "$value")
       fi
       echo "helm lint and helm template $chart ${value:-with the default values}"
-      helm lint --strict "$chart" "${args[@]}"
+      if ! helm lint --strict "$chart" "${args[@]}"; then
+        [ "$generated_lock" -eq 1 ] && rm -f "$chart/Chart.lock"
+        exit 1
+      fi
       # Argo CD applies the CRDs of a chart and does not apply its test hooks.
-      helm template "$release" "$chart" "${args[@]}" --include-crds --skip-tests >"$work/render.yaml"
+      if ! helm template "$release" "$chart" "${args[@]}" --include-crds --skip-tests >"$work/render.yaml"; then
+        [ "$generated_lock" -eq 1 ] && rm -f "$chart/Chart.lock"
+        exit 1
+      fi
       write_objects "$work/render.yaml" "$RENDERED/$n-helm-$release"
     done
+    if [ "$generated_lock" -eq 1 ]; then
+      rm -f "$chart/Chart.lock"
+    fi
   done
   if [ "$n" -eq 0 ]; then
     note "No Kustomize root and no Helm chart, so no manifest was rendered."
