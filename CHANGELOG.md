@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.10.0](https://github.com/dan-petty/github-workflows/compare/v0.9.0...v0.10.0) (2026-12-08)
+
+
+### Features
+
+* **ci:** support per-chart .kube-linter-exclude files ([#200](https://github.com/dan-petty/github-workflows/issues/200)) ([a2f151e](https://github.com/dan-petty/github-workflows/commit/a2f151ea411e1fd6a37a3d137b2718cac952fcb7))
+
 ## [0.9.0](https://github.com/dan-petty/github-workflows/compare/v0.8.22...v0.9.0) (2026-12-08)
 
 
