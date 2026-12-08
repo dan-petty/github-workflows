@@ -507,5 +507,30 @@ else
   fail "the floating test chart left Chart.lock behind in the checkout"
 fi
 
+# Per-chart .kube-linter-exclude scopes exclusions to only that rendered chart folder (#199).
+printf '# Upstream chart omits liveness probe\nno-liveness-probe\n\n' >"$work/kube-linter/1-helm-demo/.kube-linter-exclude"
+run 0 "kube-linter: per-chart .kube-linter-exclude turns off its check on that chart" kl_step
+workload 2-helm-strict Deployment strict-operator
+run 1 "kube-linter: per-chart .kube-linter-exclude does not leak to another rendered chart" kl_step
+printf 'no-liveness-probe\n' >"$work/kube-linter/2-helm-strict/.kube-linter-exclude"
+run 0 "kube-linter: each chart with its own .kube-linter-exclude passes independently" kl_step
+run 0 "kubeconform ignores .kube-linter-exclude sidecar files" \
+  env RENDERED="$work/kube-linter" "$validate" kubeconform
+run 0 "trivy config ignores .kube-linter-exclude sidecar files" \
+  env RENDERED="$work/kube-linter" "$validate" trivy
+rm -rf "$work/kube-linter/2-helm-strict" "$work/kube-linter/1-helm-demo/.kube-linter-exclude"
+
+# Render copies a chart's .kube-linter-exclude into its rendered directory.
+printf '# comment\nno-liveness-probe\n' >"$floating/test-chart/.kube-linter-exclude"
+out_excl="$work/excl-out"
+run 0 "render copies .kube-linter-exclude from the chart folder" \
+  env HELM_REPOSITORY_CONFIG="$work/floating-repositories.yaml" \
+  HELM_CHARTS="$floating/test-chart" RENDERED="$out_excl" "$validate" render
+if [ -f "$out_excl/1-helm-example/.kube-linter-exclude" ]; then
+  pass "rendered folder holds the chart's .kube-linter-exclude file"
+else
+  fail "rendered folder did not receive .kube-linter-exclude"
+fi
+
 echo "$((cases - failures)) of $cases cases passed"
 [ "$failures" -eq 0 ]

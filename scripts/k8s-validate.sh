@@ -234,6 +234,9 @@ render() {
       # Argo CD applies the CRDs of a chart and does not apply its test hooks.
       helm template "$release" "$chart" "${args[@]}" --include-crds --skip-tests >"$work/render.yaml"
       write_objects "$work/render.yaml" "$RENDERED/$n-helm-$release"
+      if [ -f "$chart/.kube-linter-exclude" ]; then
+        cp "$chart/.kube-linter-exclude" "$RENDERED/$n-helm-$release/.kube-linter-exclude"
+      fi
     done
   done
   if [ "$n" -eq 0 ]; then
@@ -248,15 +251,51 @@ check_kubeconform() {
   fi
 }
 
+# exclude_lines FILE: non-empty lines of FILE that are not `#` comments, trimmed.
+exclude_lines() {
+  local line
+  while IFS= read -r line || [ -n "$line" ]; do
+    line="${line%%#*}"
+    line="${line#"${line%%[![:space:]]*}"}"
+    line="${line%"${line##*[![:space:]]}"}"
+    if [ -n "$line" ]; then
+      printf '%s\n' "$line"
+    fi
+  done <"$1"
+}
+
 check_kube_linter() {
-  local -a exclude=()
-  local name
+  local -a global_exclude=() strict_targets=() scoped_dirs=() dir_exclude=()
+  local name entry dir rc=0
   for name in "${kube_linter_exclude[@]}"; do
-    exclude+=(--exclude "$name")
+    global_exclude+=(--exclude "$name")
   done
-  if rendered; then
-    kube-linter lint --config "$kube_linter_config" "${exclude[@]}" "$RENDERED"
+  if ! rendered; then
+    return 0
   fi
+  for entry in "$RENDERED"/*; do
+    [ -e "$entry" ] || continue
+    if [ -d "$entry" ] && [ -f "$entry/.kube-linter-exclude" ]; then
+      scoped_dirs+=("$entry")
+    else
+      strict_targets+=("$entry")
+    fi
+  done
+  if [ "${#scoped_dirs[@]}" -eq 0 ]; then
+    kube-linter lint --config "$kube_linter_config" "${global_exclude[@]}" "$RENDERED"
+    return $?
+  fi
+  if [ "${#strict_targets[@]}" -gt 0 ]; then
+    kube-linter lint --config "$kube_linter_config" "${global_exclude[@]}" "${strict_targets[@]}" || rc=1
+  fi
+  for dir in "${scoped_dirs[@]}"; do
+    dir_exclude=("${global_exclude[@]}")
+    while IFS= read -r name; do
+      dir_exclude+=(--exclude "$name")
+    done < <(exclude_lines "$dir/.kube-linter-exclude")
+    kube-linter lint --config "$kube_linter_config" "${dir_exclude[@]}" "$dir" || rc=1
+  done
+  return "$rc"
 }
 
 # absolute PATH: the absolute form of the path PATH.
