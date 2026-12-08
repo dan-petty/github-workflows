@@ -783,8 +783,10 @@ To run a job locally, run its command from the repository root in the devtools i
 shared rules of `.gitleaks.toml`: the default rules of gitleaks for secrets, and rules for RFC 1918,
 CGNAT and link-local addresses, for names that end in `.lan` or `.local`, and for device paths. The
 allowlist admits the k3s default cluster CIDR `10.42.0.0/16` and Service CIDR `10.43.0.0/16`, the
-block of each private range (such as `10.0.0.0/8`), the Kubernetes cluster domain and the
-pseudo-devices such as `/dev/null`. `tests/test-private-data-scan.sh` holds a case for each rule.
+block of each private range (such as `10.0.0.0/8`), the Kubernetes cluster domain, the pseudo-devices
+such as `/dev/null`, and the Bash socket names `/dev/tcp` and `/dev/udp` with an optional
+`/host/port`, which open a TCP or UDP socket and name no hardware. `tests/test-private-data-scan.sh`
+holds a case for each rule.
 This repository holds the one copy of the script, the rules and their test. Another repository runs
 them with the workflow `private-data.yml` ("private-data.yml") and with the pre-commit hook
 `private-data-guard` ("Pre-commit hooks"), and `ci.yml` calls the same workflow.

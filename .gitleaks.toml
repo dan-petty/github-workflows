@@ -97,4 +97,5 @@ description = "The pseudo-devices of each Linux host and container, which name n
 regexes = [
   '''^/dev/(?:null|zero|full|random|urandom|stdin|stdout|stderr|tty|ptmx|termination-log)$''',
   '''^/dev/(?:fd|pts|shm)(?:/[A-Za-z0-9_.-]+)?$''',
+  '''^/dev/(?:tcp|udp)(?:/[A-Za-z0-9_.:-]+/[A-Za-z0-9_-]+)?$''',
 ]

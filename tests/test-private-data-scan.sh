@@ -137,6 +137,17 @@ expect 1 disk-by-id "device: /$dev/disk/by-id/nvme-EXAMPLE_SERIAL"
 expect 0 pseudo-devices "out: /$dev/null /$dev/stdout /$dev/stderr /$dev/urandom /$dev/fd/3 /$dev/shm."
 expect 0 termination-log "terminationMessagePath: /$dev/termination-log"
 expect 0 not-a-device "path: /var/$dev/sda and https://example.com/$dev/sda"
+# Bash socket paths: a redirection, a command string and a document hold one, and the rule device-path
+# admits the bare name and the host and port form. A further part after the port, and a device name
+# that only starts with a socket name, still fail.
+expect 0 tcp-socket-redirect "exec 3<>/$dev/tcp/example.com/80"
+expect 0 udp-socket-rfc5737 "exec 3<>/$dev/udp/$(ip 192 0 2 53)/53"
+expect 0 tcp-socket-bash-c "bash -c '</$dev/tcp/localhost/5432'"
+expect 0 tcp-socket-bare-text "bash /$dev/tcp"
+expect 1 tcp-socket-private-address "exec 3<>/$dev/tcp/$(ip 192 168 1 10)/80"
+expect 1 tcp-socket-local-name "exec 3<>/$dev/tcp/printer.$local_tld/80"
+expect 1 tcp-socket-extra-part "exec 3<>/$dev/tcp/example.com/80/extra"
+expect 1 tcp-prefix-device "device: /$dev/tcp0"
 
 # The rule private-domain, which the guard makes from PRIVATE_DOMAINS.
 domains="example.net
