@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.9.0](https://github.com/dan-petty/github-workflows/compare/v0.8.22...v0.9.0) (2026-12-08)
+
+
+### Features
+
+* **ci:** host shared Renovate presets and batch devtools updates ([#197](https://github.com/dan-petty/github-workflows/issues/197)) ([3637d41](https://github.com/dan-petty/github-workflows/commit/3637d41646f56970c3f7261df281eeef77c35d71)), closes [#196](https://github.com/dan-petty/github-workflows/issues/196)
+
 ## [0.8.22](https://github.com/dan-petty/github-workflows/compare/v0.8.21...v0.8.22) (2026-12-08)
 
 
