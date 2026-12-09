@@ -107,7 +107,7 @@ jobs:
           '.gitlab/renovate.json', '.gitlab/renovate.jsonc', '.gitlab/renovate.json5',
           '.renovaterc', '.renovaterc.json', '.renovaterc.jsonc', '.renovaterc.json5') != ''
         timeout-minutes: 5
-        uses: suzuki-shunsuke/github-action-renovate-config-validator@1e1604219a6b38ae9a10aff42a28a3656322c31a # v2.4.1
+        uses: suzuki-shunsuke/github-action-renovate-config-validator@89087dfe3e0d7084e7332d1a91cf49e53eee0233 # v2.5.0
         with:
           node-version: none
 
@@ -116,7 +116,7 @@ jobs:
       - name: Validate the extra Renovate config files
         if: inputs.renovate-config-files != ''
         timeout-minutes: 5
-        uses: suzuki-shunsuke/github-action-renovate-config-validator@1e1604219a6b38ae9a10aff42a28a3656322c31a # v2.4.1
+        uses: suzuki-shunsuke/github-action-renovate-config-validator@89087dfe3e0d7084e7332d1a91cf49e53eee0233 # v2.5.0
         with:
           node-version: none
           config_file_path: ${{ inputs.renovate-config-files }}
