@@ -143,6 +143,12 @@ The called job can use a self-hosted runner of the caller only when the caller a
 have the same owner
 ([GitHub docs](https://docs.github.com/en/actions/reference/workflows-and-actions/reusing-workflow-configurations#how-reusable-workflows-use-runners)).
 
+`ansible.yml` and `k8s-validate.yml` run each job in the devtools image, as a container on the runner. They take the
+boolean input `container`, which is `true` by default. A caller whose runner is already that image, such as
+the pod of a runner scale set, passes `container: false`: that runner has no container support, so the
+job runs on it directly with the tools of its image. A caller with the runner name in the variable `RUNNER`
+passes `container: ${{ vars.RUNNER == '' }}`, so the GitHub-hosted runner keeps the container.
+
 `release.yml` sets the concurrency of its job, with a group that starts with `github-workflows-`. A
 caller needs no concurrency group. When it sets one, the group must not start with
 `github-workflows-`: the same group in a caller and a called workflow can cancel the caller
@@ -301,6 +307,7 @@ jobs:
 | `promtool-rules` | The Prometheus rule files to check, one on each line. |
 | `trivy-ignorefile` | The trivy ignore file of the caller, in the YAML form of trivy (`misconfigurations` with `id`, `paths`, `statement` and `expired_at`), which `trivy config` gets with `--ignorefile`. Empty gives no ignore file: the step reads no `.trivyignore` of the caller root, and it writes a note when the caller root holds one. |
 | `runs-on` | The runner label of the jobs. Empty selects `ubuntu-26.04` ("Call the reusable workflows"). |
+| `container` | `true` (default) runs the job in the devtools image as a container. `false` runs it on the runner directly, for a runner that is already that image ("Call the reusable workflows"). |
 | `check-targets`, `working-directory`, `timeout-minutes` | The inputs of the job `Repository checks` ("Repository checks"). |
 
 Each path is relative to the root of the caller repository. The shared `.kube-linter.yaml` holds
@@ -713,6 +720,7 @@ make targets passes `check-targets: syntax ansible-lint`.
 | Input | Content |
 | --- | --- |
 | `runs-on` | The runner label of the job. Empty selects `ubuntu-26.04` ("Call the reusable workflows"). |
+| `container` | `true` (default) runs the job in the devtools image as a container. `false` runs it on the runner directly, for a runner that is already that image ("Call the reusable workflows"). |
 | `working-directory` | The folder of the Ansible project, in which each command runs. Default `.`. |
 | `requirements-file` | The requirements file of the collections, relative to `working-directory`, such as `collections/requirements.yml`. Empty installs nothing. |
 | `check-targets` | The make targets of the checks, separated by spaces. Empty runs ansible-lint. |
@@ -777,6 +785,7 @@ To run a job locally, run its command from the repository root in the devtools i
 | OpenTofu script | `tests/test-opentofu-check.sh` |
 | kube-linter config | `tests/test-kube-linter-config.sh` |
 | K8s script | `tests/test-k8s-validate.sh` and `tests/test-k8s-validate-trivy.sh` |
+| Container input | `tests/test-container-input.sh` (in the job Changes output) |
 | Workflows / Lint | `actionlint`, `git ls-files -z '*.sh' \| xargs -0 -r shellcheck`, `zizmor --offline .github/` and `git ls-files -z '*.yaml' '*.yml' \| xargs -0 -r yamllint --strict`. The Renovate validator runs only in CI, as the action of `lint.yml`. |
 | Repository template | `tests/test-repository-template.sh` ([templates/README.md](templates/README.md#test)) and `tests/test-release-hold.sh` |
 

@@ -40,7 +40,7 @@ The reusable workflow `ansible.yml` SHALL run one job with the name `Ansible` on
 - **THEN** it exits 0, and the live check of a pull request that touches `ansible.yml` gives `Ansible / Ansible` and `Ansible targets / Ansible` with the conclusion `success`
 
 ### Requirement: The job runs in the devtools image
-The job `Ansible` SHALL run in a container with the devtools image, named as a tag with its digest in `container: image:`, and SHALL call ansible-lint, ansible-galaxy and make from `PATH`. The job SHALL install no package, except the collections of `requirements-file`, and run no mise or uv.
+The job `Ansible` SHALL run in a container with the devtools image when the input `container` is true, which is the default, and SHALL run on the runner with no container when it is false. It SHALL name the image as a tag with its digest in the string of `container:`, and SHALL call ansible-lint, ansible-galaxy and make from `PATH`. The job SHALL install no package, except the collections of `requirements-file`, and run no mise or uv.
 
 #### Scenario: A project that passes
 - **WHEN** a pull request of this repository runs the jobs `ansible` and `ansible-targets` of `ci.yml`

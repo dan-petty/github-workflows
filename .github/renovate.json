@@ -4,11 +4,21 @@
   "extends": [
     "local>dan-petty/github-workflows//renovate/base"
   ],
+  "customManagers": [
+    {
+      "customType": "regex",
+      "description": "The devtools image of the expression container: ${{ inputs.container && 'image:tag@digest' || '' }} in the reusable workflows, which the github-actions manager reads only as a plain container or image key (#206). The pattern reads the tag and the digest, so Renovate reads the pin that the line holds and plans no new pin.",
+      "managerFilePatterns": ["/^\\.github/workflows/[^/]+\\.ya?ml$/"],
+      "matchStrings": ["container: \\$\\{\\{ inputs\\.container && '(?<depName>[^':@]+):(?<currentValue>[^'@]+)@(?<currentDigest>sha256:[a-f0-9]{64})' \\|\\| '' \\}\\}"],
+      "datasourceTemplate": "docker"
+    }
+  ],
   "packageRules": [
     {
-      "description": "A caller runs the actions and the devtools image that a reusable workflow of its release tag names, and release-please makes no release for chore(deps), the prefix of the base preset. Applying fix(deps) to all of .github/workflows/** with no additionalBranchPrefix keeps ci.yml and the reusable workflows in one branch and one pull request.",
+      "description": "A caller runs the actions and the devtools image that a reusable workflow of its release tag names, and release-please makes no release for chore(deps), the prefix of the base preset. Applying fix(deps) to all of .github/workflows/** with no additionalBranchPrefix keeps ci.yml and the reusable workflows in one branch and one pull request. The regex manager reads the image of the container expression (#206).",
       "matchManagers": [
-        "github-actions"
+        "github-actions",
+        "custom.regex"
       ],
       "matchFileNames": [
         ".github/workflows/**"
