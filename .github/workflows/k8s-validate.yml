@@ -40,6 +40,13 @@ on:
           selects the GitHub-hosted runner ubuntu-26.04.
         type: string
         default: ""
+      container:
+        description: >-
+          Run the job in the devtools image, as a container on the runner. Pass false when the
+          runner is already that image, such as the pod of a runner scale set of the caller: that
+          runner has no container support, so the job runs on it directly.
+        type: boolean
+        default: true
       kustomize-roots:
         description: The Kustomize folders to build, one on each line, relative to the repository root.
         type: string
@@ -112,8 +119,7 @@ jobs:
       || inputs.promtool-rules != '' }}
     runs-on: ${{ inputs.runs-on || 'ubuntu-26.04' }}
     timeout-minutes: 20
-    container:
-      image: ghcr.io/dan-petty/devtools:1.11.3@sha256:ce249874d00e04ad9b6dd696493ca85e496db21a4fce2b7f5b3ebdde7d6f1a39
+    container: ${{ inputs.container && 'ghcr.io/dan-petty/devtools:1.11.3@sha256:ce249874d00e04ad9b6dd696493ca85e496db21a4fce2b7f5b3ebdde7d6f1a39' || '' }}
     permissions:
       contents: read
     env:
@@ -174,8 +180,7 @@ jobs:
     if: ${{ inputs.check-targets != '' }}
     runs-on: ${{ inputs.runs-on || 'ubuntu-26.04' }}
     timeout-minutes: ${{ inputs.timeout-minutes }}
-    container:
-      image: ghcr.io/dan-petty/devtools:1.11.3@sha256:ce249874d00e04ad9b6dd696493ca85e496db21a4fce2b7f5b3ebdde7d6f1a39
+    container: ${{ inputs.container && 'ghcr.io/dan-petty/devtools:1.11.3@sha256:ce249874d00e04ad9b6dd696493ca85e496db21a4fce2b7f5b3ebdde7d6f1a39' || '' }}
     permissions:
       contents: read
 

@@ -39,6 +39,13 @@ on:
           selects the GitHub-hosted runner ubuntu-26.04.
         type: string
         default: ""
+      container:
+        description: >-
+          Run the job in the devtools image, as a container on the runner. Pass false when the
+          runner is already that image, such as the pod of a runner scale set of the caller: that
+          runner has no container support, so the job runs on it directly.
+        type: boolean
+        default: true
       working-directory:
         description: >-
           The folder of the Ansible project, relative to the root of the repository. The job runs
@@ -92,8 +99,7 @@ jobs:
     name: Ansible
     runs-on: ${{ inputs.runs-on || 'ubuntu-26.04' }}
     timeout-minutes: 15
-    container:
-      image: ghcr.io/dan-petty/devtools:1.11.3@sha256:ce249874d00e04ad9b6dd696493ca85e496db21a4fce2b7f5b3ebdde7d6f1a39
+    container: ${{ inputs.container && 'ghcr.io/dan-petty/devtools:1.11.3@sha256:ce249874d00e04ad9b6dd696493ca85e496db21a4fce2b7f5b3ebdde7d6f1a39' || '' }}
     permissions:
       contents: read # Check out the repository.
     defaults:

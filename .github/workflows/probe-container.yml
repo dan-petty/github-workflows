@@ -1,0 +1,15 @@
+name: Probe container
+on:
+  pull_request:
+    paths:
+      - .github/workflows/probe-container.yml
+permissions: {}
+jobs:
+  with:
+    uses: ./.github/workflows/probe-container-called.yml
+    with:
+      container: true
+  without:
+    uses: ./.github/workflows/probe-container-called.yml
+    with:
+      container: false
