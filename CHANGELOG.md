@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.11.0](https://github.com/dan-petty/github-workflows/compare/v0.10.2...v0.11.0) (2026-12-09)
+
+
+### Features
+
+* **ci:** run a reusable job on a runner that is the devtools image ([#207](https://github.com/dan-petty/github-workflows/issues/207)) ([af509bd](https://github.com/dan-petty/github-workflows/commit/af509bd2f6adc5399fb1833d88cbf693544c6d1a)), closes [#206](https://github.com/dan-petty/github-workflows/issues/206)
+
 ## [0.10.2](https://github.com/dan-petty/github-workflows/compare/v0.10.1...v0.10.2) (2026-12-09)
 
 
