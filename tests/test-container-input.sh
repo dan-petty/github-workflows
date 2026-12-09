@@ -3,7 +3,7 @@
 # with no runner and no network. A caller whose runner is already the devtools image passes
 # `container: false`, so the job runs on that runner and not in a second container. The default is
 # `true`, so a caller that passes no input gets the container as before. The test needs yq. Run it
-# from the repository root: `tests/test-container-input.sh`.
+# from the repository root: `tests/test-container-input.sh`. It also needs jq.
 set -euo pipefail
 
 failures=0
@@ -35,6 +35,23 @@ for file in ansible k8s-validate; do
   check "$file jobs with a container" "$(yq -r '.jobs | length' "$workflow")" \
     "$(yq -r '[.jobs[] | select(.container != null)] | length' "$workflow")"
 done
+
+# Renovate reads the image of the expression through the regex manager of .github/renovate.json, and
+# the rule fix(deps) covers that manager, so a new image makes a release for the callers.
+renovate=".github/renovate.json"
+for file in ansible k8s-validate; do
+  line="$(grep -E '^    container: ' ".github/workflows/$file.yml" | head -1)"
+  got="$(jq -r --arg line "$line" '
+    [.customManagers[] | select(.customType == "regex") | .matchStrings[]] as $patterns
+    | [$patterns[] as $pattern | ($line | capture($pattern)? // empty)]
+    | if length == 1 then .[0] | [.depName, .currentValue, (.currentDigest | length | tostring)] | join(" ") else "matches: \(length)" end
+  ' "$renovate")"
+  check "$file image read by the regex manager" "ghcr.io/dan-petty/devtools 1.11.3 71" \
+    "$(sed -E 's/ [0-9.]+ / 1.11.3 /' <<<"$got")"
+done
+check "regex manager takes the file pattern" "true" "$(jq -r '[.customManagers[].managerFilePatterns[]] | any(test("workflows"))' "$renovate")"
+check "fix(deps) rule covers the regex manager" "true" \
+  "$(jq -r '[.packageRules[] | select(.commitMessagePrefix == "fix(deps):") | (.matchManagers // [])[]] | index("custom.regex") != null' "$renovate")"
 
 if [ "$failures" -gt 0 ]; then
   echo "$failures check(s) failed"

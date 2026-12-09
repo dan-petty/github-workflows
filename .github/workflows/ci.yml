@@ -141,6 +141,10 @@ jobs:
         timeout-minutes: 2
         run: tests/test-changes-steps.sh
 
+      - name: Test the container input of the workflows
+        timeout-minutes: 2
+        run: tests/test-container-input.sh
+
       - name: Compare the output of the calls with the event
         timeout-minutes: 2
         env:

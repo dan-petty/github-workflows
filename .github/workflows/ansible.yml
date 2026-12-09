@@ -99,6 +99,7 @@ jobs:
     name: Ansible
     runs-on: ${{ inputs.runs-on || 'ubuntu-26.04' }}
     timeout-minutes: 15
+    # yamllint disable-line rule:line-length
     container: ${{ inputs.container && 'ghcr.io/dan-petty/devtools:1.11.3@sha256:ce249874d00e04ad9b6dd696493ca85e496db21a4fce2b7f5b3ebdde7d6f1a39' || '' }}
     permissions:
       contents: read # Check out the repository.
