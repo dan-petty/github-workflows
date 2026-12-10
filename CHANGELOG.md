@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.12.0](https://github.com/dan-petty/github-workflows/compare/v0.11.1...v0.12.0) (2026-12-10)
+
+
+### Features
+
+* **deps:** enable GitHub auto-merge for all Renovate PRs ([#211](https://github.com/dan-petty/github-workflows/issues/211)) ([f2f333d](https://github.com/dan-petty/github-workflows/commit/f2f333d3c95e14c3c8549f781b6cfcf41526d825))
+
 ## [0.11.1](https://github.com/dan-petty/github-workflows/compare/v0.11.0...v0.11.1) (2026-12-10)
 
 
