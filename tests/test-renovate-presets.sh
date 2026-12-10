@@ -288,5 +288,41 @@ else
   failures=$((failures + 1))
 fi
 
+# Every Renovate update enables GitHub native auto-merge with squash merge so pull requests merge
+# as soon as the required checks of the main ruleset pass, without waiting for a later Renovate run
+# or a Dependency Dashboard approval gate.
+cases=$((cases + 1))
+if jq -e '
+  .automerge == true
+  and .automergeType == "pr"
+  and .automergeStrategy == "squash"
+  and .platformAutomerge == true
+  and .vulnerabilityAlerts.automerge == true
+  and .vulnerabilityAlerts.automergeType == "pr"
+  and .vulnerabilityAlerts.automergeStrategy == "squash"
+  and .vulnerabilityAlerts.platformAutomerge == true
+  and any(.packageRules[];
+    (.matchPackageNames // []) == ["*"]
+    and .automerge == true
+    and .automergeType == "pr"
+    and .automergeStrategy == "squash"
+    and .platformAutomerge == true)
+' "$root/renovate/base.json" >/dev/null 2>&1; then
+  echo "ok   renovate/base.json: every update enables GitHub native squash auto-merge"
+else
+  echo "FAIL renovate/base.json: platformAutomerge or squash strategy is not enabled across all scopes"
+  failures=$((failures + 1))
+fi
+
+cases=$((cases + 1))
+if jq -e '
+  all(.packageRules[]; (.dependencyDashboardApproval // false) == false and .automerge != false)
+' "$root/renovate/base.json" >/dev/null 2>&1; then
+  echo "ok   renovate/base.json: no package rule disables automerge or gates on Dependency Dashboard approval"
+else
+  echo "FAIL renovate/base.json: a package rule disables automerge or requires Dependency Dashboard approval"
+  failures=$((failures + 1))
+fi
+
 echo "$((cases - failures)) of $cases cases passed"
 [ "$failures" -eq 0 ]
