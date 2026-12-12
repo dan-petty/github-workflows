@@ -25,6 +25,9 @@
     "reportAbandonment": true
   },
   "abandonmentThreshold": "18 months",
+  "statusCheckWhen": {
+    "artifactError": "always"
+  },
   "osvVulnerabilityAlerts": true,
   "vulnerabilityAlerts": {
     "labels": ["type/security", "scope/deps"],
@@ -62,10 +65,17 @@
   },
   "packageRules": [
     {
-      "description": "Non-major updates come in one pull request for each ecosystem.",
+      "description": "Non-major updates come in one pull request for each ecosystem. The pep621 manager is left out: a group is one branch, and the rule below holds the pull request of a branch that uv cannot lock, so one unlockable update would hold the others.",
       "matchDatasources": ["pypi"],
+      "matchManagers": ["!pep621"],
       "matchUpdateTypes": ["minor", "patch"],
       "groupName": "python dependencies"
+    },
+    {
+      "description": "A Python update that uv cannot lock opens no pull request. Renovate makes the branch and runs uv lock, which sets the status renovate/artifacts red when a package caps another one. With status-success Renovate opens the pull request only when the status is green, so the update arrives when its dependency chain resolves and no repository keeps a list of skipped releases. The CI of a repository runs on pull_request, so the branch has no other status: statusCheckWhen.artifactError always sets a green renovate/artifacts, and internalChecksAsSuccess counts it.",
+      "matchManagers": ["pep621"],
+      "prCreation": "status-success",
+      "internalChecksAsSuccess": true
     },
     {
       "matchManagers": ["github-actions"],

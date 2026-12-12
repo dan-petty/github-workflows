@@ -324,5 +324,40 @@ else
   failures=$((failures + 1))
 fi
 
+# A Python update that uv cannot lock opens no pull request: the rule of a manager with a lock file
+# sets prCreation to status-success, so Renovate opens the pull request only when the status
+# renovate/artifacts is green. A branch has no other status, because the CI of a repository runs on
+# pull_request. So the file reports that status on each branch (statusCheckWhen.artifactError is
+# always) and each rule with status-success counts it as a pass (internalChecksAsSuccess is true).
+# Without both, a good update never opens.
+cases=$((cases + 1))
+if jq -e '
+  [.packageRules[] | select(.prCreation == "status-success")] as $holds
+  | ($holds | length) > 0
+    and .statusCheckWhen.artifactError == "always"
+    and all($holds[]; .internalChecksAsSuccess == true)
+' "$root/renovate/base.json" >/dev/null 2>&1; then
+  echo "ok   renovate/base.json: a rule that holds a pull request until a status is green counts that status"
+else
+  echo "FAIL renovate/base.json: a rule that holds a pull request has no green status to wait for"
+  failures=$((failures + 1))
+fi
+
+# A group is one branch, so one update that uv cannot lock holds each other update of its group. The
+# group of the Python minor and patch updates leaves out each manager that a rule holds with
+# status-success, so each of its updates has its own branch and opens when it locks.
+cases=$((cases + 1))
+if jq -e '
+  [.packageRules[] | select(.prCreation == "status-success") | .matchManagers[]] as $held
+  | [.packageRules[] | select(.groupName == "python dependencies")] as $groups
+  | ($held | length) > 0 and ($groups | length) > 0
+    and all($groups[]; . as $g | all($held[]; . as $m | ($g.matchManagers // []) | index("!" + $m) != null))
+' "$root/renovate/base.json" >/dev/null 2>&1; then
+  echo "ok   renovate/base.json: the Python group leaves out each manager that holds a pull request"
+else
+  echo "FAIL renovate/base.json: the Python group takes a manager that holds a pull request"
+  failures=$((failures + 1))
+fi
+
 echo "$((cases - failures)) of $cases cases passed"
 [ "$failures" -eq 0 ]
