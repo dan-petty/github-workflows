@@ -19,6 +19,16 @@ extends a preset in its `renovate.json`. github-workflows itself extends them wi
 }
 ```
 
+`base.json` holds the pull request of a Python update that `uv` cannot lock. A rule for the `pep621` manager sets
+`prCreation` to `status-success`, and the file reports the status `renovate/artifacts` on each branch
+(`statusCheckWhen.artifactError: "always"`). Renovate makes the branch, runs `uv lock`, and opens the pull request
+only when the status is green. When a package caps another one, the update opens when the cap lifts, and a
+repository needs no `allowedVersions` rule to skip releases. The group `python dependencies` leaves `pep621` out,
+because a group is one branch and one held update would hold the others, so each `pep621` update has its own pull
+request. A repository group that has a package with a cap (for example `fastmcp` with `pydantic-ai`) must keep that
+package out of the group for the same reason. Read the Dependency Dashboard to see a held update: it is a branch
+with no pull request. `tests/test-renovate-presets.sh` checks the relations.
+
 `base.json` turns off the update of `required_version` in each `.tf` file. The terraform manager reads
 the versions of hashicorp/terraform for this field, and the repositories run OpenTofu. An agent moves
 the bound in the pull request that moves the OpenTofu of the devtools image, and `tests/test-renovate-presets.sh` fails when a
