@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.13.0](https://github.com/dan-petty/github-workflows/compare/v0.12.0...v0.13.0) (2026-12-12)
+
+
+### Features
+
+* **deps:** hold a Renovate Python update until uv can lock it ([#215](https://github.com/dan-petty/github-workflows/issues/215)) ([29ba392](https://github.com/dan-petty/github-workflows/commit/29ba392802d61f54b8fd813df61be2e303d6e8dd))
+
 ## [0.12.0](https://github.com/dan-petty/github-workflows/compare/v0.11.1...v0.12.0) (2026-12-10)
 
 
