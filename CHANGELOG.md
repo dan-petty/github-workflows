@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.16.0](https://github.com/dan-petty/github-workflows/compare/v0.15.0...v0.16.0) (2026-12-13)
+
+
+### Features
+
+* **ci:** add a reusable Python distribution workflow ([#228](https://github.com/dan-petty/github-workflows/issues/228)) ([1609a89](https://github.com/dan-petty/github-workflows/commit/1609a896ec255ba0520bdb396047651aaa3d2a0c)), closes [#171](https://github.com/dan-petty/github-workflows/issues/171)
+
 ## [0.15.0](https://github.com/dan-petty/github-workflows/compare/v0.14.0...v0.15.0) (2026-12-13)
 
 
