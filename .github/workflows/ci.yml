@@ -191,9 +191,10 @@ jobs:
         run: tests/test-private-data-scan.sh
 
   # The shared lint of the workflows, shell scripts, YAML files and Renovate config, which other
-  # repositories also call (README.md, "lint.yml"). It has no condition, so it always reports the
-  # check "Workflows / Lint". The called job needs contents: read, and a called workflow cannot raise
-  # the permissions of its caller.
+  # repositories also call (README.md, "lint.yml"). It also validates the Renovate config files of this
+  # repository, the template file included (the render of that file equals its source). It has no
+  # condition, so it always reports the check "Workflows / Lint". The called job needs contents: read,
+  # and a called workflow cannot raise the permissions of its caller.
   workflows:
     name: Workflows
     permissions:
@@ -204,6 +205,7 @@ jobs:
         tests/fixtures/renovate/extra.json
         renovate/base.json
         renovate/k8s.json
+        templates/repository/.github/renovate.json
 
   # GitHub names the check of this job "K8s run / Validate" when it runs, and "K8s run" when it is
   # skipped, so no ruleset can require it under one name. The job gate reports its result.
