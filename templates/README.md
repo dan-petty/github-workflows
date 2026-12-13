@@ -47,6 +47,7 @@ copier copy --vcs-ref vX.Y.Z --data scopes=api,worker https://github.com/dan-pet
 | `.github/workflows/release.yml` | With the release flow: calls the reusable workflow `dan-petty/github-workflows/.github/workflows/release.yml@<sha> # <template_ref>` on each push to `main`. It gives the job token no permission and passes the secret `RELEASE_APP_PRIVATE_KEY` by name, with no `secrets: inherit`. The job of the reusable workflow runs in the environment `release`, which holds the credentials of the release App, and gets the value of the secret of the environment. With the answer `release_publish_permissions`, a second job `publish` calls `.github/workflows/publish.yml` of the repository, which the template does not render ("Publish workflow"). |
 | `release-please-config.json`, `.release-please-manifest.json` | With the release flow: the release type, the tag `vX.Y.Z` and the first release `v0.1.0`. The repository owns both files after the first copy ("Owners"). |
 | `version.txt` | With the release type `simple`: the version that release-please writes. |
+| `.gitignore` | The folders that the tools of a repository write: `.data/` for the files of agents and `.venv/` for the Python environment, each on a line of its own, so `git status --short` lists no path under `.data/`. The repository owns it after the first copy ("Owners"): it adds its own entries, and `copier update` keeps them. |
 | `.pre-commit-config.yaml` | The hooks of `pre-commit-hooks`: no commit on `main`, the syntax of the YAML, JSON and TOML files, no private key, no large file, no conflict marker, and LF line endings with no trailing whitespace. Renovate updates `rev` in the template of this repository. |
 | `github/repository.yaml` | The settings baseline ("Settings baseline"). |
 | `openspec/config.yaml` | The OpenSpec config, with the schema `spec-driven`. The file tells devops-cli that the repository plans each roadmap item as an OpenSpec change. Its rules are those of the jobs of devops-cli, and its context holds no fact of the repository. An agent writes the first line, which tells what the repository makes, from README.md in at most 300 characters. A second agent in a separate session compares the line with README.md in one comment; after 1 failed retry the first agent stops and comments the evidence. |
@@ -151,7 +152,7 @@ Each file has one owner (#225), so `copier update` has no second change to merge
   callers `.github/workflows/pr-title.yml` and `.github/workflows/release.yml` to the copier update
   (a package rule of [renovate/base.json](../renovate/base.json)).
 - The repository owns the files of `_skip_if_exists` of `copier.yml` after the first copy:
-  `.github/renovate.json`, `.pre-commit-config.yaml`, `.devops/project.toml` and
+  `.github/renovate.json`, `.gitignore`, `.pre-commit-config.yaml`, `.devops/project.toml` and
   `release-please-config.json` hold its own rules, such as the keys `draft` and
   `force-tag-creation` of release-please, and release-please writes `version.txt` and
   `.release-please-manifest.json`. Copier writes such a file only when the repository does not hold

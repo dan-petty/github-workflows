@@ -188,6 +188,7 @@ common='.copier-answers.yml
 .github/labels.yml
 .github/renovate.json
 .github/workflows/pr-title.yml
+.gitignore
 .pre-commit-config.yaml
 github/repository.yaml
 openspec/changes/archive/.gitkeep
@@ -204,6 +205,19 @@ render defaults
 validate defaults
 expect "defaults: files" "$(printf '%s\n' "$common" | LC_ALL=C sort)" "$(files "$work/defaults")"
 expect "defaults: labels" "scope/ci scope/deps scope/docs" "$(labels defaults)"
+# The .gitignore lists the folders that the tools of the repository write: .data/ for the agent
+# files of devops roadmap intake, and .venv/ (#54). Each entry stands on a line of its own.
+expect "defaults: .gitignore" ".data/ .venv/" \
+  "$(grep -x -F -e '.data/' -e '.venv/' "$work/defaults/.gitignore" | LC_ALL=C sort | tr '\n' ' ' | sed 's/ $//')"
+# A file under .data/ stays out of `git status --short` in a render (the acceptance criterion of #54).
+mkdir -p "$work/defaults/.data/agent"
+printf 'x\n' >"$work/defaults/.data/agent/note.md"
+ignore_dir="$work/ignore"
+cp -R "$work/defaults" "$ignore_dir"
+git -C "$ignore_dir" init --quiet
+expect "defaults: .data/ is ignored" "" \
+  "$(git -C "$ignore_dir" status --short --untracked-files=all | grep -F '.data/' || true)"
+rm -rf "$work/defaults/.data" "$ignore_dir"
 
 # The header of the labels template names the answer scopes, the labels scope/* and the title check
 # that reads no labels file (#143).
@@ -279,6 +293,7 @@ uses: dan-petty/github-workflows/.github/workflows/release.yml@$first # v1.0.0" 
 # each file of $kept, and the release v1.1.0 changes each file of the template.
 kept='.devops/project.toml
 .github/renovate.json
+.gitignore
 .pre-commit-config.yaml
 .release-please-manifest.json
 release-please-config.json
@@ -291,6 +306,7 @@ jq '.packageRules = [{"matchPackageNames": ["example"], "enabled": false}]' \
   "$work/tag/.github/renovate.json" >"$work/renovate.json"
 mv "$work/renovate.json" "$work/tag/.github/renovate.json"
 printf '  - repo: local\n    hooks: []\n' >>"$work/tag/.pre-commit-config.yaml"
+printf '.env\n' >>"$work/tag/.gitignore"
 printf '{\n  ".": "1.4.0"\n}\n' >"$work/tag/.release-please-manifest.json"
 printf '1.4.0\n' >"$work/tag/version.txt"
 jq '.draft = true | ."force-tag-creation" = true' "$work/tag/release-please-config.json" \
