@@ -82,11 +82,6 @@ for item in "${items[@]}"; do
       reason="later-version"
     fi
   done
-  if [ "$reason" = "later-version" ]; then
-    for version in "${patched[@]}"; do
-      [[ "$version" =~ ^[0-9A-Za-z][0-9A-Za-z._+-]*$ ]] || reason="not-a-version"
-    done
-  fi
   if [ -z "$reason" ]; then
     missing=$(jq -r '[
         (if ((.severity // "") == "") then "missing-severity" else empty end),

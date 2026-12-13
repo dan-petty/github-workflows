@@ -16,7 +16,8 @@ name: Advisories
 #       needs: release
 #       if: ${{ !cancelled() && needs.release.outputs.release_created == 'true' }}
 #       uses: dan-petty/github-workflows/.github/workflows/advisories.yml@<sha> # vX.Y.Z
-#       permissions: {}
+#       permissions:
+#         contents: read
 #       with:
 #         tag-name: ${{ needs.release.outputs.tag_name }}
 #       secrets:

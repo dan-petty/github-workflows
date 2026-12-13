@@ -25,7 +25,7 @@ The workflow SHALL pin each external action to a full commit SHA with the releas
 - **THEN** the command prints the `sha256:` digest that ends the Trivy reference in the workflow
 
 ### Requirement: Caller workflow
-The repository SHALL add `.github/workflows/image-caller.yml`, which calls `./.github/workflows/image.yml` of the same commit on each pull request that changes it, in the form of `pr-title-caller.yml`.
+The repository SHALL add `.github/workflows/image-caller.yml`, which calls `$/.github/workflows/image.yml` of the same commit on each pull request that changes it, in the form of `pr-title-caller.yml`.
 
 #### Scenario: The caller runs on the pull request
 - **WHEN** the pull request that adds the workflow runs its checks
