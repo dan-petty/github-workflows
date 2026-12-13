@@ -2,8 +2,7 @@
 
 This folder holds the [Copier](https://copier.readthedocs.io/) template of a new repository of
 dan-petty. `copier.yml` in the repository root holds the questions, and Copier renders only the
-files of `templates/repository/` (`_subdirectory`). `github-repository.schema.json` is the schema
-of the settings baseline `github/repository.yaml`. The consumer is the command
+files of `templates/repository/` (`_subdirectory`). The consumer is the command
 `devops repos onboard` of devops-cli (devops-cli#6773). It renders the template into each new
 repository, opens the template pull request, and applies the settings baseline to the repository.
 
@@ -197,21 +196,16 @@ body of one endpoint of the GitHub REST API, with the field names of that body:
 
 | Key | Endpoint | Baseline |
 | --- | --- | --- |
-| `repository` | `PATCH /repos/{owner}/{repo}` | Squash is the only merge method. The squash commit gets the pull request title (`PR_TITLE`) and body (`PR_BODY`). Auto-merge, the update of a branch, and the delete of a branch after the merge are on. Secret scanning and its push protection are on. |
-| `vulnerability_alerts` | `PUT` or `DELETE /repos/{owner}/{repo}/vulnerability-alerts` | On. Renovate opens the security updates. |
 | `private_vulnerability_reporting` | `PUT` or `DELETE /repos/{owner}/{repo}/private-vulnerability-reporting` | On. |
 | `immutable_releases` | `PUT` or `DELETE /repos/{owner}/{repo}/immutable-releases` | On: nobody can move or delete the tag of a published release. |
 | `code_scanning_default_setup` | `PATCH /repos/{owner}/{repo}/code-scanning/default-setup` | CodeQL default setup, with the languages that GitHub finds. |
-| `actions_workflow_permissions` | `PUT /repos/{owner}/{repo}/actions/permissions/workflow` | The job token can only read, and no workflow approves a pull request. |
 | `rulesets` | `POST /repos/{owner}/{repo}/rulesets`, or `PUT` on the ruleset of the same name | The ruleset `main` on the default branch: no delete, no force push, a pull request with squash only, the CodeQL and Code Quality results, with `code_coverage=true` the `code_coverage` rule (`minimum_coverage: 80`), and the required checks: each check of `required_checks` and the title check `PR title / Semantic PR title`, from GitHub Actions (integration `15368`). The command also adds each check that reported on the template pull request (devops-cli#6773, decision D3). |
-| `environments` | `PUT /repos/{owner}/{repo}/environments/{name}`, then its deployment branch policies, variables and secrets | With the release flow only: the environment `release`, to which only `main` deploys, with the variable `RELEASE_APP_CLIENT_ID` and the secret `RELEASE_APP_PRIVATE_KEY`. |
 
-The file names each variable and secret, and holds no value: the command reads each value from its
-config or its keyring. `github-repository.schema.json` is a JSON Schema of the file. Its field names
-and allowed values come from the OpenAPI description of the GitHub REST API
-([github/rest-api-description](https://github.com/github/rest-api-description)). It refuses each
-field that it does not name, so a misspelled field fails. To add a setting, add its field to the
-schema and to `github/repository.yaml.jinja` in the same pull request.
+The OpenTofu module of dan-petty/infra owns the other settings of the repository: the merge methods,
+secret scanning, the alerts of a vulnerable dependency, the permissions of the job token and the
+environments. Its provider resources and the variable types of the module hold their field names
+and validate their values, so the file holds no copy of those bodies and has no schema. The file
+holds only the settings that the provider has no resource for, and the rulesets.
 
 ## Releases and updates
 
@@ -252,7 +246,7 @@ checks the rendered files:
   the schema `spec-driven` of `openspec/config.yaml`, and the empty `.gitkeep` files of
   `openspec/specs/` and `openspec/changes/archive/`,
 - the answers in the files: the scope labels, the scopes that the title caller passes (the scope
-  of each scope label, `main` and `spec`), the release type, the environment `release`, the
+  of each scope label, `main` and `spec`), the release type, the keys of the settings baseline, the
   secret that the release caller passes by name, the code owner, the description of each scope
   label, each label of `extra_labels` with its color and description after the labels of the
   template (also in `.copier-answers.yml`), and the required checks: each check of

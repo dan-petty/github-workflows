@@ -13,7 +13,8 @@
 #     openspec/config.yaml, and the empty .gitkeep files of openspec/specs/ and
 #     openspec/changes/archive/ that `openspec init` writes (git keeps no empty folder),
 #   - the answers in the files: the scope labels and their descriptions, the extra labels of
-#     extra_labels after the labels of the template, the release type, the environment release,
+#     extra_labels after the labels of the template, the release type, the keys of the settings
+#     baseline github/repository.yaml (no key that the OpenTofu provider owns, no schema file),
 #     the secret that the release caller passes by name, the code owner, and the required checks:
 #     the title check of the template and each check of the answer required_checks,
 #   - the scopes that the title caller passes: the scope of each scope/* label of the render, and
@@ -229,6 +230,28 @@ expect "labels template header: no sentence that the check accepts the scope of 
   "$(header .github/labels.yml.jinja | grep -o -F 'PR title check accepts the scope of' || true)"
 expect "defaults: no environment" "0" \
   "$(yq -r '.environments // [] | length' "$work/defaults/github/repository.yaml")"
+
+# The settings baseline holds only the settings that the OpenTofu provider has no resource for, and
+# the rulesets. The provider owns the keys repository, vulnerability_alerts,
+# actions_workflow_permissions and environments (#213).
+expect "defaults: the keys of the settings baseline" \
+  "code_scanning_default_setup,immutable_releases,private_vulnerability_reporting,rulesets" \
+  "$(yq -r 'keys | sort | join(",")' "$work/defaults/github/repository.yaml")"
+expect "defaults: one ruleset main with one code_quality rule" "main errors" \
+  "$(yq -r '.rulesets | select(length == 1) | .[0] | select(.name == "main") | [.rules[]
+    | select(.type == "code_quality") | .parameters.severity] | select(length == 1) | join(" ")
+    | "main " + .' "$work/defaults/github/repository.yaml")"
+expect "the hand-written schema of the settings baseline is removed" "absent" \
+  "$([[ -e "$root/templates/github-repository.schema.json" ]] && echo present || echo absent)"
+expect "repository.yaml template header: no schema" "0" \
+  "$(header github/repository.yaml.jinja | grep -c -F -- 'github-repository.schema.json' || true)"
+expect "github/repository.yaml: no schema" "0" \
+  "$(grep -c -F -- 'github-repository.schema.json' "$root/github/repository.yaml" || true)"
+expect "templates/README.md: no schema" "0" \
+  "$(grep -c -F -- 'github-repository.schema.json' "$root/templates/README.md" || true)"
+expect "github/repository.yaml: the keys of the settings baseline" \
+  "code_scanning_default_setup,immutable_releases,private_vulnerability_reporting,rulesets" \
+  "$(yq -r 'keys | sort | join(",")' "$root/github/repository.yaml")"
 expect "defaults: the reusable PR title workflow" \
   "dan-petty/github-workflows/.github/workflows/pr-title.yml" "$(uses defaults pr-title.yml | sed 's/@.*//')"
 expect "defaults: code owner" "* @dan-petty" "$(grep -v '^#' "$work/defaults/.github/CODEOWNERS")"
@@ -366,6 +389,10 @@ for name in update recopy; do
     "$(git -C "$dir" status --porcelain --untracked-files=all -- $kept)"
   expect "$name: each file of the template is the render of v1.1.0" "" "$(owned "$dir")"
   expect "$name: _commit" "v1.1.0" "$(yq -r '._commit' "$dir/.copier-answers.yml")"
+  expect "$name: the settings baseline holds no key of the provider" "0" \
+    "$(yq -r '[keys[] | select(. == "repository" or . == "vulnerability_alerts"
+      or . == "actions_workflow_permissions" or . == "environments")] | length' \
+      "$dir/github/repository.yaml")"
   expect "$name: each caller pins the commit of the next tag" \
     "uses: dan-petty/github-workflows/.github/workflows/advisories.yml@$next # v1.1.0
 uses: dan-petty/github-workflows/.github/workflows/pr-title.yml@$next # v1.1.0
@@ -596,8 +623,8 @@ done
 # The release caller calls the reusable release workflow of this repository, gives the job token no
 # permission, and passes the secret of the release App by name, never with `secrets: inherit`. The
 # job of the reusable workflow gets the value of the secret of the environment release.
-expect "simple: the environment release" "release" \
-  "$(yq -r '[.environments[].name] | join(" ")' "$work/simple/github/repository.yaml")"
+expect "simple: no environment in the settings baseline" "0" \
+  "$(yq -r '.environments // [] | length' "$work/simple/github/repository.yaml")"
 expect "simple: the reusable release workflow" \
   "dan-petty/github-workflows/.github/workflows/release.yml" "$(uses simple release.yml | sed 's/@.*//')"
 expect "simple: the permissions of the release caller" "{}" \
