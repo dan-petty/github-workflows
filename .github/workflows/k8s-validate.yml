@@ -23,8 +23,9 @@ name: K8s Validate
 # .workflow-source. Each check step runs one step of scripts/k8s-validate.sh, which a local run can
 # also run (README.md, "Checks"): kustomize build and helm template into kubeconform -strict (with
 # the CRD schemas of the datreeio CRDs-catalog), kube-linter and trivy config, and helm lint, helm
-# unittest and promtool check rules. A test chart of a values template gets the template under the
-# name of its dependency (README.md, "k8s-validate.yml").
+# unittest and promtool check rules (on the listed rule files, on each rendered ConfigMap with the
+# label prometheus-rule "true" and on each rendered PrometheusRule). A test chart of a values
+# template gets the template under the name of its dependency (README.md, "k8s-validate.yml").
 #
 # The job Repository checks runs only when the caller gives check-targets. It runs the checks of
 # the caller repository, which are make targets or scripts, with the tools of the image
@@ -70,7 +71,10 @@ on:
         type: string
         default: ""
       promtool-rules:
-        description: The Prometheus rule files to check, one on each line, relative to the repository root.
+        description: >-
+          The Prometheus rule files to check, one on each line, relative to the repository root. The step
+          also checks the rules of each rendered ConfigMap with the label prometheus-rule "true" and of
+          each rendered PrometheusRule, with no list.
         type: string
         default: ""
       trivy-ignorefile:
