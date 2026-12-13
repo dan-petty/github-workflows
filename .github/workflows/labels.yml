@@ -1,0 +1,61 @@
+name: Labels
+
+# The labels of a repository, as a reusable workflow. The job creates each label of the file
+# .github/labels.yml that GitHub lacks, and sets the color and the description of each label that
+# differs, with
+# [crazy-max/ghaction-github-labeler](https://github.com/crazy-max/ghaction-github-labeler). The
+# input skip-delete keeps each label that the file does not list, such as the workflow labels
+# type/* and status/*, which come from devops-cli. The action reads the file from the repository of
+# the caller at the workflow commit through the GitHub API, so the job runs no checkout step.
+#
+# Another repository calls the workflow at the commit <sha> of a release tag of this repository,
+# with the tag in a comment, and the copier update of the repository template moves both (README.md,
+# "Call the reusable workflows"). The caller grants the two permissions of the job, because a
+# called workflow can only reduce the permissions of its caller:
+#
+#   on:
+#     push:
+#       branches:
+#         - main
+#       paths:
+#         - .github/labels.yml
+#         - .github/workflows/labels.yml
+#     workflow_dispatch:
+#   permissions: {}
+#   jobs:
+#     labels:
+#       name: Labels
+#       uses: dan-petty/github-workflows/.github/workflows/labels.yml@<sha> # vX.Y.Z
+#       permissions:
+#         contents: read
+#         issues: write
+#
+# The job runs on the runner label of the input runs-on, so a caller can select its own runner. Empty
+# selects the GitHub-hosted runner ubuntu-26.04 (README.md, "Call the reusable workflows").
+on:
+  workflow_call:
+    inputs:
+      runs-on:
+        description: >-
+          The runner label of the job, such as the name of a runner scale set of the caller. Empty
+          selects the GitHub-hosted runner ubuntu-26.04.
+        type: string
+        default: ""
+
+permissions: {}
+
+jobs:
+  labels:
+    name: Labels
+    runs-on: ${{ inputs.runs-on || 'ubuntu-26.04' }}
+    timeout-minutes: 10
+    permissions:
+      contents: read # Read the file .github/labels.yml through the API.
+      issues: write # Create and update the labels.
+
+    steps:
+      - name: Sync the labels of .github/labels.yml
+        uses: crazy-max/ghaction-github-labeler@092cfbf23c7572d3b5d55be3d667ede3df412e52 # v7.0.0
+        with:
+          files: .github/labels.yml
+          skip-delete: true

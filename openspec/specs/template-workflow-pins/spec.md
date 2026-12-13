@@ -15,7 +15,7 @@ Each caller of a reusable workflow of this repository that the repository templa
 
 #### Scenario: A render of a lightweight release tag
 - **WHEN** Copier renders the template at a lightweight tag `v1.0.0` with the release flow on
-- **THEN** `tests/test-repository-template.sh` finds `@<sha> # v1.0.0` in `pr-title.yml` and `release.yml`, where `<sha>` is `git rev-parse v1.0.0^{commit}`
+- **THEN** `tests/test-repository-template.sh` finds `@<sha> # v1.0.0` in `labels.yml`, `pr-title.yml` and `release.yml`, where `<sha>` is `git rev-parse v1.0.0^{commit}`
 
 #### Scenario: A template folder with no git
 - **WHEN** Copier renders a copy of `copier.yml` and `templates/` that is not a git repository

@@ -18,7 +18,7 @@ each of these values ("Private-data guard").
 
 | Path | Content |
 | --- | --- |
-| `.github/workflows/` | The reusable workflows `advisories.yml`, `ansible.yml`, `changes.yml`, `ghcr-retention.yml`, `image.yml`, `k8s-validate.yml`, `lint.yml`, `opentofu.yml`, `pr-title.yml`, `private-data.yml`, `python-dist.yml` and `release.yml`, CI (`ci.yml`), and the callers of this repository: the image check (`image-caller.yml`), the title check (`pr-title-caller.yml`) and the releases (`release-caller.yml`). |
+| `.github/workflows/` | The reusable workflows `advisories.yml`, `ansible.yml`, `changes.yml`, `ghcr-retention.yml`, `image.yml`, `k8s-validate.yml`, `labels.yml`, `lint.yml`, `opentofu.yml`, `pr-title.yml`, `private-data.yml`, `python-dist.yml` and `release.yml`, CI (`ci.yml`), and the callers of this repository: the image check (`image-caller.yml`), the label sync (`labels-caller.yml`), the title check (`pr-title-caller.yml`) and the releases (`release-caller.yml`). |
 | `scripts/` | The scripts that the reusable workflows `advisories.yml` (`publish-advisories.sh`), `image.yml` (`image-check.sh`), `k8s-validate.yml` (`k8s-validate.sh` and `run-checks.sh`), `opentofu.yml` (`opentofu-check.sh`) and `private-data.yml` (`private-data-scan.sh`) run. |
 | `.kube-linter.yaml` | The shared kube-linter config of `k8s-validate.yml`. |
 | `.gitleaks.toml` | The shared rules of the private-data guard ("Private-data guard"). |
@@ -41,8 +41,8 @@ Renovate reads, also for an annotated tag.
 | Reusable workflow | `uses: dan-petty/github-workflows/.github/workflows/<workflow>.yml@<sha> # vX.Y.Z` |
 | Copier template | `copier copy --vcs-ref vX.Y.Z https://github.com/dan-petty/github-workflows.git <dir>`, which writes `_commit: vX.Y.Z` into `.copier-answers.yml` ([templates/README.md](templates/README.md)) |
 
-Each pin has one owner. The template renders the callers `.github/workflows/pr-title.yml` and
-`.github/workflows/release.yml` of a repository at the commit of the tag that it renders, so the
+Each pin has one owner. The template renders the callers `.github/workflows/labels.yml`,
+`.github/workflows/pr-title.yml` and `.github/workflows/release.yml` of a repository at the commit of the tag that it renders, so the
 copier update of the template moves these pins, and Renovate leaves them alone (a package rule of
 the `renovate/base.json` preset of this repository). Renovate moves each other pin, such as a
 caller of `k8s-validate.yml`.
@@ -127,12 +127,13 @@ This repository calls each workflow of its own commit, except `ghcr-retention.ym
 calls `changes.yml`, calls `lint.yml`, calls `ansible.yml` with the fixture of `tests/fixtures/ansible/` and calls
 `opentofu.yml` with the fixture of `tests/fixtures/opentofu/`,
 `image-caller.yml` calls `image.yml` with the fixture of `tests/fixtures/image/`,
-`pr-title-caller.yml` calls `pr-title.yml` and `release-caller.yml` calls `release.yml`. The
+`labels-caller.yml` calls `labels.yml`, `pr-title-caller.yml` calls `pr-title.yml` and
+`release-caller.yml` calls `release.yml`. The
 workflow `lint.yml` runs [zizmor](https://docs.zizmor.sh/) over the workflows: each action has a
 pin to a commit SHA, no job gets more permissions than it needs and no call passes
 `secrets: inherit`. `.github/zizmor.yml` holds its settings.
 
-`ansible.yml`, `changes.yml`, `ghcr-retention.yml`, `image.yml`, `k8s-validate.yml`, `lint.yml`, `opentofu.yml`, `pr-title.yml`, `private-data.yml` and `python-dist.yml` take the input
+`ansible.yml`, `changes.yml`, `ghcr-retention.yml`, `image.yml`, `k8s-validate.yml`, `labels.yml`, `lint.yml`, `opentofu.yml`, `pr-title.yml`, `private-data.yml` and `python-dist.yml` take the input
 `runs-on`, the runner label of the called job.
 Empty, the default, selects the GitHub-hosted runner `ubuntu-26.04`. A `workflow_call` input is a
 boolean, a number or a string, so the input names one label, such as the name of a runner scale set.
@@ -850,6 +851,48 @@ no advisory becomes public before its release ([templates/README.md](templates/R
 | Input | Content |
 | --- | --- |
 | `tag-name` | The tag of the release that the run created, such as `v1.2.3`. Required. |
+
+### `labels.yml`
+
+`.github/workflows/labels.yml` (`on: workflow_call`) syncs the labels of the file `.github/labels.yml`
+of the caller with
+[crazy-max/ghaction-github-labeler](https://github.com/crazy-max/ghaction-github-labeler). It creates
+each label that GitHub lacks, and sets the color and the description of each label that differs. It
+sets `skip-delete: true`, so it deletes no label: the workflow labels `type/*` and `status/*`, which
+the file does not list, stay. The job runs no checkout step, because the action reads the file
+through the GitHub API at the workflow commit.
+
+The job needs `contents: read` and `issues: write`. The workflow sets `permissions: {}` at the top
+level and gives the job these two permissions. A called workflow can only reduce the permissions of
+its caller, so the caller grants both on the calling job.
+
+The caller that the repository template renders runs on each push to `main` that changes the labels
+file or the caller, and on `workflow_dispatch`. It passes the repository variable `RUNNER`.
+
+```yaml
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - .github/labels.yml
+      - .github/workflows/labels.yml
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  labels:
+    name: Labels
+    uses: dan-petty/github-workflows/.github/workflows/labels.yml@<sha> # vX.Y.Z
+    permissions:
+      contents: read
+      issues: write
+```
+
+| Input | Content |
+| --- | --- |
+| `runs-on` | The runner label of the job. Empty selects `ubuntu-26.04` ("Call the reusable workflows"). |
 
 ### `lint.yml`
 
