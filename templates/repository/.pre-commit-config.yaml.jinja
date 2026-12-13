@@ -1,0 +1,58 @@
+# The checks of each commit and each push. `pre-commit install` writes the hooks of each type below,
+# once per clone. The workflow .github/workflows/pre-commit.yml runs the same hooks on each pull
+# request. Renovate updates rev. The repository owns this file after the first copy: add its own
+# hooks here, and `copier update` leaves them.
+#
+# no-commit-to-branch refuses a commit on main: each change goes through a pull request. The other
+# hooks of pre-commit-hooks check the syntax of the YAML, JSON and TOML files, refuse a private key,
+# a large file, a conflict marker, a file name that differs only in letter case, a broken symlink and
+# a script with no shebang or no executable bit, and write each line ending as LF with no trailing
+# whitespace. private-data-guard of dan-petty/github-workflows scans the staged changes for secrets
+# and private data with the shared rules, with the gitleaks that PATH gives. It needs pre-commit
+# 4.4.0, so minimum_pre_commit_version has that value. The hooks of commitizen check that the message
+# of each commit and each pushed commit is a Conventional Commit of at most 72 characters in the
+# first line. They run `cz` with no --config: commitizen reads the configuration file of the
+# repository, such as [tool.commitizen] in pyproject.toml, or uses its defaults.
+minimum_pre_commit_version: 4.4.0
+default_install_hook_types:
+  - pre-commit
+  - commit-msg
+  - pre-push
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0
+    hooks:
+      - id: no-commit-to-branch
+        args: [--branch, main]
+      - id: check-merge-conflict
+      - id: check-case-conflict
+      - id: check-symlinks
+      - id: destroyed-symlinks
+      - id: check-executables-have-shebangs
+      - id: check-shebang-scripts-are-executable
+      - id: check-yaml
+        args: [--allow-multiple-documents]
+      - id: check-json
+      - id: check-toml
+      - id: check-added-large-files
+      - id: detect-private-key
+      - id: end-of-file-fixer
+      - id: trailing-whitespace
+        args: [--markdown-linebreak-ext=md]
+      - id: mixed-line-ending
+        args: [--fix=lf]
+
+  - repo: https://github.com/dan-petty/github-workflows
+    rev: {{ _copier_conf.vcs_ref_hash or vcs_ref_hash_missing | mandatory("Copier gives no commit of the template. Render a git repository, such as a release tag of https://github.com/dan-petty/github-workflows.git.") }} # frozen: {{ template_ref }}
+    hooks:
+      - id: private-data-guard
+
+  - repo: https://github.com/commitizen-tools/commitizen
+    rev: v4.20.1
+    hooks:
+      # The arguments of a hook replace those of the hook definition, so each one repeats its
+      # defaults. pre-commit appends the file name after --commit-msg-file.
+      - id: commitizen
+        args: [--allow-abort, --message-length-limit, "72", --commit-msg-file]
+      - id: commitizen-branch
+        args: [--rev-range, "origin/main..$PRE_COMMIT_TO_REF", --message-length-limit, "72"]

@@ -297,6 +297,110 @@ expect "checks: each required check comes from GitHub Actions" "15368" \
     | .parameters.required_status_checks[].integration_id] | unique | join(",")' \
     "$work/checks/github/repository.yaml")"
 
+# gitq ARGS...: git with a test identity, no signing and no hooks, for the repositories of the test.
+gitq() {
+  git -c user.name=test -c user.email=test@example.com -c commit.gpgsign=false \
+    -c tag.gpgsign=false -c core.hooksPath=/dev/null -c init.defaultBranch=main "$@"
+}
+
+# The git hygiene hooks of the rendered .pre-commit-config.yaml (#70). The test copies the render of
+# the defaults into a git repository, in which pre-commit runs the hooks. The commit of HEAD is not
+# on GitHub yet, so the hook repository of this repository is the local checkout.
+hooks="$work/hooks"
+cp -R "$work/defaults" "$hooks"
+hooks_config="$hooks/.pre-commit-config.yaml"
+head_commit="$(git -C "$root" rev-parse HEAD)"
+expect "hooks: the ids of the hooks" \
+  "check-added-large-files check-case-conflict check-executables-have-shebangs check-json check-merge-conflict check-shebang-scripts-are-executable check-symlinks check-toml check-yaml commitizen commitizen-branch destroyed-symlinks detect-private-key end-of-file-fixer mixed-line-ending no-commit-to-branch private-data-guard trailing-whitespace" \
+  "$(yq -r '[.repos[].hooks[].id] | sort | join(" ")' "$hooks_config")"
+expect "hooks: minimum_pre_commit_version" "4.4.0" "$(yq -r '.minimum_pre_commit_version' "$hooks_config")"
+expect "hooks: default_install_hook_types" "pre-commit commit-msg pre-push" \
+  "$(yq -r '.default_install_hook_types | join(" ")' "$hooks_config")"
+expect "hooks: the arguments of commitizen" "--allow-abort --message-length-limit 72 --commit-msg-file" \
+  "$(yq -r '.repos[].hooks[] | select(.id == "commitizen") | .args | join(" ")' "$hooks_config")"
+# shellcheck disable=SC2016 # The variable of pre-commit, not of the shell.
+expect "hooks: the arguments of commitizen-branch" \
+  '--rev-range origin/main..$PRE_COMMIT_TO_REF --message-length-limit 72' \
+  "$(yq -r '.repos[].hooks[] | select(.id == "commitizen-branch") | .args | join(" ")' "$hooks_config")"
+secret_repo='.repos[] | select(.hooks | map(.id) | contains(["private-data-guard"]))'
+expect "hooks: the secret scan is the hook of this repository" \
+  "https://github.com/dan-petty/github-workflows" "$(yq -r "$secret_repo | .repo" "$hooks_config")"
+# Copier renders the working tree as a temporary commit, so the rev is a commit that only the render
+# knows. It is 40 hexadecimal characters, with the tag in a comment, as the pins of the callers are.
+secret_rev="$(yq -r "$secret_repo | .rev" "$hooks_config")"
+expect "hooks: the secret scan is at a commit, with the tag in a comment" "1" \
+  "$(grep -c -x -E "    rev: [0-9a-f]{40} # frozen: ${ref//./\\.}" "$hooks_config" || true)"
+expect "hooks: no upstream gitleaks hook" "0" "$(grep -c 'id: gitleaks' "$hooks_config" || true)"
+expect "hooks: the render holds no commitizen configuration file" "" \
+  "$(find "$hooks" -maxdepth 1 \( -name 'cz.*' -o -name '.cz.*' \) -printf '%f\n')"
+
+# fails NAME TEXT COMMAND...: COMMAND exits non-zero, and its output holds TEXT.
+fails() {
+  local name="$1" text="$2"
+  shift 2
+  cases=$((cases + 1))
+  if "$@" >"$work/fails.log" 2>&1; then
+    echo "FAIL $name: the command exits 0"
+    failures=$((failures + 1))
+  elif ! grep -q -F -- "$text" "$work/fails.log"; then
+    echo "FAIL $name: the output holds no \"$text\""
+    sed 's/^/     /' "$work/fails.log"
+    failures=$((failures + 1))
+  else
+    echo "ok   $name"
+  fi
+}
+
+# The first commit and the remote main, made before the hooks exist.
+sed -i -e "s|https://github.com/dan-petty/github-workflows|$root|" -e "s|$secret_rev|$head_commit|" \
+  "$hooks_config"
+gitq -C "$hooks" init --quiet -b work
+gitq -C "$hooks" add --all
+gitq -C "$hooks" commit --quiet -m "chore: add the render"
+gitq -C "$hooks" branch main
+gitq init --quiet --bare -b main "$work/hooks-origin.git"
+gitq -C "$hooks" remote add origin "$work/hooks-origin.git"
+gitq -C "$hooks" push --quiet origin main
+gitq -C "$hooks" fetch --quiet origin
+in_hooks() {
+  (cd "$hooks" && "$@")
+}
+check "hooks: pre-commit run --all-files" in_hooks pre-commit run --all-files
+for id in check-case-conflict check-symlinks destroyed-symlinks check-executables-have-shebangs \
+  check-shebang-scripts-are-executable private-data-guard; do
+  check "hooks: pre-commit run $id" in_hooks pre-commit run "$id" --all-files
+done
+
+# One `pre-commit install` writes the hook of each type of default_install_hook_types.
+check "hooks: pre-commit install" in_hooks pre-commit install
+for type in pre-commit commit-msg pre-push; do
+  check "hooks: .git/hooks/$type is executable" test -x "$hooks/.git/hooks/$type"
+done
+
+# The commit-msg hook. gitq sets core.hooksPath, so these commits run git with no -c core.hooksPath.
+hooks_git() {
+  git -C "$hooks" -c user.name=test -c user.email=test@example.com -c commit.gpgsign=false "$@"
+}
+printf 'one\n' >"$hooks/one.txt"
+hooks_git add one.txt
+fails "hooks: a message with no type fails the commit-msg hook" "commitizen check" \
+  hooks_git commit -m "a change with no type"
+long_message="feat: $(printf 'a%.0s' $(seq 1 67))"
+expect "hooks: the long message has 73 characters" "73" "${#long_message}"
+fails "hooks: a first line of 73 characters fails the commit-msg hook" "commitizen check" \
+  hooks_git commit -m "$long_message"
+check "hooks: a scoped breaking change passes the commit-msg hook" \
+  hooks_git commit -m "feat(api)!: add the endpoint"
+
+# The pre-push hook checks each commit of origin/main..<the pushed commit>. The bad commit is made
+# with hooks off, as a commit of a clone that did not install them.
+git -C "$hooks" branch good
+git -C "$hooks" -c core.hooksPath=/dev/null -c user.name=test -c user.email=test@example.com \
+  -c commit.gpgsign=false commit --quiet --allow-empty -m "a commit with no type"
+fails "hooks: a bad commit fails the pre-push hook" "commitizen check branch" \
+  git -C "$hooks" push origin work
+check "hooks: a branch of good commits passes the pre-push hook" git -C "$hooks" push origin good
+
 # With code_coverage=true, the rendered ruleset holds the code_coverage rule with minimum_coverage: 80.
 render coverage code_coverage=true
 validate coverage
@@ -309,10 +413,6 @@ expect "coverage: minimum_coverage is 80" "80" \
 # source is a git repository with copier.yml and templates/ of the working tree, and lightweight
 # tags, as the release tags of this repository. Each caller pins the commit of the tag, with the tag in a
 # comment: the text that the github-actions manager of Renovate writes for a digest pin of the tag.
-gitq() {
-  git -c user.name=test -c user.email=test@example.com -c commit.gpgsign=false \
-    -c tag.gpgsign=false -c core.hooksPath=/dev/null -c init.defaultBranch=main "$@"
-}
 src="$work/src"
 mkdir "$src"
 cp -R "$root/copier.yml" "$root/templates" "$src/"
@@ -647,6 +747,8 @@ done
 # job of the reusable workflow gets the value of the secret of the environment release.
 expect "simple: no environment in the settings baseline" "0" \
   "$(yq -r '.environments // [] | length' "$work/simple/github/repository.yaml")"
+expect "simple: the release workflow names no commitizen" "0" \
+  "$(grep -c -E 'commitizen|cz ' "$work/simple/.github/workflows/release.yml" || true)"
 expect "simple: the reusable release workflow" \
   "dan-petty/github-workflows/.github/workflows/release.yml" "$(uses simple release.yml | sed 's/@.*//')"
 expect "simple: the permissions of the release caller" "{}" \
