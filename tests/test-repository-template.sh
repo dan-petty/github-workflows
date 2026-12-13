@@ -17,8 +17,12 @@
 #     baseline github/repository.yaml (no key that the OpenTofu provider owns, no schema file),
 #     the secret that the release caller passes by name, the code owner, and the required checks:
 #     the title check of the template and each check of the answer required_checks,
-#   - the scopes that the title caller passes: the scope of each scope/* label of the render, and
-#     main and spec, each once, also after a `copier update` that adds a scope,
+#   - the title check: the command of the reusable workflow pr-title.yml (`cz check`) accepts a scoped
+#     breaking change and refuses a title with no type and a title of 73 characters, and the title
+#     caller passes no scopes,
+#   - the hooks of the rendered .pre-commit-config.yaml (#70): they run on the render, one
+#     `pre-commit install` writes the hook of each type, and a commit message and a push that
+#     commitizen refuses fail,
 #   - the pin of each caller of a reusable workflow of this repository: the commit that Copier
 #     renders, with the tag (template_ref, else _commit) in a comment, and no bare tag, and no
 #     caller of a workflow of dan-petty/infra, the earlier home of the workflows,
@@ -121,19 +125,6 @@ pinned() {
     grep -v -E "^uses: dan-petty/github-workflows/\.github/workflows/[a-z0-9-]+\.yml@[0-9a-f]{40} # ${2//./\\.}\$"
 }
 
-# title_scopes NAME: the scopes that the title caller of $work/NAME passes, on one line.
-title_scopes() {
-  yq -r '.jobs."pr-title".with.scopes // ""' "$work/$1/.github/workflows/pr-title.yml" | xargs
-}
-
-# label_scopes NAME: the scopes that the title check of $work/NAME accepts: the scope of each
-# scope/* label, and main of the release pull request and spec of the plan pull request, which need
-# no label, each once, in sort order, on one line.
-label_scopes() {
-  yq -r '[.[].name | select(test("^scope/")) | sub("^scope/"; "")] + ["main", "spec"]
-    | unique | sort | .[]' "$work/$1/.github/labels.yml" | xargs
-}
-
 # validate NAME [TAG]: the validators of each rendered file of $work/NAME. TAG is the tag in
 # the callers, by default $ref.
 validate() {
@@ -144,8 +135,6 @@ validate() {
   expect "$1: no caller of a workflow of dan-petty/infra" "" \
     "$(grep -rl 'dan-petty/infra/\.github/workflows' "$dir" || true)"
   check "$1: actionlint" actionlint "$dir"/.github/workflows/*.yml
-  expect "$1: the scopes of the title caller are those of the labels" \
-    "$(label_scopes "$1")" "$(title_scopes "$1")"
   check "$1: yamllint --strict" yamllint --strict -c "$root/.yamllint.yaml" "${yaml[@]}"
   check "$1: pre-commit validate-config" pre-commit validate-config "$dir/.pre-commit-config.yaml"
   check "$1: .devops/project.toml is TOML" python -c \
@@ -161,8 +150,8 @@ labels() {
 }
 
 # header FILE: the header comment of the template file templates/repository/FILE, on one line, with
-# the marker "# " removed. The title check reads no labels file: the answer scopes gives the scope/*
-# labels and the scopes of the title caller.
+# the marker "# " removed. The title check reads no labels file and takes no list of scopes: the
+# answer scopes gives the scope/* labels.
 header() {
   sed -n '/^[^#]/q; s/^# \{0,1\}//; p' "$root/templates/repository/$1" | tr '\n' ' '
 }
@@ -275,7 +264,6 @@ expect "defaults: the labels caller takes the runner variable" '${{ vars.RUNNER 
 expect "labels template header: the workflow Labels creates and updates each label" "1" \
   "$(header .github/labels.yml.jinja | grep -c -F 'The workflow Labels creates and updates' || true)"
 expect "defaults: code owner" "* @dan-petty" "$(grep -v '^#' "$work/defaults/.github/CODEOWNERS")"
-expect "defaults: the scopes of the title caller" "ci deps docs main spec" "$(title_scopes defaults)"
 expect "defaults: template_ref is not in .copier-answers.yml" "null" \
   "$(yq -r '.template_ref' "$work/defaults/.copier-answers.yml")"
 expect "defaults: code_coverage is false in .copier-answers.yml" "false" \
@@ -401,6 +389,39 @@ fails "hooks: a bad commit fails the pre-push hook" "commitizen check branch" \
   git -C "$hooks" push origin work
 check "hooks: a branch of good commits passes the pre-push hook" git -C "$hooks" push origin good
 
+# The title check runs `cz check` in the devtools image (#70). The test runs the command of the step
+# with sample titles in a folder with no commitizen configuration, so commitizen uses its defaults.
+title_command="$(yq -r '.jobs."semantic-title".steps[] | select(.run != null) | .run' \
+  "$root/.github/workflows/pr-title.yml")"
+# shellcheck disable=SC2016 # The variable of the step, not of the shell.
+expect "pr-title.yml: the command of the title check" \
+  'cz check --allowed-prefixes --message-length-limit 72 --message "$PR_TITLE"' "$title_command"
+expect "pr-title.yml: no input scopes" "runs-on" \
+  "$(yq -r '.on.workflow_call.inputs | keys | join(" ")' "$root/.github/workflows/pr-title.yml")"
+expect "pr-title.yml: the job runs in the devtools image" "ghcr.io/dan-petty/devtools:" \
+  "$(yq -r '.jobs."semantic-title".container.image' "$root/.github/workflows/pr-title.yml" | sed 's/:[0-9].*/:/')"
+expect "pr-title.yml: the job asks for contents: read only" '{"contents":"read"}' \
+  "$(yq -o=json -I=0 '.jobs."semantic-title".permissions' "$root/.github/workflows/pr-title.yml")"
+expect "pr-title.yml: no subjectPattern" "0" "$(grep -c 'subjectPattern' "$root/.github/workflows/pr-title.yml" || true)"
+mkdir "$work/title"
+title() {
+  (cd "$work/title" && PR_TITLE="$1" bash -c "$title_command")
+}
+check "title: a scoped breaking change passes" title "feat(api)!: add the endpoint"
+check "title: a type with no scope passes" title "fix: handle an empty list"
+fails "title: a title with no type fails" "failed" title "bad title"
+fails "title: a title with the type Merge fails" "failed" title "Merge branch main into topic"
+fails "title: a title of 73 characters fails" "failed" title "feat: $(printf 'a%.0s' $(seq 1 67))"
+check "title: a title of 72 characters passes" title "feat: $(printf 'a%.0s' $(seq 1 66))"
+expect "defaults: the title caller passes no scopes" "runs-on" \
+  "$(yq -r '.jobs."pr-title".with | keys | join(" ")' "$work/defaults/.github/workflows/pr-title.yml")"
+expect "defaults: the title caller asks for contents: read only" '{"contents":"read"}' \
+  "$(yq -o=json -I=0 '.jobs."pr-title".permissions' "$work/defaults/.github/workflows/pr-title.yml")"
+expect "this repository: the title caller passes no scopes" "null" \
+  "$(yq -r '.jobs."pr-title".with' "$root/.github/workflows/pr-title-caller.yml")"
+expect "defaults: the title caller sets no concurrency group" "null" \
+  "$(yq -r '.concurrency' "$work/defaults/.github/workflows/pr-title.yml")"
+
 # With code_coverage=true, the rendered ruleset holds the code_coverage rule with minimum_coverage: 80.
 render coverage code_coverage=true
 validate coverage
@@ -522,11 +543,11 @@ uses: dan-petty/github-workflows/.github/workflows/release.yml@$next # v1.1.0" "
 done
 
 # A repository adds a scope with `copier update` at its own tag. The update writes the scope into
-# the labels and into the title caller, which keeps its pin.
+# the labels, and the title caller keeps its pin.
 cp -R "$work/tag" "$work/scope"
 check "scope: copier update" copier update --quiet --skip-answered --defaults --vcs-ref=:current: \
   --data scopes=api "$work/scope"
-expect "scope: the scopes of the title caller" "api ci deps docs main spec" "$(title_scopes scope)"
+expect "scope: the label of the new scope" "1" "$(labels scope | grep -c -w 'scope/api' || true)"
 expect "scope: each caller keeps the commit of its tag" "$(pins "$work/tag")" "$(pins "$work/scope")"
 
 # A repository adds the publish call with `copier update` at its own tag, and then takes the next
@@ -736,8 +757,6 @@ for type in simple python node; do
   expect "$type: labels" \
     "scope/ci scope/deps scope/docs scope/api scope/worker autorelease: pending autorelease: tagged" \
     "$(labels "$type")"
-  expect "$type: the scopes of the title caller" "api ci deps docs main spec worker" \
-    "$(title_scopes "$type")"
   expect "$type: release type" "$type" \
     "$(jq -r '."release-type"' "$work/$type/release-please-config.json")"
 done

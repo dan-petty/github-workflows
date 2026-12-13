@@ -160,8 +160,8 @@ caller needs no concurrency group. When it sets one, the group must not start wi
 group when a newer run replaces it
 ([GitHub docs](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/control-workflow-concurrency)).
 The cancelled check run stays on the head commit, and Renovate then does not merge the pull request.
-With no group, each event of a pull request gets a complete run, and each run reads the current
-title from the API.
+With no group, each event of a pull request gets a complete run, and each run reads the title of its
+own event.
 
 A CI workflow that runs on pull requests and on pushes to `main` sets its own `concurrency`
 block: a reusable workflow cannot give it, because the block belongs to the workflow of the
@@ -563,28 +563,30 @@ name `Tofu / OpenTofu`. A ruleset cannot require the check of a call that a cond
 ### `pr-title.yml`
 
 `.github/workflows/pr-title.yml` (`on: workflow_call`) checks the title of a pull request with
-[action-semantic-pull-request](https://github.com/amannn/action-semantic-pull-request): a
-Conventional Commit, with a summary of at most 60 characters ("Releases"). Each type of
-Conventional Commits is allowed, and the scope is optional. A scope that a title gives must be in
-the input `scopes`. The job checks out no file.
+`cz check` of [commitizen](https://github.com/commitizen-tools/commitizen): a Conventional
+Commit, with a first line of at most 72 characters ("Releases"). The job runs
+`cz check --allowed-prefixes --message-length-limit 72 --message "$PR_TITLE"` in the devtools
+image, after it checks out the repository of the caller. `--allowed-prefixes` with no value refuses
+a title such as `Merge ...`, which release-please cannot read, and `--message-length-limit 72` sets
+the limit, because `cz check` ignores `message_length_limit` of a configuration file. The job runs
+`cz` with no `--config`, so commitizen reads the configuration file of the caller, such as
+`[tool.commitizen]` in `pyproject.toml`, and with no file it uses its defaults: each type of
+Conventional Commits and any scope. The workflow takes no list of scopes.
 
 The workflow checks the title only, not the subject of a commit. So a repository that calls it sets
 `squash_merge_commit_title` to `PR_TITLE`, as the settings baseline of the template does
 ([templates/README.md](templates/README.md#settings-baseline)). The squash commit then gets the
 title of the pull request, also when the pull request has one commit.
 
-The caller that the repository template renders passes the scopes of the Copier answer `scopes`,
-and these scopes of every repository, which need no label:
+The scope of a title is free: the titles of the repository template and of Renovate, such as
+`chore(deps)`, the release pull request of release-please (`chore(main)`) and the plan pull request
+of devops-cli (`docs(spec)`) pass with no entry. The Copier answer `scopes` only gives the labels
+`scope/*`. A repository that wants other types or a stricter rule keeps its own commitizen
+configuration file.
 
-| Scope | Writer |
-| --- | --- |
-| `ci`, `deps`, `docs` | The repository template and the updates of Renovate, such as `chore(deps)` |
-| `main` | The release pull request of release-please |
-| `spec` | The plan pull request of devops-cli, such as `docs(spec)` |
-
-A caller that a person writes lists these scopes too. To add a scope to a rendered repository,
-change the answer `scopes` (`copier update --data scopes=<scopes>`): the update writes the label and
-the caller, and the title check of that pull request reads the new list.
+A caller grants `contents: read`, because the job checks out the repository. The workflow declares
+no input `scopes`, so a caller that passes it fails with an error for an unknown input.
+`copier update` writes the current caller for a rendered repository.
 
 ```yaml
 on:
@@ -600,15 +602,7 @@ jobs:
     name: PR title
     uses: dan-petty/github-workflows/.github/workflows/pr-title.yml@<sha> # vX.Y.Z
     permissions:
-      pull-requests: read
-    with:
-      scopes: |
-        api
-        ci
-        deps
-        docs
-        main
-        spec
+      contents: read
 ```
 
 The type `edited` runs the check again after a change of the title. The check of the caller above
@@ -616,7 +610,6 @@ has the name `PR title / Semantic PR title`.
 
 | Input | Content |
 | --- | --- |
-| `scopes` | Required. The scopes that a title can give, one on each line. The action reads each line as a regular expression that must match the whole scope. With an empty value, a title can give each scope, so pass at least one scope. |
 | `runs-on` | The runner label of the job. Empty selects `ubuntu-26.04` ("Call the reusable workflows"). |
 
 ### `private-data.yml`

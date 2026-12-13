@@ -81,9 +81,8 @@ scopes:
   type: str
   help: >-
     The Conventional Commit scopes of the repository, separated by commas, such as api,worker. Each
-    scope gets a label scope/<scope>, and the title check of .github/workflows/pr-title.yml accepts
-    it. The template always adds the scopes ci, deps and docs, and the check also accepts main and
-    spec.
+    scope gets a label scope/<scope>. The template always adds the scopes ci, deps and docs. The title
+    check of .github/workflows/pr-title.yml accepts any scope, so a scope needs no entry there.
   default: ""
 
 code_owner:
