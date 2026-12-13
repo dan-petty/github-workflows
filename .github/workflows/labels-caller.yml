@@ -1,0 +1,26 @@
+name: Labels
+
+# The label sync of this repository. On each push to main that changes the file .github/labels.yml
+# or a workflow of the sync, and on each manual run, the job calls the reusable workflow labels.yml
+# of the same commit, as each other repository calls it at a release tag. Thus each change of the
+# workflow also tests it, and this repository pins no release of itself. The called job needs the
+# two permissions that the caller grants.
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - .github/labels.yml
+      - .github/workflows/labels-caller.yml
+      - .github/workflows/labels.yml
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  labels:
+    name: Labels
+    uses: $/.github/workflows/labels.yml
+    permissions:
+      contents: read # Read the file .github/labels.yml through the API.
+      issues: write # Create and update the labels.

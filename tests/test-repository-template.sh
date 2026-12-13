@@ -188,6 +188,7 @@ common='.copier-answers.yml
 .github/CODEOWNERS
 .github/labels.yml
 .github/renovate.json
+.github/workflows/labels.yml
 .github/workflows/pr-title.yml
 .gitignore
 .pre-commit-config.yaml
@@ -254,6 +255,25 @@ expect "github/repository.yaml: the keys of the settings baseline" \
   "$(yq -r 'keys | sort | join(",")' "$root/github/repository.yaml")"
 expect "defaults: the reusable PR title workflow" \
   "dan-petty/github-workflows/.github/workflows/pr-title.yml" "$(uses defaults pr-title.yml | sed 's/@.*//')"
+# The caller of the labels workflow (#165): it syncs the labels of the file on a push to main that
+# changes the file or the caller, and on a manual run. It grants the two permissions of the job.
+labels_caller="$work/defaults/.github/workflows/labels.yml"
+expect "defaults: the reusable labels workflow" \
+  "dan-petty/github-workflows/.github/workflows/labels.yml" "$(uses defaults labels.yml | sed 's/@.*//')"
+expect "defaults: the triggers of the labels caller" "push workflow_dispatch" \
+  "$(yq -r '.on | keys | join(" ")' "$labels_caller")"
+expect "defaults: the labels caller runs on main" "main" "$(yq -r '.on.push.branches | join(" ")' "$labels_caller")"
+expect "defaults: the labels caller runs for the labels file and the caller" \
+  ".github/labels.yml .github/workflows/labels.yml" "$(yq -r '.on.push.paths | join(" ")' "$labels_caller")"
+expect "defaults: the labels caller sets no permission at the top level" "{}" \
+  "$(yq -o=json -I=0 '.permissions' "$labels_caller")"
+expect "defaults: the labels caller grants the two permissions of the job" \
+  '{"contents":"read","issues":"write"}' "$(yq -o=json -I=0 '.jobs.labels.permissions' "$labels_caller")"
+# shellcheck disable=SC2016 # The expression of GitHub Actions, not of the shell.
+expect "defaults: the labels caller takes the runner variable" '${{ vars.RUNNER }}' \
+  "$(yq -r '.jobs.labels.with."runs-on"' "$labels_caller")"
+expect "labels template header: the workflow Labels creates and updates each label" "1" \
+  "$(header .github/labels.yml.jinja | grep -c -F 'The workflow Labels creates and updates' || true)"
 expect "defaults: code owner" "* @dan-petty" "$(grep -v '^#' "$work/defaults/.github/CODEOWNERS")"
 expect "defaults: the scopes of the title caller" "ci deps docs main spec" "$(title_scopes defaults)"
 expect "defaults: template_ref is not in .copier-answers.yml" "null" \
@@ -307,6 +327,7 @@ validate tag v1.0.0
 expect "tag: _commit" "v1.0.0" "$(yq -r '._commit' "$work/tag/.copier-answers.yml")"
 expect "tag: each caller pins the commit of the tag" \
   "uses: dan-petty/github-workflows/.github/workflows/advisories.yml@$first # v1.0.0
+  "uses: dan-petty/github-workflows/.github/workflows/labels.yml@$first # v1.0.0
 uses: dan-petty/github-workflows/.github/workflows/pr-title.yml@$first # v1.0.0
 uses: dan-petty/github-workflows/.github/workflows/release.yml@$first # v1.0.0" "$(pins "$work/tag")"
 
@@ -395,6 +416,7 @@ for name in update recopy; do
       "$dir/github/repository.yaml")"
   expect "$name: each caller pins the commit of the next tag" \
     "uses: dan-petty/github-workflows/.github/workflows/advisories.yml@$next # v1.1.0
+    "uses: dan-petty/github-workflows/.github/workflows/labels.yml@$next # v1.1.0
 uses: dan-petty/github-workflows/.github/workflows/pr-title.yml@$next # v1.1.0
 uses: dan-petty/github-workflows/.github/workflows/release.yml@$next # v1.1.0" "$(pins "$dir")"
 done
