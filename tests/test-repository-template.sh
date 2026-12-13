@@ -653,8 +653,12 @@ expect "publish: the jobs of the release caller" "release publish" "$(jobs_of pu
 # the release job fails after it creates the release.
 # shellcheck disable=SC2016 # The expressions of GitHub Actions, not of the shell.
 expect "publish: the publish job" \
-  '{"name":"Publish","needs":"release","if":"${{ !cancelled() && needs.release.outputs.release_created == '\''true'\'' }}","uses":"./.github/workflows/publish.yml","permissions":{"contents":"write","id-token":"write","packages":"write"},"with":{"tag-name":"${{ needs.release.outputs.tag_name }}","sha":"${{ needs.release.outputs.sha }}"}}' \
+  '{"name":"Publish","needs":"release","if":"${{ !cancelled() && needs.release.outputs.release_created == '\''true'\'' }}","uses":"$/.github/workflows/publish.yml","permissions":{"contents":"write","id-token":"write","packages":"write"},"with":{"tag-name":"${{ needs.release.outputs.tag_name }}","sha":"${{ needs.release.outputs.sha }}"}}' \
   "$(yq -o=json -I=0 '.jobs.publish' "$work/publish/.github/workflows/release.yml")"
+# zizmor asks for the self-repository form $/ of the call, and actionlint of the devtools image checks
+# it, so the render holds no ignore of the rule.
+expect "publish: no zizmor ignore of self-repository in the release caller" "0" \
+  "$(grep -c 'zizmor: ignore\[self-repository\]' "$work/publish/.github/workflows/release.yml" || true)"
 expect "publish: the release job gets no permission" "{}" \
   "$(yq -o=json -I=0 '.jobs.release.permissions' "$work/publish/.github/workflows/release.yml")"
 expect "publish: the permissions in .copier-answers.yml" \

@@ -1,13 +1,4 @@
 # zizmor settings. The job of lint.yml runs `zizmor --offline .github/`, which finds this file
-# (README.md, "lint.yml").
-rules:
-  # zizmor asks for the self-repository form `uses: $/...` of a call to a workflow of the same
-  # repository. actionlint 1.7.12, the newest release, refuses that form (rhysd/actionlint#711), and
-  # then does not check the inputs and secrets of the call. Thus these calls keep the form `./...`.
-  # Remove the entries when a release of actionlint knows the form, and change the calls.
-  self-repository:
-    ignore:
-      - ci.yml
-      - image-caller.yml
-      - pr-title-caller.yml
-      - release-caller.yml
+# (README.md, "lint.yml"). No rule has a setting: each call of a workflow of this repository uses
+# the form `$/`, so the rule self-repository has no ignore.
+rules: {}

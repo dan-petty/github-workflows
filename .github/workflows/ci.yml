@@ -42,7 +42,7 @@ jobs:
     permissions:
       contents: read
       pull-requests: read
-    uses: ./.github/workflows/changes.yml
+    uses: $/.github/workflows/changes.yml
     with:
       filters: |
         tools: &tools
@@ -98,7 +98,7 @@ jobs:
     permissions:
       contents: read
       pull-requests: read
-    uses: ./.github/workflows/changes.yml
+    uses: $/.github/workflows/changes.yml
     with:
       predicate-quantifier: every
       filters: |
@@ -113,7 +113,7 @@ jobs:
     permissions:
       contents: read
       pull-requests: read
-    uses: ./.github/workflows/changes.yml
+    uses: $/.github/workflows/changes.yml
     with:
       predicate-quantifier: every
       all-when-not-pull-request: true
@@ -169,7 +169,7 @@ jobs:
     name: Private-data guard
     permissions:
       contents: read
-    uses: ./.github/workflows/private-data.yml
+    uses: $/.github/workflows/private-data.yml
     secrets:
       PRIVATE_DOMAINS: ${{ secrets.PRIVATE_DOMAINS }}
 
@@ -204,7 +204,7 @@ jobs:
     name: Workflows
     permissions:
       contents: read
-    uses: ./.github/workflows/lint.yml
+    uses: $/.github/workflows/lint.yml
     with:
       renovate-config-files: |
         tests/fixtures/renovate/extra.json
@@ -221,7 +221,7 @@ jobs:
       !cancelled() && fromJSON(needs.changes.outputs.changes).k8s
     permissions:
       contents: read
-    uses: ./.github/workflows/k8s-validate.yml
+    uses: $/.github/workflows/k8s-validate.yml
     with:
       kustomize-roots: |
         tests/fixtures/k8s/tests/example
@@ -240,7 +240,7 @@ jobs:
       !cancelled() && fromJSON(needs.changes.outputs.changes).k8s
     permissions:
       contents: read
-    uses: ./.github/workflows/k8s-validate.yml
+    uses: $/.github/workflows/k8s-validate.yml
     with:
       working-directory: tests/fixtures/repository-checks
       check-targets: |
@@ -261,7 +261,7 @@ jobs:
       !cancelled() && fromJSON(needs.changes.outputs.changes).ansible
     permissions:
       contents: read
-    uses: ./.github/workflows/ansible.yml
+    uses: $/.github/workflows/ansible.yml
     with:
       working-directory: tests/fixtures/ansible
       lint-directory: collection
@@ -275,7 +275,7 @@ jobs:
       !cancelled() && fromJSON(needs.changes.outputs.changes).ansible
     permissions:
       contents: read
-    uses: ./.github/workflows/ansible.yml
+    uses: $/.github/workflows/ansible.yml
     with:
       working-directory: tests/fixtures/ansible
       requirements-file: requirements.yml
@@ -346,7 +346,7 @@ jobs:
       !cancelled() && fromJSON(needs.changes.outputs.changes).opentofu
     permissions:
       contents: read
-    uses: ./.github/workflows/opentofu.yml
+    uses: $/.github/workflows/opentofu.yml
     with:
       directory: tests/fixtures/opentofu
       examples: tests/fixtures/opentofu/examples/*

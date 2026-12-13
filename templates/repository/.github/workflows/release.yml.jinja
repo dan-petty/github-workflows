@@ -52,14 +52,13 @@ jobs:
   # after it creates the release (!cancelled()): a later run finds no new release. It gives the
   # workflow the tag of the release and its commit, which can be older than the commit of the run.
   # It passes no secret. Change the permissions with
-  # `copier update --data release_publish_permissions=<mapping>`, not here. zizmor asks for the form
-  # `$/` of the call, which actionlint 1.7.12 refuses (rhysd/actionlint#711), so the line of the
-  # call ignores this one rule.
+  # `copier update --data release_publish_permissions=<mapping>`, not here. The call uses the form
+  # `$/` of a workflow of the same repository, as zizmor asks (rule self-repository).
   publish:
     name: Publish
     needs: release
     if: {% raw %}${{ !cancelled() && needs.release.outputs.release_created == 'true' }}{% endraw %}
-    uses: ./.github/workflows/publish.yml # zizmor: ignore[self-repository]
+    uses: $/.github/workflows/publish.yml
     permissions:
 {%- for name, access in release_publish_permissions | dictsort %}
       {{ name }}: {{ access }}

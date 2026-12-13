@@ -108,7 +108,7 @@ environment `release`, which holds the variable `RELEASE_APP_CLIENT_ID` and the 
 names it.
 
 This repository is the template source, not a render of it: it has no `.copier-answers.yml`, and
-its callers call the workflows of the same commit with `uses: ./.github/workflows/<workflow>.yml`.
+its callers call the workflows of the same commit with `uses: $/.github/workflows/<workflow>.yml`.
 Thus it pins no release of itself, and a release opens no pull request in this repository.
 
 ## Call the reusable workflows
@@ -803,10 +803,9 @@ self-hosted runner also needs HTTPS access to `ghcr.io` (the pull of the image) 
 registry (the Renovate validator).
 
 zizmor fails a local call, `uses: ./...` of an action or of a reusable workflow, with the rule
-`self-repository`, which asks for the form `$/...`. actionlint 1.7.12 refuses that form
-([rhysd/actionlint#711](https://github.com/rhysd/actionlint/issues/711)). Until a release of
-actionlint knows it, keep the form `./` and ignore the rule for the file that holds the call, as
-[`.github/zizmor.yml`](.github/zizmor.yml) of this repository does.
+`self-repository`, which asks for the form `$/...`. GitHub supports that form. Use it, as this
+repository does. actionlint 1.17.1 of the devtools image checks the inputs and the secrets of such
+a call.
 
 | Input | Content |
 | --- | --- |
