@@ -21,7 +21,9 @@
 #   kube-linter    kube-linter on the rendered manifests.
 #   trivy          trivy config on the rendered manifests (HIGH and CRITICAL findings).
 #   helm-unittest  helm-unittest on each Helm chart that has a tests/ folder.
-#   promtool       promtool check rules on each Prometheus rule file.
+#   promtool       promtool check rules on each Prometheus rule file of PROMTOOL_RULES, on the rules of
+#                  each rendered ConfigMap with the label prometheus-rule "true" (each .yml or .yaml
+#                  data key) and on the rules of each rendered PrometheusRule.
 #   all            each step above, in this order.
 #
 # A chart folder with the name test-chart is the test chart of the values template ../values.yaml
@@ -334,10 +336,34 @@ check_helm_unittest() {
   done
 }
 
+# check_rule_text FILE: promtool check rules on the rule text of standard input, with FILE as the
+# name of its source in the output.
+check_rule_text() {
+  echo "Checking $1"
+  promtool check rules
+}
+
+# check_promtool: promtool check rules on each file of PROMTOOL_RULES, on each data value with a
+# .yml or .yaml key of each rendered ConfigMap with the label prometheus-rule "true" (the keys that
+# Prometheus loads), and on the .spec of each rendered PrometheusRule.
 check_promtool() {
+  local failed=0 file key
   if [ "${#rules[@]}" -gt 0 ]; then
-    promtool check rules "${rules[@]}"
+    promtool check rules "${rules[@]}" || failed=1
   fi
+  [ -d "$RENDERED" ] || return "$failed"
+  while IFS= read -r -d '' file; do
+    [ "$(yq '.kind + "/" + (.metadata.labels["prometheus-rule"] // "")' "$file")" = 'ConfigMap/true' ] || continue
+    while IFS= read -r key; do
+      [ -n "$key" ] || continue
+      key="$key" yq '.data[strenv(key)]' "$file" | check_rule_text "$file ($key)" || failed=1
+    done < <(yq '.data // {} | keys | .[] | select(test("\\.ya?ml$"))' "$file")
+  done < <(find "$RENDERED" -type f -name 'ConfigMap-*.yaml' -print0 | sort -z)
+  while IFS= read -r -d '' file; do
+    [ "$(yq '.kind' "$file")" = PrometheusRule ] || continue
+    yq '.spec' "$file" | check_rule_text "$file" || failed=1
+  done < <(find "$RENDERED" -type f -name 'PrometheusRule-*.yaml' -print0 | sort -z)
+  return "$failed"
 }
 
 if [ "$#" -eq 0 ]; then

@@ -9,8 +9,10 @@
 # unreachable repository stops the render; the render compares each downloaded chart with the
 # digest of its repository index, stops at a chart with other bytes, and writes a note for an index
 # entry with no digest; kubeconform accepts a CustomResourceDefinition; a trivy ignore file admits
-# only the findings that it names, on the objects that it names; and the kube-linter exclusion turns
-# off only the checks that it names. The charts and the Kustomize root come from tests/fixtures/,
+# only the findings that it names, on the objects that it names; the kube-linter exclusion turns
+# off only the checks that it names; and the step promtool checks the rules of each rendered
+# ConfigMap with the label prometheus-rule "true" and of each rendered PrometheusRule, and the rule
+# files of PROMTOOL_RULES. The charts and the Kustomize root come from tests/fixtures/,
 # and the test writes the other files, so it needs no file of a consumer. The cases of a download
 # use python3 as chart repositories on the loopback address.
 set -euo pipefail
@@ -531,6 +533,67 @@ if [ -f "$out_excl/1-helm-example/.kube-linter-exclude" ]; then
 else
   fail "rendered folder did not receive .kube-linter-exclude"
 fi
+
+# The step promtool checks the rules of each rendered rule ConfigMap and PrometheusRule (#183), with
+# PROMTOOL_RULES empty.
+good_rule='groups:
+  - name: example
+    rules:
+      - record: job:up:sum
+        expr: sum by (job) (up)'
+bad_rule='groups:
+  - name: example
+    rules:
+      - record: job:up:sum
+        expr: sum by (job) (up'
+rules_dir="$work/promtool/1-kustomize-example/example"
+mkdir -p "$rules_dir"
+# rule_configmap FILE LABEL RULE: a ConfigMap with the label prometheus-rule=LABEL (none when LABEL
+# is empty), the key example.yaml with the text RULE, and the key notes.txt with text that is no rule.
+rule_configmap() {
+  {
+    printf 'apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: example-rules\n  namespace: example\n'
+    [ -z "$2" ] || printf '  labels:\n    prometheus-rule: "%s"\n' "$2"
+    printf 'data:\n  notes.txt: |\n    this text is no rule\n  example.yaml: |\n'
+    printf '%s\n' "$3" | sed 's/^/    /'
+  } >"$1"
+}
+# rule_object FILE RULE: a PrometheusRule whose .spec is the text RULE.
+rule_object() {
+  {
+    printf 'apiVersion: monitoring.coreos.com/v1\nkind: PrometheusRule\nmetadata:\n  name: example\n  namespace: example\nspec:\n'
+    printf '%s\n' "$2" | sed 's/^/  /'
+  } >"$1"
+}
+promtool_step() { env -u PROMTOOL_RULES RENDERED="$work/promtool" "$validate" promtool; }
+configmap="$rules_dir/ConfigMap-example-rules.yaml"
+object="$rules_dir/PrometheusRule-example.yaml"
+rule_configmap "$configmap" true "$bad_rule"
+run 1 "promtool: a malformed rule in a rule ConfigMap stops the step" promtool_step
+says "promtool: the output names the rule ConfigMap" "Checking $configmap"
+rule_configmap "$configmap" true "$good_rule"
+run 0 "promtool: a valid rule in a rule ConfigMap passes" promtool_step
+rule_configmap "$configmap" "" "$bad_rule"
+run 0 "promtool: a ConfigMap without the label passes, also with a malformed rule" promtool_step
+rm "$configmap"
+rule_object "$object" "$bad_rule"
+run 1 "promtool: a malformed rule in a PrometheusRule stops the step" promtool_step
+says "promtool: the output names the PrometheusRule" "Checking $object"
+rule_object "$object" "$good_rule"
+run 0 "promtool: a valid rule in a PrometheusRule passes" promtool_step
+rm "$object"
+rule_configmap "$configmap" true "$good_rule"
+rule_object "$object" "$bad_rule"
+run 1 "promtool: a valid ConfigMap does not hide a malformed PrometheusRule" promtool_step
+rm -rf "$work/promtool"
+mkdir -p "$work/promtool"
+run 0 "promtool: an empty render folder passes" promtool_step
+printf '%s\n' "$bad_rule" >"$work/bad.rules.yaml"
+run 1 "promtool: a listed malformed rule file stops the step" \
+  env PROMTOOL_RULES="$work/bad.rules.yaml" RENDERED="$work/promtool" "$validate" promtool
+printf '%s\n' "$good_rule" >"$work/good.rules.yaml"
+run 0 "promtool: a listed valid rule file passes" \
+  env PROMTOOL_RULES="$work/good.rules.yaml" RENDERED="$work/promtool" "$validate" promtool
 
 echo "$((cases - failures)) of $cases cases passed"
 [ "$failures" -eq 0 ]
