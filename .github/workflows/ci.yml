@@ -79,6 +79,11 @@ jobs:
           - tests/test-renovate-presets.sh
           - tests/test-repository-template.sh
           - tests/test-release-hold.sh
+        image:
+          - *tools
+          - .github/workflows/image.yml
+          - scripts/image-check.sh
+          - tests/test-image-check.sh
         private-data:
           - *tools
           - .gitleaks.toml
@@ -371,6 +376,32 @@ jobs:
         timeout-minutes: 5
         run: tests/test-opentofu-check.sh
 
+  # The shared image check is tested by its own caller, image-caller.yml, on a pull request that
+  # changes it. This job tests the script of the workflow with a fake docker.
+  image-script:
+    name: Image script
+    needs: changes
+    if: >-
+      !cancelled() && fromJSON(needs.changes.outputs.changes).image
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    container:
+      image: ghcr.io/dan-petty/devtools:1.13.7@sha256:fca91e653f59345bd9905122b74b4708be63d2396913b372ca85a87579402562
+    permissions:
+      contents: read
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # The test runs the steps of scripts/image-check.sh with a fake docker on PATH
+      # (tests/test-image-check.sh).
+      - name: Test scripts/image-check.sh
+        timeout-minutes: 3
+        run: tests/test-image-check.sh
+
   template:
     name: Repository template
     needs: changes
@@ -430,6 +461,7 @@ jobs:
       - k8s-script
       - opentofu
       - opentofu-script
+      - image-script
       - template
       - workflows
     if: always()
@@ -444,5 +476,5 @@ jobs:
         with:
           allowed-skips: >-
             private-data-rules, k8s-validate, k8s-repository-checks, ansible, ansible-targets, opentofu,
-            opentofu-script, k8s-config, k8s-script, template
+            opentofu-script, image-script, k8s-config, k8s-script, template
           jobs: ${{ toJSON(needs) }}

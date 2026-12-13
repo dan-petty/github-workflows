@@ -1,0 +1,36 @@
+name: Image check
+
+# The check of the reusable workflow image.yml on each pull request that changes it, in the form of
+# pr-title-caller.yml. The job calls the workflow of the same commit, as each other repository calls it
+# at a release tag. Thus each pull request that changes the workflow, its script or the fixture also
+# tests the workflow. The call builds, smoke tests and scans the two targets of the fixture
+# tests/fixtures/image/. The target alpha is report-only, so the call also runs both exit codes of
+# Trivy. Code scanning gets one analysis for each target, with the category trivy-image-<target>.
+on:
+  pull_request:
+    branches:
+      - main
+    paths:
+      - .github/workflows/image.yml
+      - .github/workflows/image-caller.yml
+      - scripts/image-check.sh
+      - tests/fixtures/image/**
+
+permissions: {}
+
+jobs:
+  image:
+    name: Image
+    uses: ./.github/workflows/image.yml
+    permissions:
+      contents: read
+      security-events: write # Upload the SARIF files of the scans.
+    with:
+      bake-file: tests/fixtures/image/docker-bake.hcl
+      targets: |
+        alpha
+        beta-app
+      smoke-dockerfile: tests/fixtures/image/smoke.Dockerfile
+      smoke-command: docker image inspect "$IMAGE_REF" >/dev/null && echo "smoke $TARGET $IMAGE_REF"
+      report-only-targets: |
+        alpha

@@ -8,5 +8,6 @@ rules:
   self-repository:
     ignore:
       - ci.yml
+      - image-caller.yml
       - pr-title-caller.yml
       - release-caller.yml
