@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.14.0](https://github.com/dan-petty/github-workflows/compare/v0.13.1...v0.14.0) (2026-12-13)
+
+
+### Features
+
+* **ci:** add a reusable GHCR retention workflow ([#221](https://github.com/dan-petty/github-workflows/issues/221)) ([b5b4366](https://github.com/dan-petty/github-workflows/commit/b5b4366c32695310a734b590c73ea8eaa9a7330f)), closes [#167](https://github.com/dan-petty/github-workflows/issues/167)
+
 ## [0.13.1](https://github.com/dan-petty/github-workflows/compare/v0.13.0...v0.13.1) (2026-12-13)
 
 
