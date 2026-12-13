@@ -137,6 +137,8 @@ api --method PATCH repos/owner/example/security-advisories/GHSA-aaaa-aaaa-aaa2 -
   "$(cat "$log")"
 check "422: the message of GitHub stays in the output" "1" \
   "$(grep -c 'Validation Failed: the draft has a temporary private fork' <<<"$output" || true)"
+check "422: the output does not name the refused draft" "0" \
+  "$(grep -c 'GHSA-aaaa-aaaa-aaa1' <<<"$output" || true)"
 check "422: the summary names the published draft and the reason code" \
   '## Repository advisories
 

@@ -20,7 +20,7 @@
 # The reasons are later-version, not-a-version, and missing-severity, missing-description and
 # missing-package (joined with "+" when a draft lacks more than one field).
 #
-# With --apply the script sends one PATCH with state=published for each due draft, with `gh api` and
+# With --apply the script prints no due line and sends one PATCH with state=published for each due draft, with `gh api` and
 # the token of the environment (GH_TOKEN), for the repository of the variable REPOSITORY. When a
 # request fails, such as with HTTP 422, the script prints the message of GitHub, goes on with the next
 # draft and exits 1 at the end. It appends a summary to the file of GITHUB_STEP_SUMMARY: the ids of the
@@ -98,7 +98,8 @@ for item in "${items[@]}"; do
   fi
   ghsa=$(jq -r '.ghsa_id' <<<"$item")
   body=$(jq -c --rawfile tags "$tags" --arg released "$released" "$body_jq" <<<"$item")
-  echo "due $ghsa $body"
+  # --apply prints no due line: the log of a public repository must not name a draft that GitHub refuses.
+  [ "$apply" = true ] || echo "due $ghsa $body"
   due_ids+=("$ghsa")
   due_bodies+=("$body")
 done
