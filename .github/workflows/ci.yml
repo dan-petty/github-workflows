@@ -72,6 +72,8 @@ jobs:
           - *tools
           - .github/workflows/advisories.yml
           - .github/workflows/pr-title.yml
+          - .github/workflows/pre-commit.yml
+          - .github/workflows/private-data.yml
           - .github/workflows/release.yml
           - .yamllint.yaml
           - copier.yml

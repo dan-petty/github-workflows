@@ -179,6 +179,8 @@ common='.copier-answers.yml
 .github/renovate.json
 .github/workflows/labels.yml
 .github/workflows/pr-title.yml
+.github/workflows/pre-commit.yml
+.github/workflows/private-data.yml
 .gitignore
 .pre-commit-config.yaml
 github/repository.yaml
@@ -402,7 +404,8 @@ expect "pr-title.yml: the job runs in the devtools image" "ghcr.io/dan-petty/dev
   "$(yq -r '.jobs."semantic-title".container.image' "$root/.github/workflows/pr-title.yml" | sed 's/:[0-9].*/:/')"
 expect "pr-title.yml: the job asks for contents: read only" '{"contents":"read"}' \
   "$(yq -o=json -I=0 '.jobs."semantic-title".permissions' "$root/.github/workflows/pr-title.yml")"
-expect "pr-title.yml: no subjectPattern" "0" "$(grep -c 'subjectPattern' "$root/.github/workflows/pr-title.yml" || true)"
+expect "pr-title.yml: the job runs no action of the title check" "0" \
+  "$(grep -c 'action-semantic-pull-request' "$root/.github/workflows/pr-title.yml" || true)"
 mkdir "$work/title"
 title() {
   (cd "$work/title" && PR_TITLE="$1" bash -c "$title_command")
@@ -421,6 +424,45 @@ expect "this repository: the title caller passes no scopes" "null" \
   "$(yq -r '.jobs."pr-title".with' "$root/.github/workflows/pr-title-caller.yml")"
 expect "defaults: the title caller sets no concurrency group" "null" \
   "$(yq -r '.concurrency' "$work/defaults/.github/workflows/pr-title.yml")"
+
+# The callers of pre-commit.yml and private-data.yml (#70) run on pull_request only, with a group per
+# pull request that cancels an older run of the same pull request. The title caller sets no group,
+# so no event cancels a title run (openspec/specs/pr-title-runs).
+for caller in pre-commit private-data; do
+  caller_file="$work/defaults/.github/workflows/$caller.yml"
+  expect "defaults: the reusable $caller workflow" \
+    "dan-petty/github-workflows/.github/workflows/$caller.yml" "$(uses defaults "$caller.yml" | sed 's/@.*//')"
+  expect "defaults: the trigger of the $caller caller" "pull_request" \
+    "$(yq -r '.on | keys | join(" ")' "$caller_file")"
+  # shellcheck disable=SC2016 # The expression of GitHub Actions, not of the shell.
+  expect "defaults: the concurrency group of the $caller caller" \
+    '${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}' \
+    "$(yq -r '.concurrency.group' "$caller_file")"
+  # shellcheck disable=SC2016 # The expression of GitHub Actions, not of the shell.
+  expect "defaults: the $caller caller cancels an older run of a pull request only" \
+    "\${{ github.event_name == 'pull_request' }}" "$(yq -r '.concurrency."cancel-in-progress"' "$caller_file")"
+  expect "defaults: the $caller caller asks for contents: read only" '{"contents":"read"}' \
+    "$(yq -o=json -I=0 '.jobs[].permissions' "$caller_file")"
+  # shellcheck disable=SC2016 # The expression of GitHub Actions, not of the shell.
+  expect "defaults: the $caller caller takes the runner variable" '${{ vars.RUNNER }}' \
+    "$(yq -r '.jobs[].with."runs-on"' "$caller_file")"
+done
+# shellcheck disable=SC2016 # The expression of GitHub Actions, not of the shell.
+expect "defaults: the private-data caller passes the secret by name" \
+  'PRIVATE_DOMAINS=${{ secrets.PRIVATE_DOMAINS }}' \
+  "$(yq -r '.jobs[].secrets | to_entries | map(.key + "=" + .value) | join(" ")' \
+    "$work/defaults/.github/workflows/private-data.yml")"
+# shellcheck disable=SC2016 # The variables of the step, not of the shell.
+expect "private-data.yml: the step of a pull request scans the range of the commits" \
+  'if: github.event_name == '"'"'pull_request'"'"' run: .workflow-source/scripts/private-data-scan.sh git --log-opts="$BASE_SHA..$HEAD_SHA"' \
+  "$(yq -r '.jobs.scan.steps[] | select(.run != null and (.run | test("git --log-opts"))) | "if: " + .if + " run: " + .run' \
+    "$root/.github/workflows/private-data.yml")"
+expect "pre-commit.yml: the job runs pre-commit run --all-files" "1" \
+  "$(yq -r '.jobs[].steps[].run // ""' "$root/.github/workflows/pre-commit.yml" | grep -c -E '^pre-commit run --all-files' || true)"
+expect "pre-commit.yml: the job runs in the devtools image" "ghcr.io/dan-petty/devtools:" \
+  "$(yq -r '.jobs[].container.image' "$root/.github/workflows/pre-commit.yml" | sed 's/:[0-9].*/:/')"
+expect "pre-commit.yml: the job asks for contents: read only" '{"contents":"read"}' \
+  "$(yq -o=json -I=0 '.jobs[].permissions' "$root/.github/workflows/pre-commit.yml")"
 
 # With code_coverage=true, the rendered ruleset holds the code_coverage rule with minimum_coverage: 80.
 render coverage code_coverage=true
@@ -450,6 +492,8 @@ expect "tag: each caller pins the commit of the tag" \
   "uses: dan-petty/github-workflows/.github/workflows/advisories.yml@$first # v1.0.0
 uses: dan-petty/github-workflows/.github/workflows/labels.yml@$first # v1.0.0
 uses: dan-petty/github-workflows/.github/workflows/pr-title.yml@$first # v1.0.0
+uses: dan-petty/github-workflows/.github/workflows/pre-commit.yml@$first # v1.0.0
+uses: dan-petty/github-workflows/.github/workflows/private-data.yml@$first # v1.0.0
 uses: dan-petty/github-workflows/.github/workflows/release.yml@$first # v1.0.0" "$(pins "$work/tag")"
 
 # Each file has one owner. The files of $kept belong to the repository after the first copy
@@ -539,6 +583,8 @@ for name in update recopy; do
     "uses: dan-petty/github-workflows/.github/workflows/advisories.yml@$next # v1.1.0
 uses: dan-petty/github-workflows/.github/workflows/labels.yml@$next # v1.1.0
 uses: dan-petty/github-workflows/.github/workflows/pr-title.yml@$next # v1.1.0
+uses: dan-petty/github-workflows/.github/workflows/pre-commit.yml@$next # v1.1.0
+uses: dan-petty/github-workflows/.github/workflows/private-data.yml@$next # v1.1.0
 uses: dan-petty/github-workflows/.github/workflows/release.yml@$next # v1.1.0" "$(pins "$dir")"
 done
 

@@ -29,7 +29,7 @@ Kind: documents. Changes: `.github/labels.yml`, `templates/repository/.github/la
 
 ## 4. Pull request hook run and secret scan
 
-Kind: behavior. Reads: `.github/workflows/private-data.yml`, `scripts/private-data-scan.sh`, `.github/workflows/lint.yml`. Changes: `tests/test-private-data-scan.sh`, `tests/test-repository-template.sh`, `.github/workflows/private-data.yml`, `.github/workflows/pre-commit.yml`, `templates/repository/.github/workflows/pre-commit.yml.jinja`, `templates/repository/.github/workflows/private-data.yml.jinja`.
+Kind: behavior. Reads: `.github/workflows/private-data.yml`, `scripts/private-data-scan.sh`, `.github/workflows/lint.yml`. Changes: `tests/test-private-data-scan.sh`, `tests/test-repository-template.sh`, `.github/workflows/ci.yml`, `.github/workflows/private-data.yml`, `.github/workflows/pre-commit.yml`, `templates/repository/.github/workflows/pre-commit.yml.jinja`, `templates/repository/.github/workflows/private-data.yml.jinja`.
 
 - [x] 4.1 Write the failing cases: a range scan finds a secret that a later commit removes, the render holds the two callers with the trigger and the concurrency block, and the title caller has no concurrency group
   - Verification: `$ tests/test-private-data-scan.sh`

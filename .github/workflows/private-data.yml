@@ -27,7 +27,10 @@ name: Private-data guard
 # of the caller, and the commit of this workflow (job.workflow_sha) into .workflow-source.
 # scripts/private-data-scan.sh scans the files of the checkout with the shared rules of
 # .gitleaks.toml of that commit, or with the config of the input gitleaks-config, which extends them
-# (README.md, "private-data.yml").
+# (README.md, "private-data.yml"). In a run for a pull request, the job also scans each new commit,
+# from the base branch to the head, with `private-data-scan.sh git --log-opts=<base>..<head>`: a
+# hook that reads the staged changes only finds nothing in such a run, and a later commit can remove
+# a value that an earlier commit adds. The step needs the history, so the checkout gets all of it.
 on:
   workflow_call:
     inputs:
@@ -77,6 +80,8 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          # A pull request run scans the commits of the range, so it needs their history.
+          fetch-depth: ${{ github.event_name == 'pull_request' && '0' || '1' }}
 
       - name: Check out the commit of this workflow
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -98,3 +103,15 @@ jobs:
           GITLEAKS_CONFIG: ${{ inputs.gitleaks-config }}
           PRIVATE_DOMAINS: ${{ secrets.PRIVATE_DOMAINS }}
         run: .workflow-source/scripts/private-data-scan.sh dir .
+
+      # The range is the commits of the pull request that the base branch lacks. The two SHAs come
+      # from the event through the environment, not from the text of the script.
+      - name: Scan the new commits of the pull request for private data
+        if: github.event_name == 'pull_request'
+        timeout-minutes: 3
+        env:
+          GITLEAKS_CONFIG: ${{ inputs.gitleaks-config }}
+          PRIVATE_DOMAINS: ${{ secrets.PRIVATE_DOMAINS }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: .workflow-source/scripts/private-data-scan.sh git --log-opts="$BASE_SHA..$HEAD_SHA"

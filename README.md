@@ -18,7 +18,7 @@ each of these values ("Private-data guard").
 
 | Path | Content |
 | --- | --- |
-| `.github/workflows/` | The reusable workflows `advisories.yml`, `ansible.yml`, `changes.yml`, `ghcr-retention.yml`, `image.yml`, `k8s-validate.yml`, `labels.yml`, `lint.yml`, `opentofu.yml`, `pr-title.yml`, `private-data.yml`, `python-dist.yml` and `release.yml`, CI (`ci.yml`), and the callers of this repository: the image check (`image-caller.yml`), the label sync (`labels-caller.yml`), the title check (`pr-title-caller.yml`) and the releases (`release-caller.yml`). |
+| `.github/workflows/` | The reusable workflows `advisories.yml`, `ansible.yml`, `changes.yml`, `ghcr-retention.yml`, `image.yml`, `k8s-validate.yml`, `labels.yml`, `lint.yml`, `opentofu.yml`, `pr-title.yml`, `pre-commit.yml`, `private-data.yml`, `python-dist.yml` and `release.yml`, CI (`ci.yml`), and the callers of this repository: the image check (`image-caller.yml`), the label sync (`labels-caller.yml`), the title check (`pr-title-caller.yml`) and the releases (`release-caller.yml`). |
 | `scripts/` | The scripts that the reusable workflows `advisories.yml` (`publish-advisories.sh`), `image.yml` (`image-check.sh`), `k8s-validate.yml` (`k8s-validate.sh` and `run-checks.sh`), `opentofu.yml` (`opentofu-check.sh`) and `private-data.yml` (`private-data-scan.sh`) run. |
 | `.kube-linter.yaml` | The shared kube-linter config of `k8s-validate.yml`. |
 | `.gitleaks.toml` | The shared rules of the private-data guard ("Private-data guard"). |
@@ -42,7 +42,8 @@ Renovate reads, also for an annotated tag.
 | Copier template | `copier copy --vcs-ref vX.Y.Z https://github.com/dan-petty/github-workflows.git <dir>`, which writes `_commit: vX.Y.Z` into `.copier-answers.yml` ([templates/README.md](templates/README.md)) |
 
 Each pin has one owner. The template renders the callers `.github/workflows/labels.yml`,
-`.github/workflows/pr-title.yml` and `.github/workflows/release.yml` of a repository at the commit of the tag that it renders, so the
+`.github/workflows/pr-title.yml`, `.github/workflows/pre-commit.yml`,
+`.github/workflows/private-data.yml` and `.github/workflows/release.yml` of a repository at the commit of the tag that it renders, so the
 copier update of the template moves these pins, and Renovate leaves them alone (a package rule of
 the `renovate/base.json` preset of this repository). Renovate moves each other pin, such as a
 caller of `k8s-validate.yml`.
@@ -133,14 +134,14 @@ workflow `lint.yml` runs [zizmor](https://docs.zizmor.sh/) over the workflows: e
 pin to a commit SHA, no job gets more permissions than it needs and no call passes
 `secrets: inherit`. `.github/zizmor.yml` holds its settings.
 
-`ansible.yml`, `changes.yml`, `ghcr-retention.yml`, `image.yml`, `k8s-validate.yml`, `labels.yml`, `lint.yml`, `opentofu.yml`, `pr-title.yml`, `private-data.yml` and `python-dist.yml` take the input
+`ansible.yml`, `changes.yml`, `ghcr-retention.yml`, `image.yml`, `k8s-validate.yml`, `labels.yml`, `lint.yml`, `opentofu.yml`, `pr-title.yml`, `pre-commit.yml`, `private-data.yml` and `python-dist.yml` take the input
 `runs-on`, the runner label of the called job.
 Empty, the default, selects the GitHub-hosted runner `ubuntu-26.04`. A `workflow_call` input is a
 boolean, a number or a string, so the input names one label, such as the name of a runner scale set.
 A caller with the runner name in the variable `RUNNER` passes `runs-on: ${{ vars.RUNNER }}`: when
 the variable is not set, the value is empty
 ([GitHub docs](https://docs.github.com/en/actions/reference/workflows-and-actions/contexts#vars-context)).
-The caller of `pr-title.yml` that the repository template renders passes this value.
+The callers of `pr-title.yml`, `pre-commit.yml` and `private-data.yml` that the repository template renders pass this value.
 The called job can use a self-hosted runner of the caller only when the caller and this repository
 have the same owner
 ([GitHub docs](https://docs.github.com/en/actions/reference/workflows-and-actions/reusing-workflow-configurations#how-reusable-workflows-use-runners)).
@@ -612,12 +613,58 @@ has the name `PR title / Semantic PR title`.
 | --- | --- |
 | `runs-on` | The runner label of the job. Empty selects `ubuntu-26.04` ("Call the reusable workflows"). |
 
+### `pre-commit.yml`
+
+`.github/workflows/pre-commit.yml` (`on: workflow_call`) runs `pre-commit run --all-files` on the
+checkout of the caller, so a person, an agent and CI run the same hooks of its
+`.pre-commit-config.yaml` ("Pre-commit hooks"). Its job runs in the devtools image, which holds
+pre-commit, and pre-commit fetches the hook repositories of the caller. The hooks of the stages
+`commit-msg` and `pre-push` run on a commit and a push, not in this job. A pull request run has a
+detached head, so the hook `no-commit-to-branch` passes.
+
+The calling job grants `contents: read`. The caller that the repository template renders runs on
+`pull_request` only, and sets a group of its own for each pull request that cancels an older run of
+the same pull request:
+
+```yaml
+on:
+  pull_request:
+    branches:
+      - main
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions: {}
+
+jobs:
+  pre-commit:
+    name: Pre-commit
+    uses: dan-petty/github-workflows/.github/workflows/pre-commit.yml@<sha> # vX.Y.Z
+    permissions:
+      contents: read
+```
+
+The check of the caller above has the name `Pre-commit / Run`.
+
+| Input | Content |
+| --- | --- |
+| `runs-on` | The runner label of the job. Empty selects `ubuntu-26.04` ("Call the reusable workflows"). |
+
 ### `private-data.yml`
 
 `.github/workflows/private-data.yml` (`on: workflow_call`) scans the files of the checkout of the
 caller for secrets and private data with [gitleaks](https://github.com/gitleaks/gitleaks) and the
 shared rules of the guard ("Private-data guard"). Its job runs in the devtools image, so it runs
 gitleaks at the version of the image tag of its own commit.
+
+In a run for a pull request, the job also scans each new commit, from the base branch to the head,
+with `scripts/private-data-scan.sh git --log-opts=<base>..<head>`. The hook `private-data-guard`
+reads the staged changes only, so it finds nothing in a pull request run, and a later commit can
+remove a value that an earlier commit adds. The job then checks out the whole history. A run for a
+push scans the files only. The caller that the repository template renders runs on `pull_request`
+only, with the same group per pull request as the caller of `pre-commit.yml`.
 
 The calling job grants `contents: read`, and passes the secret `PRIVATE_DOMAINS` by name: the
 private domains of the caller, one on each line. So no file holds a real domain. When the run gets no
@@ -1107,6 +1154,15 @@ job writes a warning in its log and its summary, and runs the other rules.
 Run `pre-commit install` once in each clone. The hooks of `.pre-commit-config.yaml` refuse a commit
 on `main`, check the syntax of the YAML, JSON and TOML files, and run the private-data guard on the
 staged changes.
+
+The `.pre-commit-config.yaml` that the repository template gives a new repository
+([templates/README.md](templates/README.md#files)) adds the git hygiene hooks of
+`pre-commit/pre-commit-hooks`, the hook `private-data-guard` below as the secret scan, and the hooks
+`commitizen` and `commitizen-branch`, which refuse a commit message and a pushed commit that is not
+a Conventional Commit of at most 72 characters in the first line. It sets
+`minimum_pre_commit_version` to `4.4.0` and `default_install_hook_types` to `pre-commit`,
+`commit-msg` and `pre-push`, so one `pre-commit install` writes each hook. The workflow
+`pre-commit.yml` runs the same hooks on a pull request.
 
 Another repository runs the guard on its staged changes with the hook of
 [`.pre-commit-hooks.yaml`](.pre-commit-hooks.yaml), at the commit of a release tag ("Pin a
