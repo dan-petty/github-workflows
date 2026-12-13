@@ -591,6 +591,9 @@ run 0 "promtool: an empty render folder passes" promtool_step
 printf '%s\n' "$bad_rule" >"$work/bad.rules.yaml"
 run 1 "promtool: a listed malformed rule file stops the step" \
   env PROMTOOL_RULES="$work/bad.rules.yaml" RENDERED="$work/promtool" "$validate" promtool
+printf '%s\n' "$good_rule" >"$work/good.rules.yaml"
+run 0 "promtool: a listed valid rule file passes" \
+  env PROMTOOL_RULES="$work/good.rules.yaml" RENDERED="$work/promtool" "$validate" promtool
 
 echo "$((cases - failures)) of $cases cases passed"
 [ "$failures" -eq 0 ]
