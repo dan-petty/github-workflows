@@ -18,14 +18,14 @@ each of these values ("Private-data guard").
 
 | Path | Content |
 | --- | --- |
-| `.github/workflows/` | The reusable workflows `ansible.yml`, `changes.yml`, `ghcr-retention.yml`, `k8s-validate.yml`, `lint.yml`, `opentofu.yml`, `pr-title.yml`, `private-data.yml` and `release.yml`, CI (`ci.yml`), and the callers of this repository: the title check (`pr-title-caller.yml`) and the releases (`release-caller.yml`). |
-| `scripts/` | The scripts that the reusable workflows `k8s-validate.yml` (`k8s-validate.sh` and `run-checks.sh`), `opentofu.yml` (`opentofu-check.sh`) and `private-data.yml` (`private-data-scan.sh`) run. |
+| `.github/workflows/` | The reusable workflows `ansible.yml`, `changes.yml`, `ghcr-retention.yml`, `image.yml`, `k8s-validate.yml`, `lint.yml`, `opentofu.yml`, `pr-title.yml`, `private-data.yml` and `release.yml`, CI (`ci.yml`), and the callers of this repository: the image check (`image-caller.yml`), the title check (`pr-title-caller.yml`) and the releases (`release-caller.yml`). |
+| `scripts/` | The scripts that the reusable workflows `image.yml` (`image-check.sh`), `k8s-validate.yml` (`k8s-validate.sh` and `run-checks.sh`), `opentofu.yml` (`opentofu-check.sh`) and `private-data.yml` (`private-data-scan.sh`) run. |
 | `.kube-linter.yaml` | The shared kube-linter config of `k8s-validate.yml`. |
 | `.gitleaks.toml` | The shared rules of the private-data guard ("Private-data guard"). |
 | `.pre-commit-hooks.yaml` | The pre-commit hook of the private-data guard ("Pre-commit hooks"). |
 | `renovate/` | The shared Renovate presets (`base.json`, `k8s.json`) that other repositories extend ([renovate/README.md](renovate/README.md)). |
 | `copier.yml`, `templates/` | The Copier template of a new repository (`templates/repository/`) and the schema of its settings baseline ([templates/README.md](templates/README.md)). |
-| `tests/` | The test of each script, of the steps and the output of `changes.yml` and of the template. `tests/fixtures/` holds the Kustomize root, the Helm chart and the repository checks that CI gives to `k8s-validate.yml`, the Ansible collection that CI gives to `ansible.yml`, and the OpenTofu module that CI gives to `opentofu.yml`. |
+| `tests/` | The test of each script, of the steps and the output of `changes.yml` and of the template. `tests/fixtures/` holds the Kustomize root, the Helm chart and the repository checks that CI gives to `k8s-validate.yml`, the Ansible collection that CI gives to `ansible.yml`, the OpenTofu module that CI gives to `opentofu.yml`, and the two image targets that `image-caller.yml` gives to `image.yml`. |
 | `openspec/` | The specs of the workflows and of the template, and the archived changes. |
 
 ## Pin a release
@@ -126,12 +126,13 @@ This repository calls each workflow of its own commit, except `ghcr-retention.ym
 `ci.yml` calls `k8s-validate.yml` with the fixtures of `tests/fixtures/`, calls `private-data.yml`,
 calls `changes.yml`, calls `lint.yml`, calls `ansible.yml` with the fixture of `tests/fixtures/ansible/` and calls
 `opentofu.yml` with the fixture of `tests/fixtures/opentofu/`,
+`image-caller.yml` calls `image.yml` with the fixture of `tests/fixtures/image/`,
 `pr-title-caller.yml` calls `pr-title.yml` and `release-caller.yml` calls `release.yml`. The
 workflow `lint.yml` runs [zizmor](https://docs.zizmor.sh/) over the workflows: each action has a
 pin to a commit SHA, no job gets more permissions than it needs and no call passes
 `secrets: inherit`. `.github/zizmor.yml` holds its settings.
 
-`ansible.yml`, `changes.yml`, `ghcr-retention.yml`, `k8s-validate.yml`, `lint.yml`, `opentofu.yml`, `pr-title.yml` and `private-data.yml` take the input
+`ansible.yml`, `changes.yml`, `ghcr-retention.yml`, `image.yml`, `k8s-validate.yml`, `lint.yml`, `opentofu.yml`, `pr-title.yml` and `private-data.yml` take the input
 `runs-on`, the runner label of the called job.
 Empty, the default, selects the GitHub-hosted runner `ubuntu-26.04`. A `workflow_call` input is a
 boolean, a number or a string, so the input names one label, such as the name of a runner scale set.
@@ -458,6 +459,58 @@ jobs:
 
 The code of the caller runs in the job, and the job gets only `contents: read`. A caller passes it
 no secret.
+
+### `image.yml`
+
+`.github/workflows/image.yml` (`on: workflow_call`) builds, smoke tests and scans the container images of
+a caller. Its one job `Image` handles all targets of a call, so the targets share one build graph and
+one runner. It runs these steps. The steps after the build run the script `scripts/image-check.sh` of
+the commit of the workflow, which a local run can also run, and each step reads each input through
+`env`:
+
+| Step | Command |
+| --- | --- |
+| Build and load the targets | [`docker/bake-action`](https://github.com/docker/bake-action) of the targets of `targets` from the file `bake-file`, with `load: true` and `push: false`. The bake file sets the tag, the `cache-from` and the `no-cache-filter` of each target. The workflow adds no `cache-to`, so a pull request writes no cache |
+| Read the tags | `docker buildx bake --print`: the first tag of each target |
+| Build the smoke stage | When `smoke-dockerfile` is set: the stage `<target>-smoke` of that file for each target, with the build argument `<TARGET>_IMAGE` set to the tag. `<TARGET>` is the target name in upper case, with `_` in place of `-`. The build context is the repository root |
+| Run the smoke command | When `smoke-command` is set: that command in the repository root for each target, with the environment variables `TARGET` and `IMAGE_REF` |
+| Scan | [Trivy](https://trivy.dev/) of each image at the same time (`docker run` of the Trivy image, pinned by digest), for the severities `HIGH` and `CRITICAL`. The scan reads the file `.trivyignore.yaml` of the caller when it exists. A target of `report-only-targets` gets the exit code 0. Each scan writes one SARIF file with the id `trivy-image-<target>/` |
+| Upload | `github/codeql-action/upload-sarif` of the folder of the SARIF files, also when a scan failed. Code scanning shows one analysis for each target, with the category `trivy-image-<target>` |
+| Fail on a scan | After the upload, the job fails when a scan of a gate target found a defect or did not finish |
+
+The job runs on a runner with Docker. The caller grants `contents: read` and `security-events: write`,
+because a called workflow can only lower the permissions of its caller. A job that calls a reusable
+workflow cannot set `timeout-minutes`, so the limits are inputs.
+
+```yaml
+jobs:
+  image:
+    name: Image
+    uses: dan-petty/github-workflows/.github/workflows/image.yml@<sha> # vX.Y.Z
+    permissions:
+      contents: read
+      security-events: write
+    with:
+      bake-file: docker-bake.hcl
+      targets: |
+        app
+        worker
+      smoke-dockerfile: smoke.Dockerfile
+      report-only-targets: |
+        worker
+```
+
+| Input | Content |
+| --- | --- |
+| `bake-file` | The bake file of the caller, relative to the repository root. Default `docker-bake.hcl`. |
+| `targets` | The bake targets, one on each line. A name holds letters, digits, `-` and `_`. Required. |
+| `smoke-dockerfile` | The Dockerfile of the smoke stages. Empty builds no smoke stage. |
+| `smoke-command` | A shell command for each target. Empty runs no command. |
+| `report-only-targets` | The targets that Trivy scans with the exit code 0, one on each line. Empty makes each target a gate target. |
+| `runs-on` | The runner label of the job. Empty selects `ubuntu-26.04` ("Call the reusable workflows"). |
+| `timeout-minutes` | The time limit of the job. Default 30. |
+| `build-timeout-minutes` | The time limit of each of the steps that build the targets and the smoke stages, and run the smoke command. Default 20. |
+| `scan-timeout-minutes` | The time limit of the scan step. Default 10. |
 
 ### `opentofu.yml`
 
@@ -870,6 +923,7 @@ To run a job locally, run its command from the repository root in the devtools i
 | OpenTofu script | `tests/test-opentofu-check.sh` |
 | kube-linter config | `tests/test-kube-linter-config.sh` |
 | K8s script | `tests/test-k8s-validate.sh` and `tests/test-k8s-validate-trivy.sh` |
+| Image script | `tests/test-image-check.sh` |
 | Container input | `tests/test-container-input.sh` (in the job Changes output) |
 | GHCR retention input | `tests/test-ghcr-retention.sh` (in the job Changes output) |
 | Workflows / Lint | `actionlint`, `git ls-files -z '*.sh' \| xargs -0 -r shellcheck`, `zizmor --offline .github/` and `git ls-files -z '*.yaml' '*.yml' \| xargs -0 -r yamllint --strict`. The Renovate validator runs only in CI, as the action of `lint.yml`. |

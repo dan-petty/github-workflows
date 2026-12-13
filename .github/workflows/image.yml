@@ -1,0 +1,179 @@
+name: Image
+
+# The shared check of the container images of a caller, as a reusable workflow: it builds the targets
+# of a bake file, runs a smoke test on each image, and scans each image with Trivy. .github/workflows/
+# image-caller.yml calls it for the fixture of tests/fixtures/image/. Another repository calls it at
+# the commit <sha> of a release tag of this repository, with the tag in a comment, and Renovate updates
+# both (README.md, "Pin a release"):
+#
+#   jobs:
+#     image:
+#       uses: dan-petty/github-workflows/.github/workflows/image.yml@<sha> # vX.Y.Z
+#       permissions:
+#         contents: read
+#         security-events: write
+#       with:
+#         bake-file: docker-bake.hcl
+#         targets: |
+#           app
+#           worker
+#
+# One call is one job, so the targets of one call share one build graph and one runner. The step list
+# of a workflow is fixed, so each step handles all targets of the call. The job builds and loads the
+# targets with docker/bake-action (load, no push). The bake file of the caller sets the tag, the
+# cache-from and the no-cache-filter of each target. The workflow adds no cache-to, so a pull request
+# writes no cache. Each other step runs one step of scripts/image-check.sh, which a local run can also
+# run (README.md, "image.yml"). The input of each step goes through env, so no value of a caller lands
+# in a shell script.
+#
+# The caller grants contents: read and security-events: write. A called workflow can only lower the
+# permissions of its caller. A job that calls a reusable workflow cannot set timeout-minutes, so the
+# limits of the job and of its steps are inputs.
+on:
+  workflow_call:
+    inputs:
+      bake-file:
+        description: The bake file of the caller, relative to the repository root.
+        type: string
+        default: docker-bake.hcl
+      targets:
+        description: >-
+          The bake targets to build, scan and smoke test, one on each line. A name holds letters, digits,
+          - and _.
+        type: string
+        required: true
+      smoke-dockerfile:
+        description: >-
+          The Dockerfile of the smoke stages, relative to the repository root. For each target, the job
+          builds the stage <target>-smoke of this file, with the build argument <TARGET>_IMAGE set to
+          the tag of the image. <TARGET> is the target name in upper case, with _ in place of -. Empty
+          builds no smoke stage.
+        type: string
+        default: ""
+      smoke-command:
+        description: >-
+          A shell command that the job runs in the caller checkout for each target, with the
+          environment variables TARGET and IMAGE_REF. Empty runs no command.
+        type: string
+        default: ""
+      report-only-targets:
+        description: >-
+          The targets, one on each line, that Trivy scans with the exit code 0. The job reports their
+          findings to code scanning and does not fail for them.
+        type: string
+        default: ""
+      runs-on:
+        description: >-
+          The runner label of the job, such as the name of a runner scale set of the caller. It needs
+          Docker. Empty selects the GitHub-hosted runner ubuntu-26.04.
+        type: string
+        default: ""
+      timeout-minutes:
+        description: The time limit of the job.
+        type: number
+        default: 30
+      build-timeout-minutes:
+        description: The time limit of the build step, the smoke build step and the smoke command step.
+        type: number
+        default: 20
+      scan-timeout-minutes:
+        description: The time limit of the scan step.
+        type: number
+        default: 10
+
+permissions: {}
+
+env:
+  # No tool of the job reports usage.
+  DO_NOT_TRACK: "1"
+
+jobs:
+  image:
+    name: Image
+    runs-on: ${{ inputs.runs-on || 'ubuntu-26.04' }}
+    timeout-minutes: ${{ inputs.timeout-minutes }}
+    permissions:
+      contents: read
+      security-events: write # Upload the SARIF files of the scans.
+    env:
+      BAKE_FILE: ${{ inputs.bake-file }}
+      TARGETS: ${{ inputs.targets }}
+      SMOKE_DOCKERFILE: ${{ inputs.smoke-dockerfile }}
+      SMOKE_COMMAND: ${{ inputs.smoke-command }}
+      REPORT_ONLY_TARGETS: ${{ inputs.report-only-targets }}
+      # The image of the scans, pinned by digest. Its tag is the version of trivy in the devtools image.
+      # yamllint disable-line rule:line-length
+      TRIVY_IMAGE: ghcr.io/aquasecurity/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36
+      STATE_DIR: .image-check
+
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check out the script of this workflow
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .workflow-source
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /scripts/image-check.sh
+
+      # The script leaves the workspace, so the build context of the smoke stages holds only the files
+      # of the caller.
+      - name: Move the script out of the workspace
+        env:
+          WORKFLOW_SHA: ${{ job.workflow_sha }}
+        run: |
+          test "$(git -C .workflow-source rev-parse HEAD)" = "$WORKFLOW_SHA"
+          mv .workflow-source/scripts/image-check.sh "$RUNNER_TEMP/image-check.sh"
+          rm -rf .workflow-source
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      # The source is the local folder, so the bake file of the caller needs no cwd:// prefix. The
+      # images stay on the runner: load, no push, and no cache-to.
+      - name: Build and load the targets
+        timeout-minutes: ${{ inputs.build-timeout-minutes }}
+        uses: docker/bake-action@59cb1203cd42bcefd40a1b6d73b589e48c86040e # v7.5.0
+        with:
+          source: .
+          files: ${{ inputs.bake-file }}
+          targets: ${{ inputs.targets }}
+          load: true
+          push: false
+
+      - name: Read the tag of each target
+        run: '"$RUNNER_TEMP/image-check.sh" tags'
+
+      - name: Build the smoke stage of each target
+        timeout-minutes: ${{ inputs.build-timeout-minutes }}
+        run: '"$RUNNER_TEMP/image-check.sh" smoke-build'
+
+      - name: Run the smoke command for each target
+        timeout-minutes: ${{ inputs.build-timeout-minutes }}
+        run: '"$RUNNER_TEMP/image-check.sh" smoke-command'
+
+      # The step fails only when a scan cannot run. The step Fail on a scan reports the findings after
+      # the upload, so a failed gate scan reaches code scanning.
+      - name: Scan the images with Trivy
+        timeout-minutes: ${{ inputs.scan-timeout-minutes }}
+        run: '"$RUNNER_TEMP/image-check.sh" scan'
+
+      # Each SARIF file has its own id, trivy-image-<target>/, so code scanning shows one analysis for
+      # each target. The step runs after a failed scan, and it skips when no scan wrote a file.
+      - name: Upload the SARIF files
+        if: ${{ !cancelled() && hashFiles('.image-check/sarif/*.sarif') != '' }}
+        timeout-minutes: 5
+        uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
+        with:
+          sarif_file: .image-check/sarif
+
+      - name: Fail on a scan
+        if: ${{ !cancelled() }}
+        run: '"$RUNNER_TEMP/image-check.sh" gate'

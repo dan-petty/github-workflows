@@ -1,0 +1,135 @@
+# shared-workflow-image Specification
+
+## Purpose
+
+The reusable workflow `image.yml` gives each repository one job that builds the container images of a bake file, smoke tests them and scans them with Trivy, and uploads the findings to code scanning.
+
+## Requirements
+
+### Requirement: Workflow call interface
+`.github/workflows/image.yml` SHALL declare `on: workflow_call` with the inputs `bake-file`, `targets`, `smoke-dockerfile`, `smoke-command`, `report-only-targets`, `runs-on`, `timeout-minutes`, `build-timeout-minutes` and `scan-timeout-minutes`, and SHALL run one job for all targets of a call.
+
+#### Scenario: actionlint accepts the new workflow
+- **WHEN** an agent runs `actionlint` in the devtools image
+- **THEN** actionlint exits with status 0 and reports no error for `.github/workflows/image.yml` and `.github/workflows/image-caller.yml`
+
+### Requirement: Pinned actions and Trivy image
+The workflow SHALL pin each external action to a full commit SHA with the release tag in a comment, and SHALL run Trivy from an image reference that ends in a `sha256:` digest.
+
+#### Scenario: zizmor finds no unpinned use
+- **WHEN** an agent runs `zizmor --offline .github/` in the devtools image
+- **THEN** zizmor exits with status 0 and reports no `unpinned-uses` finding for `.github/workflows/image.yml`
+
+#### Scenario: The digest matches the live tag
+- **WHEN** an agent reads the Trivy tag from `.github/workflows/image.yml` and runs `docker buildx imagetools inspect ghcr.io/aquasecurity/trivy:<tag> --format '{{.Manifest.Digest}}'`
+- **THEN** the command prints the `sha256:` digest that ends the Trivy reference in the workflow
+
+### Requirement: Caller workflow
+The repository SHALL add `.github/workflows/image-caller.yml`, which calls `./.github/workflows/image.yml` of the same commit on each pull request that changes it, in the form of `pr-title-caller.yml`.
+
+#### Scenario: The caller runs on the pull request
+- **WHEN** the pull request that adds the workflow runs its checks
+- **THEN** the live check of the jobs of the run, `GET /repos/dan-petty/github-workflows/actions/runs/<run-id>/jobs`, gives the job `Image / Image` the conclusion `success`, with the steps of the build, the smoke stage, the smoke command, the scan and the upload
+
+### Requirement: Build and load the targets
+The workflow SHALL build and load each target of the input `targets` from the input `bake-file` with `docker/bake-action`, with `load: true` and `push: false`, and SHALL add no `cache-to`.
+
+#### Scenario: The caller builds two test targets
+- **WHEN** `image-caller.yml` runs on a pull request that changes `.github/workflows/image.yml`
+- **THEN** the live check of the jobs of the run gives the step `Build and load the targets` the conclusion `success`
+
+### Requirement: Tag of each target
+The script `scripts/image-check.sh` SHALL read the first tag of each target from the output of `docker buildx bake --print`, and SHALL refuse a target name that holds a character other than a letter, a digit, `-` and `_`, and an empty list of targets.
+
+#### Scenario: One tag for each target
+- **WHEN** `tests/test-image-check.sh` runs the step `tags` with the targets `alpha` and `beta-app` and a fake docker
+- **THEN** the file of the tags holds one line with the tag of each target
+
+#### Scenario: A wrong target name
+- **WHEN** `tests/test-image-check.sh` runs the step `tags` with the target `alpha;rm` and with no target
+- **THEN** each run exits with a failure
+
+### Requirement: Smoke stage
+When `smoke-dockerfile` is set, the workflow MUST build the stage `<target>-smoke` of that file for each target, with the build argument `<TARGET>_IMAGE` set to the image tag. `<TARGET>` is the target name in upper case, with `_` in place of `-`.
+
+#### Scenario: The argument name of a target with a hyphen
+- **WHEN** `tests/test-image-check.sh` runs the step `smoke-build` for the target `beta-app` with a fake docker
+- **THEN** the docker log shows the stage `beta-app-smoke` with the build argument `BETA_APP_IMAGE`
+
+#### Scenario: A failed stage
+- **WHEN** `tests/test-image-check.sh` runs the step `smoke-build` and the build of one stage fails
+- **THEN** the step exits with a failure
+
+#### Scenario: No smoke Dockerfile
+- **WHEN** `tests/test-image-check.sh` runs the step `smoke-build` with an empty `SMOKE_DOCKERFILE`
+- **THEN** the step exits 0 and the docker log shows no build
+
+### Requirement: Smoke command
+When `smoke-command` is set, the workflow MUST run that command once for each target with `TARGET` and `IMAGE_REF` in the environment, and MUST pass each input to `run` through `env`.
+
+#### Scenario: One run for each target
+- **WHEN** `tests/test-image-check.sh` runs the step `smoke-command` with two targets
+- **THEN** the command runs once for each target, with `TARGET` and `IMAGE_REF` set, in the caller folder
+
+#### Scenario: A failed command
+- **WHEN** `tests/test-image-check.sh` runs the step `smoke-command` with the command `exit 3`
+- **THEN** the step exits with a failure
+
+#### Scenario: zizmor finds no template injection
+- **WHEN** an agent runs `zizmor --offline .github/` in the devtools image
+- **THEN** zizmor reports no `template-injection` finding for `.github/workflows/image.yml`
+
+### Requirement: Scan and upload
+The workflow SHALL scan each built image with Trivy at the same time, write one SARIF file for each target with `automationDetails.id` set to `trivy-image-<target>/`, and upload the folder with `github/codeql-action/upload-sarif`, also when a scan failed. The scan SHALL use the file `.trivyignore.yaml` of the caller when it exists.
+
+#### Scenario: The id of each file
+- **WHEN** `tests/test-image-check.sh` runs the step `scan` for two targets with a fake docker
+- **THEN** each SARIF file has the id `trivy-image-<target>/`
+
+#### Scenario: The ignore file
+- **WHEN** `tests/test-image-check.sh` runs the step `scan` in a folder with a `.trivyignore.yaml`, and in a folder with none
+- **THEN** the docker log shows `--ignorefile` for the first run only
+
+#### Scenario: One code scanning analysis for each target
+- **WHEN** `image-caller.yml` runs on a pull request that changes `.github/workflows/image.yml`
+- **THEN** `GET /repos/dan-petty/github-workflows/code-scanning/analyses` lists one analysis for each test target with the category `trivy-image-<target>`
+
+### Requirement: Report-only targets and the gate
+A target in `report-only-targets` SHALL be scanned with `--exit-code 0`, and any other target with `--exit-code 1`. A failed gate scan, and a scan with no result, SHALL fail the job only after the SARIF upload.
+
+#### Scenario: The exit codes
+- **WHEN** `tests/test-image-check.sh` runs the step `scan` with one report-only target
+- **THEN** the docker log shows `--exit-code 0` for that target and `--exit-code 1` for the other, and the step exits 0
+
+#### Scenario: A gate target with a finding
+- **WHEN** `tests/test-image-check.sh` runs the step `gate` after a scan in which a gate target has a finding
+- **THEN** the step exits with a failure and its message names that target
+
+#### Scenario: A report-only target with a finding
+- **WHEN** `tests/test-image-check.sh` runs the step `gate` after a scan in which only the report-only target has a finding
+- **THEN** the step exits 0
+
+#### Scenario: A scan with no result
+- **WHEN** `tests/test-image-check.sh` runs the step `gate` with no scan
+- **THEN** the step exits with a failure
+
+### Requirement: Job and step timeouts
+The workflow SHALL set the job timeout from `timeout-minutes`, the timeout of the build steps from `build-timeout-minutes` and the timeout of the scan step from `scan-timeout-minutes`.
+
+#### Scenario: actionlint accepts the timeout keys
+- **WHEN** an agent runs `actionlint` in the devtools image
+- **THEN** actionlint exits with status 0 and reports no error for the `timeout-minutes` key of the job and of the steps
+
+### Requirement: README section
+`README.md` SHALL name the workflow, its inputs and the permissions that a caller grants, in the section `image.yml` of the part `Call the reusable workflows`.
+
+#### Scenario: The README holds the section
+- **WHEN** an agent runs `grep -n 'image.yml' README.md`
+- **THEN** the command prints the lines of the section that name `.github/workflows/image.yml`, its inputs and the caller permissions `contents: read` and `security-events: write`
+
+### Requirement: The release holds the workflow
+After the release that holds the workflow, the released tag MUST hold `.github/workflows/image.yml`.
+
+#### Scenario: The released tag holds the workflow
+- **WHEN** an agent runs `devops gh api repos/dan-petty/github-workflows/contents/.github/workflows/image.yml?ref=vX.Y.Z` after the tag push and no later than 90 days after it
+- **THEN** the command returns the workflow file, and `dan-petty/devops-cli#7330` can call `dan-petty/github-workflows/.github/workflows/image.yml@vX.Y.Z`
