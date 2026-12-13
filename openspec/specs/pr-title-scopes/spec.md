@@ -18,7 +18,7 @@ The reusable workflow `pr-title.yml` SHALL declare the required `string` input `
 - **THEN** the live check of the same check runs gives a new `PR title / Semantic PR title` with the conclusion `failure`
 
 #### Scenario: A caller with no scopes input
-- **WHEN** `actionlint` checks a caller of `./.github/workflows/pr-title.yml` that passes no `scopes`
+- **WHEN** `actionlint` checks a caller of `$/.github/workflows/pr-title.yml` that passes no `scopes`
 - **THEN** it reports that the input `scopes` is required
 
 ### Requirement: The title check reads the title only

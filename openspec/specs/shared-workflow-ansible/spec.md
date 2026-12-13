@@ -10,7 +10,7 @@ The reusable workflow `ansible.yml` gives each repository with an Ansible projec
 The reusable workflow `ansible.yml` SHALL run one job with the name `Ansible` on the repository of the caller, and the job SHALL fail when one of its commands fails. The job SHALL ask for the permission `contents: read` only, and SHALL set a timeout on the job and on each step.
 
 #### Scenario: A project that passes
-- **WHEN** a pull request of this repository runs the job `ansible` of `ci.yml`, which calls `./.github/workflows/ansible.yml` on `tests/fixtures/ansible`
+- **WHEN** a pull request of this repository runs the job `ansible` of `ci.yml`, which calls `$/.github/workflows/ansible.yml` on `tests/fixtures/ansible`
 - **THEN** the live check of the check runs of the head commit gives `Ansible / Ansible` with the conclusion `success`
 
 #### Scenario: A project that fails the lint
@@ -33,7 +33,7 @@ The reusable workflow `ansible.yml` SHALL run one job with the name `Ansible` on
 - **THEN** the job commands exit non-zero
 
 ### Requirement: Library CI calls the shared Ansible checks
-`ci.yml` SHALL call `./.github/workflows/ansible.yml` on the fixture `tests/fixtures/ansible/` in the jobs `ansible` and `ansible-targets`, when a change touches the workflow, the fixture or the tools, and on each manual run. The job `gate` SHALL need both jobs and accept their skip.
+`ci.yml` SHALL call `$/.github/workflows/ansible.yml` on the fixture `tests/fixtures/ansible/` in the jobs `ansible` and `ansible-targets`, when a change touches the workflow, the fixture or the tools, and on each manual run. The job `gate` SHALL need both jobs and accept their skip.
 
 #### Scenario: The gate holds the jobs
 - **WHEN** `actionlint` runs on `ci.yml`

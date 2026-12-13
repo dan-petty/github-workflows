@@ -7,7 +7,7 @@ The call of a publish workflow of a repository in the release caller of the repo
 ## Requirements
 
 ### Requirement: The answer renders the call of the publish workflow
-With the release flow and an answer `release_publish_permissions` that is not empty, the rendered `.github/workflows/release.yml` SHALL hold the job `publish` with the name `Publish`, which needs the job `release`, calls `./.github/workflows/publish.yml` with the permissions of the answer, passes the inputs `tag-name` and `sha` from the outputs of the job `release`, and passes no secret. The template SHALL NOT render `publish.yml`.
+With the release flow and an answer `release_publish_permissions` that is not empty, the rendered `.github/workflows/release.yml` SHALL hold the job `publish` with the name `Publish`, which needs the job `release`, calls `$/.github/workflows/publish.yml` with the permissions of the answer, passes the inputs `tag-name` and `sha` from the outputs of the job `release`, and passes no secret. The template SHALL NOT render `publish.yml`.
 
 #### Scenario: The answer renders the job
 - **WHEN** Copier renders the working tree with `release_flow=true` and `release_publish_permissions={packages: write, contents: write, id-token: write}`, and a git repository of the render holds a `publish.yml` with the inputs `tag-name` and `sha`

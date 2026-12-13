@@ -10,7 +10,7 @@ The reusable workflow `lint.yml` gives each repository one job that lints its Gi
 The reusable workflow `lint.yml` SHALL run one job with the name `Lint` on the repository of the caller. The job SHALL run actionlint, shellcheck on each `*.sh` file that git tracks, and zizmor with offline audits on `.github/`, each with the config file that the caller keeps for it. The job SHALL fail when a linter reports a finding or when git cannot list the files.
 
 #### Scenario: A repository with no finding
-- **WHEN** a pull request of this repository runs the job `workflows` of `ci.yml`, which calls `./.github/workflows/lint.yml`
+- **WHEN** a pull request of this repository runs the job `workflows` of `ci.yml`, which calls `$/.github/workflows/lint.yml`
 - **THEN** the live check of the check runs of the head commit, `GET /repos/dan-petty/github-workflows/commits/<sha>/check-runs`, gives `Workflows / Lint` with the conclusion `success`
 
 #### Scenario: A shell script with a finding
@@ -48,7 +48,7 @@ When the root of the caller holds `.yamllint`, `.yamllint.yaml` or `.yamllint.ym
 - **THEN** it exits 0
 
 #### Scenario: The repository of the workflows
-- **WHEN** `ci.yml` calls `./.github/workflows/lint.yml` for this repository, which holds `.yamllint.yaml`
+- **WHEN** `ci.yml` calls `$/.github/workflows/lint.yml` for this repository, which holds `.yamllint.yaml`
 - **THEN** the live check of the steps of the job `Workflows / Lint` gives the step `Run yamllint` with the conclusion `success`
 
 ### Requirement: The job runs in the devtools image
@@ -70,7 +70,7 @@ When the caller holds a Renovate config file at a default location of Renovate, 
 - **THEN** the step fails
 
 #### Scenario: A valid config
-- **WHEN** `ci.yml` calls `./.github/workflows/lint.yml` for this repository, which holds `.github/renovate.json`
+- **WHEN** `ci.yml` calls `$/.github/workflows/lint.yml` for this repository, which holds `.github/renovate.json`
 - **THEN** the live check of the steps of the job `Workflows / Lint` gives the step `Validate the Renovate config` with the conclusion `success`
 
 #### Scenario: A caller with no Renovate config
@@ -81,7 +81,7 @@ When the caller holds a Renovate config file at a default location of Renovate, 
 `lint.yml` SHALL declare the `string` input `renovate-config-files`, with one path on each line, relative to the root of the caller. When it is not empty, the job SHALL run the action suzuki-shunsuke/github-action-renovate-config-validator, pinned to a commit, with `--strict` and `config_file_path` set to the input, after the step of the default locations, which SHALL not change. When it is empty, the job SHALL skip the step.
 
 #### Scenario: A valid extra file
-- **WHEN** `ci.yml` calls `./.github/workflows/lint.yml` with `renovate-config-files` set to `tests/fixtures/renovate/extra.json`
+- **WHEN** `ci.yml` calls `$/.github/workflows/lint.yml` with `renovate-config-files` set to `tests/fixtures/renovate/extra.json`
 - **THEN** the live check of the steps of the job `Workflows / Lint` gives the step `Validate the extra Renovate config files` with the conclusion `success`
 
 #### Scenario: An extra file with a global option

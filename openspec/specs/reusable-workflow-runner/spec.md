@@ -10,7 +10,7 @@ The runner of the job of each reusable workflow of this repository that a caller
 The reusable workflows `ansible.yml`, `image.yml`, `k8s-validate.yml`, `lint.yml`, `pr-title.yml` and `private-data.yml` SHALL declare the `string` input `runs-on`, and SHALL run their job on the runner label that the input gives.
 
 #### Scenario: A caller passes a runner label
-- **WHEN** a caller workflow passes `runs-on` to `./.github/workflows/ansible.yml`, to `./.github/workflows/image.yml` (with `targets`), to `./.github/workflows/k8s-validate.yml`, to `./.github/workflows/lint.yml`, to `./.github/workflows/private-data.yml` and, with `scopes`, to `./.github/workflows/pr-title.yml`
+- **WHEN** a caller workflow passes `runs-on` to `$/.github/workflows/ansible.yml`, to `$/.github/workflows/image.yml` (with `targets`), to `$/.github/workflows/k8s-validate.yml`, to `$/.github/workflows/lint.yml`, to `$/.github/workflows/private-data.yml` and, with `scopes`, to `$/.github/workflows/pr-title.yml`
 - **THEN** `actionlint` on that caller reports no error
 
 #### Scenario: A caller passes the name of its runner scale set
