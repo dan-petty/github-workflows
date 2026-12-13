@@ -269,7 +269,8 @@ check "tag: copier copy" copier copy --quiet --defaults --vcs-ref v1.0.0 --data 
 validate tag v1.0.0
 expect "tag: _commit" "v1.0.0" "$(yq -r '._commit' "$work/tag/.copier-answers.yml")"
 expect "tag: each caller pins the commit of the tag" \
-  "uses: dan-petty/github-workflows/.github/workflows/pr-title.yml@$first # v1.0.0
+  "uses: dan-petty/github-workflows/.github/workflows/advisories.yml@$first # v1.0.0
+uses: dan-petty/github-workflows/.github/workflows/pr-title.yml@$first # v1.0.0
 uses: dan-petty/github-workflows/.github/workflows/release.yml@$first # v1.0.0" "$(pins "$work/tag")"
 
 # Each file has one owner. The files of $kept belong to the repository after the first copy
@@ -350,7 +351,8 @@ for name in update recopy; do
   expect "$name: each file of the template is the render of v1.1.0" "" "$(owned "$dir")"
   expect "$name: _commit" "v1.1.0" "$(yq -r '._commit' "$dir/.copier-answers.yml")"
   expect "$name: each caller pins the commit of the next tag" \
-    "uses: dan-petty/github-workflows/.github/workflows/pr-title.yml@$next # v1.1.0
+    "uses: dan-petty/github-workflows/.github/workflows/advisories.yml@$next # v1.1.0
+uses: dan-petty/github-workflows/.github/workflows/pr-title.yml@$next # v1.1.0
 uses: dan-petty/github-workflows/.github/workflows/release.yml@$next # v1.1.0" "$(pins "$dir")"
 done
 
@@ -368,7 +370,7 @@ expect "scope: each caller keeps the commit of its tag" "$(pins "$work/tag")" "$
 cp -R "$work/tag" "$work/adopt"
 check "adopt: copier update with the answer" copier update --quiet --skip-answered --defaults \
   --vcs-ref=:current: --data 'release_publish_permissions={contents: write}' "$work/adopt"
-expect "adopt: the jobs of the release caller" "release publish" "$(jobs_of adopt release.yml)"
+expect "adopt: the jobs of the release caller" "release publish advisories" "$(jobs_of adopt release.yml)"
 gitq -C "$work/adopt" add --all
 gitq -C "$work/adopt" commit --quiet --allow-empty -m "the publish call"
 check "adopt: copier update to the next release" copier update --quiet --skip-answered --defaults \
@@ -590,6 +592,25 @@ expect "simple: the secrets of the release caller" \
   "$(yq -r '.jobs.release.secrets | select(tag == "!!map") | to_entries |
     map(.key + "=" + .value) | join(" ")' "$work/simple/.github/workflows/release.yml")"
 
+# The job advisories publishes the draft advisories that a release makes due. It needs the job release,
+# runs only in a run that created a release, gives the called workflow the tag of the release, passes
+# the secret of the release App by name, and grants contents: read, which the job of the called
+# workflow needs for its job token.
+# shellcheck disable=SC2016 # The expressions of GitHub Actions, not of the shell.
+expect "simple: the advisories job" \
+  '{"name":"Advisories","needs":"release","if":"${{ !cancelled() && needs.release.outputs.release_created == '\''true'\'' }}","permissions":{"contents":"read"},"with":{"tag-name":"${{ needs.release.outputs.tag_name }}"},"secrets":{"RELEASE_APP_PRIVATE_KEY":"${{ secrets.RELEASE_APP_PRIVATE_KEY }}"}}' \
+  "$(yq -o=json -I=0 '.jobs.advisories | del(.uses)' "$work/simple/.github/workflows/release.yml")"
+expect "simple: the reusable advisories workflow" \
+  "dan-petty/github-workflows/.github/workflows/advisories.yml" \
+  "$(yq -r '.jobs.advisories.uses' "$work/simple/.github/workflows/release.yml" | sed 's/@.*//')"
+expect "simple: the advisories call passes each input of the reusable workflow" \
+  "$(yq -r '[.on.workflow_call.inputs | to_entries[] | select(.value.required == true) | .key] | sort | join(" ")' \
+    "$root/.github/workflows/advisories.yml")" \
+  "$(yq -r '.jobs.advisories.with | keys | sort | join(" ")' "$work/simple/.github/workflows/release.yml")"
+expect "simple: the advisories call passes each secret of the reusable workflow" \
+  "$(yq -r '.on.workflow_call.secrets | keys | join(" ")' "$root/.github/workflows/advisories.yml")" \
+  "$(yq -r '.jobs.advisories.secrets | keys | join(" ")' "$work/simple/.github/workflows/release.yml")"
+
 # A repository that the template renders at a release tag calls the workflows of this repository
 # at that tag, so the same commit holds each workflow that a caller calls, as a reusable workflow
 # (on: workflow_call). The release caller passes each secret that the reusable release workflow
@@ -606,7 +627,7 @@ expect "the release caller passes each secret of the reusable release workflow" 
     "$work/simple/.github/workflows/release.yml")"
 # With no answer release_publish_permissions, the release caller has only the job release, and
 # .copier-answers.yml holds no key of the answer, so such a repository renders as before.
-expect "simple: the jobs of the release caller" "release" "$(jobs_of simple release.yml)"
+expect "simple: the jobs of the release caller" "release advisories" "$(jobs_of simple release.yml)"
 expect "simple: no release_publish_permissions in .copier-answers.yml" "false" \
   "$(yq -r 'has("release_publish_permissions")' "$work/simple/.copier-answers.yml")"
 
@@ -648,7 +669,7 @@ jobs:
 EOF
 validate publish
 check "publish: zizmor" zizmor --offline "$work/publish/.github/"
-expect "publish: the jobs of the release caller" "release publish" "$(jobs_of publish release.yml)"
+expect "publish: the jobs of the release caller" "release publish advisories" "$(jobs_of publish release.yml)"
 # The whole job: the call has no secret, and runs only in a run that creates a release, also when
 # the release job fails after it creates the release.
 # shellcheck disable=SC2016 # The expressions of GitHub Actions, not of the shell.
@@ -659,6 +680,13 @@ expect "publish: the publish job" \
 # it, so the render holds no ignore of the rule.
 expect "publish: no zizmor ignore of self-repository in the release caller" "0" \
   "$(grep -c 'zizmor: ignore\[self-repository\]' "$work/publish/.github/workflows/release.yml" || true)"
+# With a job publish, the job advisories also needs it and runs only when it succeeded: a release can
+# stay a draft until the publish workflow publishes it, and an advisory must not become public before
+# its release.
+# shellcheck disable=SC2016 # The expressions of GitHub Actions, not of the shell.
+expect "publish: the advisories job" \
+  '{"name":"Advisories","needs":["release","publish"],"if":"${{ !cancelled() && needs.release.outputs.release_created == '\''true'\'' && needs.publish.result == '\''success'\'' }}","permissions":{"contents":"read"},"with":{"tag-name":"${{ needs.release.outputs.tag_name }}"},"secrets":{"RELEASE_APP_PRIVATE_KEY":"${{ secrets.RELEASE_APP_PRIVATE_KEY }}"}}' \
+  "$(yq -o=json -I=0 '.jobs.advisories | del(.uses)' "$work/publish/.github/workflows/release.yml")"
 expect "publish: the release job gets no permission" "{}" \
   "$(yq -o=json -I=0 '.jobs.release.permissions' "$work/publish/.github/workflows/release.yml")"
 expect "publish: the permissions in .copier-answers.yml" \

@@ -18,14 +18,14 @@ each of these values ("Private-data guard").
 
 | Path | Content |
 | --- | --- |
-| `.github/workflows/` | The reusable workflows `ansible.yml`, `changes.yml`, `ghcr-retention.yml`, `image.yml`, `k8s-validate.yml`, `lint.yml`, `opentofu.yml`, `pr-title.yml`, `private-data.yml` and `release.yml`, CI (`ci.yml`), and the callers of this repository: the image check (`image-caller.yml`), the title check (`pr-title-caller.yml`) and the releases (`release-caller.yml`). |
-| `scripts/` | The scripts that the reusable workflows `image.yml` (`image-check.sh`), `k8s-validate.yml` (`k8s-validate.sh` and `run-checks.sh`), `opentofu.yml` (`opentofu-check.sh`) and `private-data.yml` (`private-data-scan.sh`) run. |
+| `.github/workflows/` | The reusable workflows `advisories.yml`, `ansible.yml`, `changes.yml`, `ghcr-retention.yml`, `image.yml`, `k8s-validate.yml`, `lint.yml`, `opentofu.yml`, `pr-title.yml`, `private-data.yml` and `release.yml`, CI (`ci.yml`), and the callers of this repository: the image check (`image-caller.yml`), the title check (`pr-title-caller.yml`) and the releases (`release-caller.yml`). |
+| `scripts/` | The scripts that the reusable workflows `advisories.yml` (`publish-advisories.sh`), `image.yml` (`image-check.sh`), `k8s-validate.yml` (`k8s-validate.sh` and `run-checks.sh`), `opentofu.yml` (`opentofu-check.sh`) and `private-data.yml` (`private-data-scan.sh`) run. |
 | `.kube-linter.yaml` | The shared kube-linter config of `k8s-validate.yml`. |
 | `.gitleaks.toml` | The shared rules of the private-data guard ("Private-data guard"). |
 | `.pre-commit-hooks.yaml` | The pre-commit hook of the private-data guard ("Pre-commit hooks"). |
 | `renovate/` | The shared Renovate presets (`base.json`, `k8s.json`) that other repositories extend ([renovate/README.md](renovate/README.md)). |
 | `copier.yml`, `templates/` | The Copier template of a new repository (`templates/repository/`) and the schema of its settings baseline ([templates/README.md](templates/README.md)). |
-| `tests/` | The test of each script, of the steps and the output of `changes.yml` and of the template. `tests/fixtures/` holds the Kustomize root, the Helm chart and the repository checks that CI gives to `k8s-validate.yml`, the Ansible collection that CI gives to `ansible.yml`, the OpenTofu module that CI gives to `opentofu.yml`, and the two image targets that `image-caller.yml` gives to `image.yml`. |
+| `tests/` | The test of each script, of the steps and the output of `changes.yml` and of the template. `tests/fixtures/` holds the lists of draft advisories of `tests/test-publish-advisories.sh`, the Kustomize root, the Helm chart and the repository checks that CI gives to `k8s-validate.yml`, the Ansible collection that CI gives to `ansible.yml`, the OpenTofu module that CI gives to `opentofu.yml`, and the two image targets that `image-caller.yml` gives to `image.yml`. |
 | `openspec/` | The specs of the workflows and of the template, and the archived changes. |
 
 ## Pin a release
@@ -745,6 +745,55 @@ can create the release, so the job checks out `ref: ${{ needs.release.outputs.sh
 commit of the run. The caller that the repository template renders can call a publish workflow of the
 repository this way ([templates/README.md](templates/README.md#publish-workflow)).
 
+### `advisories.yml`
+
+`.github/workflows/advisories.yml` (`on: workflow_call`) publishes the draft repository security
+advisories that a release makes due. `GITHUB_TOKEN` has no permission for repository advisories, so
+the job mints a token of the release App with the one permission `repository_advisories: write`
+(the input `permission-repository-advisories` of `actions/create-github-app-token`, which the action
+forwards). The job runs in the environment `release` of the caller, as `release.yml` does, and its
+job token has `contents: read` only, to list the tags. A person sets "Repository security advisories:
+Read and write" on the release App and approves it on the installation, because GitHub has no REST
+endpoint for this. Until then the step after the mint writes an `::error::` that names this step, and
+the job fails.
+
+The job lists the draft advisories and the tags, and `scripts/publish-advisories.sh` selects the due
+drafts. A draft is due when each `vulnerabilities[].patched_versions` names one version (an optional
+leading `v` is removed) at or below the released version in the order of `sort -V`. An empty value, a
+range and a list are not due. A due draft with no severity, no description or no package is skipped.
+When a due version has no release tag, such as when release-please raised the version, the request
+also sets `patched_versions` to the released version. Then the script sends one `PATCH` with
+`state=published` for each due draft. When GitHub refuses a request, such as with HTTP 422 for a draft
+whose temporary private fork has an open pull request, the script keeps the message, goes on with the
+next draft and fails at the end. The log and the step summary of a public repository are public, so
+they name only the advisories that the job published. For the other drafts they give the count and a
+reason code: `later-version`, `not-a-version`, `missing-severity`, `missing-description`,
+`missing-package`, `publish-refused` or `publish-failed`.
+
+```yaml
+jobs:
+  advisories:
+    name: Advisories
+    needs: release
+    if: ${{ !cancelled() && needs.release.outputs.release_created == 'true' }}
+    uses: dan-petty/github-workflows/.github/workflows/advisories.yml@<sha> # vX.Y.Z
+    permissions:
+      contents: read
+    with:
+      tag-name: ${{ needs.release.outputs.tag_name }}
+    secrets:
+      RELEASE_APP_PRIVATE_KEY: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+```
+
+The caller grants `contents: read`, because a called workflow cannot raise the permissions of its
+caller. The release caller of the repository template renders this job. The job runs after the job
+`release`, and after the job `publish` when the caller has one and only when it succeeded, so that
+no advisory becomes public before its release ([templates/README.md](templates/README.md)).
+
+| Input | Content |
+| --- | --- |
+| `tag-name` | The tag of the release that the run created, such as `v1.2.3`. Required. |
+
 ### `lint.yml`
 
 `.github/workflows/lint.yml` (`on: workflow_call`) checks the workflows, the shell scripts, the
@@ -926,7 +975,7 @@ To run a job locally, run its command from the repository root in the devtools i
 | Container input | `tests/test-container-input.sh` (in the job Changes output) |
 | GHCR retention input | `tests/test-ghcr-retention.sh` (in the job Changes output) |
 | Workflows / Lint | `actionlint`, `git ls-files -z '*.sh' \| xargs -0 -r shellcheck`, `zizmor --offline .github/` and `git ls-files -z '*.yaml' '*.yml' \| xargs -0 -r yamllint --strict`. The Renovate validator runs only in CI, as the action of `lint.yml`. |
-| Repository template | `tests/test-repository-template.sh` ([templates/README.md](templates/README.md#test)) and `tests/test-release-hold.sh` |
+| Repository template | `tests/test-repository-template.sh` ([templates/README.md](templates/README.md#test)), `tests/test-release-hold.sh` and `tests/test-publish-advisories.sh` |
 
 ## Private-data guard
 

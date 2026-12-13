@@ -26,3 +26,18 @@ jobs:
     # that environment. The caller passes no other secret: no `secrets: inherit`.
     secrets:
       RELEASE_APP_PRIVATE_KEY: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+
+  # The release makes the draft repository advisories due whose patched version it contains. The job
+  # publishes them after the release job (.github/workflows/advisories.yml). The job token reads the
+  # tags only; the job gets a token of the release App for the advisories.
+  advisories:
+    name: Advisories
+    needs: release
+    if: ${{ !cancelled() && needs.release.outputs.release_created == 'true' }}
+    uses: $/.github/workflows/advisories.yml
+    permissions:
+      contents: read
+    with:
+      tag-name: ${{ needs.release.outputs.tag_name }}
+    secrets:
+      RELEASE_APP_PRIVATE_KEY: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}

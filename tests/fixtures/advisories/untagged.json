@@ -1,0 +1,21 @@
+[
+  {
+    "ghsa_id": "GHSA-aaaa-aaaa-aaa2",
+    "cve_id": null,
+    "state": "draft",
+    "summary": "Example advisory aaa2",
+    "description": "A second flaw in the example package.",
+    "severity": "critical",
+    "vulnerabilities": [
+      {
+        "package": {
+          "ecosystem": "pip",
+          "name": "example-package"
+        },
+        "vulnerable_version_range": "< 1.3.9",
+        "patched_versions": "1.3.9",
+        "vulnerable_functions": null
+      }
+    ]
+  }
+]

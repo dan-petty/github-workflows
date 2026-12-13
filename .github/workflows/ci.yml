@@ -70,11 +70,13 @@ jobs:
           - tests/test-opentofu-check.sh
         template:
           - *tools
+          - .github/workflows/advisories.yml
           - .github/workflows/pr-title.yml
           - .github/workflows/release.yml
           - .yamllint.yaml
           - copier.yml
           - renovate/**
+          - scripts/publish-advisories.sh
           - templates/**
           - tests/test-renovate-presets.sh
           - tests/test-repository-template.sh
@@ -84,6 +86,8 @@ jobs:
           - .github/workflows/image.yml
           - scripts/image-check.sh
           - tests/test-image-check.sh
+          - tests/test-publish-advisories.sh
+          - tests/fixtures/advisories/**
         private-data:
           - *tools
           - .gitleaks.toml
@@ -435,6 +439,12 @@ jobs:
       - name: Test the auto-merge step of the release workflow
         timeout-minutes: 2
         run: tests/test-release-hold.sh
+
+      # The test runs scripts/publish-advisories.sh on saved lists of draft advisories, with a stub gh on
+      # PATH for the requests (tests/test-publish-advisories.sh).
+      - name: Test the selection of the due advisories
+        timeout-minutes: 2
+        run: tests/test-publish-advisories.sh
 
       # Check the rules and relations of the shared Renovate presets renovate/base.json and
       # renovate/k8s.json (#196).
