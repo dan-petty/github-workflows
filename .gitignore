@@ -1,2 +1,4 @@
 # The folders of tofu init in the fixtures.
 .terraform/
+# The data folder that a command of devops-cli writes into a checkout.
+.data/

@@ -6,8 +6,9 @@
 # extends it ([extend] path). When the environment variable PRIVATE_DOMAINS is set, the script adds
 # the rule private-domain at run time, so no file holds a real domain.
 # tests/test-private-data-scan.sh holds a case for each rule and each allowlist entry of a rule. The
-# path allowlists below skip only tool output, the checkout of the guard, and the source code files
-# that the rule local-network-name-code scans in place of the rule local-network-name.
+# path allowlists below skip only tool output, the checkout of the guard, the data folder of
+# devops-cli, and the source code files that the rule local-network-name-code scans in place of the
+# rule local-network-name.
 #
 # The default rules of gitleaks find the known secret formats. The rules below find private data.
 # A rule takes the value in its group 1, and an allowlist of the rule compares that value. The
@@ -20,6 +21,11 @@ useDefault = true
 description = """The folder into which the job of private-data.yml checks out the guard itself, at the \
 root of the repository. The default allowlist of gitleaks skips .git and this file."""
 paths = ['''^\.workflow-source/''']
+
+[[allowlists]]
+description = """The data folder .data/ of devops-cli, at the root of a repository, which .gitignore lists. \
+A command of devops-cli writes cache files there, and gitleaks does not read .gitignore."""
+paths = ['''^\.data/''']
 
 [[rules]]
 id = "private-ipv4"
