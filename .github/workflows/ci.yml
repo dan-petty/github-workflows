@@ -145,6 +145,10 @@ jobs:
         timeout-minutes: 2
         run: tests/test-container-input.sh
 
+      - name: Test the inputs of the GHCR retention workflow
+        timeout-minutes: 2
+        run: tests/test-ghcr-retention.sh
+
       - name: Compare the output of the calls with the event
         timeout-minutes: 2
         env:

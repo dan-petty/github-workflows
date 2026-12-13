@@ -1,0 +1,113 @@
+name: GHCR retention
+
+# The retention of the container packages of a repository in GitHub Container Registry, as a reusable
+# workflow. It runs dataaxiom/ghcr-cleanup-action with the token of the caller. A called workflow gets
+# the github.repository of its caller, so the action changes only the packages that the token of the
+# caller can reach. Another repository calls the workflow at the commit <sha> of a release tag of this
+# repository, with the tag in a comment, and Renovate updates both (README.md, "Pin a release"):
+#
+#   on:
+#     schedule:
+#       - cron: "17 3 * * *"
+#     workflow_dispatch:
+#   permissions: {}
+#   jobs:
+#     retention:
+#       name: GHCR retention
+#       uses: dan-petty/github-workflows/.github/workflows/ghcr-retention.yml@<sha> # vX.Y.Z
+#       permissions:
+#         packages: write
+#       with:
+#         packages: example-app,example-app/devcontainer
+#         delete-untagged: true
+#         delete-tags: sha256-*
+#         exclude-tags: v*,latest,buildcache
+#         older-than: 30 days
+#         dry-run: true
+#
+# The calling job must grant packages: write. A called workflow cannot raise the permissions of its
+# caller, so a call with no grant fails at startup. Each input goes to the action input of the same
+# name; README.md, "ghcr-retention.yml" lists them. The input dry-run lists the versions that the
+# action would delete and deletes none, so a caller starts with dry-run: true and reads the log.
+#
+# The job runs on the runner label of the input runs-on, so a caller can select its own runner. Empty
+# selects the GitHub-hosted runner ubuntu-26.04 (README.md, "Call the reusable workflows").
+on:
+  workflow_call:
+    inputs:
+      packages:
+        description: >-
+          The packages to clean, as a comma-separated list of package names in the registry of the
+          owner of the caller. A package that a container image builds has the name of the image
+          path after the owner, such as example-app/devcontainer.
+        type: string
+        required: true
+      delete-untagged:
+        description: >-
+          Delete each untagged image. The action reads false as a set value, so it then deletes no
+          untagged image.
+        type: boolean
+        default: false
+      delete-tags:
+        description: >-
+          The tags to delete, as a comma-separated list. A tag can use the wildcard *. Empty selects
+          no tag.
+        type: string
+        default: ""
+      older-than:
+        description: >-
+          Process only the versions that are older than this value, in the format of the action,
+          such as 30 days. Empty selects each age.
+        type: string
+        default: ""
+      exclude-tags:
+        description: >-
+          The tags to keep, as a comma-separated list. A tag can use the wildcard *. An image with
+          such a tag is never deleted.
+        type: string
+        default: ""
+      delete-orphaned-images:
+        description: >-
+          Delete each orphaned image, such as an attestation whose parent image does not exist.
+        type: boolean
+        default: false
+      delete-ghost-images:
+        description: >-
+          Delete each multi-architecture image whose platform images are all missing.
+        type: boolean
+        default: false
+      dry-run:
+        description: >-
+          Write what the action would delete to the log, and delete nothing.
+        type: boolean
+        default: false
+      runs-on:
+        description: >-
+          The runner label of the job, such as the name of a runner scale set of the caller. Empty
+          selects the GitHub-hosted runner ubuntu-26.04.
+        type: string
+        default: ""
+
+permissions: {}
+
+jobs:
+  retention:
+    name: GHCR retention
+    runs-on: ${{ inputs.runs-on || 'ubuntu-26.04' }}
+    timeout-minutes: 15
+    permissions:
+      packages: write # Delete the package versions of the caller.
+
+    steps:
+      - name: Delete the package versions that the inputs select
+        uses: dataaxiom/ghcr-cleanup-action@ac45a8c04b1eb4b27974ca79a0a74f344c93664b # v1.3.0
+        with:
+          token: ${{ github.token }}
+          packages: ${{ inputs.packages }}
+          delete-untagged: ${{ inputs.delete-untagged }}
+          delete-tags: ${{ inputs.delete-tags }}
+          older-than: ${{ inputs.older-than }}
+          exclude-tags: ${{ inputs.exclude-tags }}
+          delete-orphaned-images: ${{ inputs.delete-orphaned-images }}
+          delete-ghost-images: ${{ inputs.delete-ghost-images }}
+          dry-run: ${{ inputs.dry-run }}
