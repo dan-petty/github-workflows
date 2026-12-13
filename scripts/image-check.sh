@@ -141,6 +141,7 @@ scan_one() {
   if [ -f "$trivy_ignore_file" ]; then
     ignore=(--ignorefile "/work/$trivy_ignore_file")
   fi
+  echo "image-check: scan $target with --exit-code $exit_code"
   trivy image --skip-db-update --image-src docker --severity HIGH,CRITICAL --exit-code "$exit_code" \
     --format sarif --output "/out/$target.sarif" ${ignore[@]+"${ignore[@]}"} "$tag" || code=$?
   if [ -s "$state_dir/sarif/$target.sarif" ]; then

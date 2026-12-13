@@ -181,6 +181,13 @@ export TARGETS=$'alpha\nbeta-app' REPORT_ONLY_TARGETS=alpha FAKE_TRIVY_FAIL='alp
 run_step tags
 run_step scan
 expect_ok "scan: a failed gate scan does not fail the step"
+# The job log, not only the docker log, shows the exit code of each scan.
+if grep -qF "image-check: scan alpha with --exit-code 0" "$work/out" &&
+  grep -qF "image-check: scan beta-app with --exit-code 1" "$work/out"; then
+  pass "scan: the job log shows the exit code of each target"
+else
+  fail "scan: the job log shows the exit code of each target"
+fi
 for target in alpha beta-app; do
   id="$(jq -r '.runs[0].automationDetails.id' "$caller/.image-check/sarif/$target.sarif" 2>/dev/null || true)"
   if [ "$id" = "trivy-image-$target/" ]; then
