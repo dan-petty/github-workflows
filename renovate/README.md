@@ -37,7 +37,7 @@ lower bound in `tf/modules` or `tf/examples` is above the pin of `tf/github/dan-
 `base.json` started from the rules of the devops-cli preset `.github/renovate/base.json` at
 devops-cli commit `4ff4b7c5d`.
 
-The title check allows a summary of at most 60 characters (README.md, "Releases"), so `base.json`
+The title check allows a first line of at most 72 characters (README.md, "Releases"). With the prefix `chore(deps): `, that leaves a summary of about 60 characters, so `base.json`
 shortens a long name in the title. An action and a devcontainer feature lose the leading part of
 their reference. A container image with a registry host is named by the last two parts of its
 reference: `ghcr.io/example/app/service` is `app/service`. A digest update of such an image leaves
