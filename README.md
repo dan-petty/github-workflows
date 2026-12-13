@@ -18,7 +18,7 @@ each of these values ("Private-data guard").
 
 | Path | Content |
 | --- | --- |
-| `.github/workflows/` | The reusable workflows `ansible.yml`, `changes.yml`, `k8s-validate.yml`, `lint.yml`, `opentofu.yml`, `pr-title.yml`, `private-data.yml` and `release.yml`, CI (`ci.yml`), and the callers of this repository: the title check (`pr-title-caller.yml`) and the releases (`release-caller.yml`). |
+| `.github/workflows/` | The reusable workflows `ansible.yml`, `changes.yml`, `ghcr-retention.yml`, `k8s-validate.yml`, `lint.yml`, `opentofu.yml`, `pr-title.yml`, `private-data.yml` and `release.yml`, CI (`ci.yml`), and the callers of this repository: the title check (`pr-title-caller.yml`) and the releases (`release-caller.yml`). |
 | `scripts/` | The scripts that the reusable workflows `k8s-validate.yml` (`k8s-validate.sh` and `run-checks.sh`), `opentofu.yml` (`opentofu-check.sh`) and `private-data.yml` (`private-data-scan.sh`) run. |
 | `.kube-linter.yaml` | The shared kube-linter config of `k8s-validate.yml`. |
 | `.gitleaks.toml` | The shared rules of the private-data guard ("Private-data guard"). |
@@ -122,7 +122,7 @@ holds the tools. So a caller gets the actions and the tool versions of its tag, 
 A container job needs a Linux runner with Docker, or the container hooks of the runner scale set,
 and a pull from `ghcr.io`.
 
-This repository calls each workflow of its own commit, so its checks test them:
+This repository calls each workflow of its own commit, except `ghcr-retention.yml`, so its checks test them:
 `ci.yml` calls `k8s-validate.yml` with the fixtures of `tests/fixtures/`, calls `private-data.yml`,
 calls `changes.yml`, calls `lint.yml`, calls `ansible.yml` with the fixture of `tests/fixtures/ansible/` and calls
 `opentofu.yml` with the fixture of `tests/fixtures/opentofu/`,
@@ -131,7 +131,7 @@ workflow `lint.yml` runs [zizmor](https://docs.zizmor.sh/) over the workflows: e
 pin to a commit SHA, no job gets more permissions than it needs and no call passes
 `secrets: inherit`. `.github/zizmor.yml` holds its settings.
 
-`ansible.yml`, `changes.yml`, `k8s-validate.yml`, `lint.yml`, `opentofu.yml`, `pr-title.yml` and `private-data.yml` take the input
+`ansible.yml`, `changes.yml`, `ghcr-retention.yml`, `k8s-validate.yml`, `lint.yml`, `opentofu.yml`, `pr-title.yml` and `private-data.yml` take the input
 `runs-on`, the runner label of the called job.
 Empty, the default, selects the GitHub-hosted runner `ubuntu-26.04`. A `workflow_call` input is a
 boolean, a number or a string, so the input names one label, such as the name of a runner scale set.
@@ -247,6 +247,62 @@ This repository calls the workflow in the job `changes` of `ci.yml`, with the fi
 jobs. The job `changes-output` compares the output of two calls on a fixture filter with the result
 that the event must give (`tests/test-changes-output.sh`): the filter `everything` matches each file,
 and the filter `nothing` needs a file that matches its two patterns, so it matches none.
+
+### `ghcr-retention.yml`
+
+`.github/workflows/ghcr-retention.yml` (`on: workflow_call`) deletes old versions of the container
+packages of the caller in GitHub Container Registry. Its one job, `GHCR retention`, runs
+[dataaxiom/ghcr-cleanup-action](https://github.com/dataaxiom/ghcr-cleanup-action) (BSD-3-Clause), which
+Renovate keeps at a commit SHA with the version in a comment. The job does not run in the devtools image,
+because the action runs on Node.js. It uses the token of the caller (`github.token`). A called workflow
+gets the `github.repository` of its caller, so the action changes only the packages of the caller.
+
+The calling job must grant `packages: write`. A called workflow cannot raise the permissions of its
+caller, so a call with no grant fails at startup. The package must give write access to the
+repository of the caller (the setting of the package, "Manage Actions access").
+
+```yaml
+on:
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  retention:
+    name: GHCR retention
+    uses: dan-petty/github-workflows/.github/workflows/ghcr-retention.yml@<sha> # vX.Y.Z
+    permissions:
+      packages: write
+    with:
+      packages: example-app,example-app/devcontainer
+      delete-untagged: true
+      delete-tags: sha256-*
+      exclude-tags: v*,latest,buildcache
+      older-than: 30 days
+      dry-run: true
+```
+
+Each input goes to the action input of the same name. The action reads a boolean `false` as a set
+value, so `delete-untagged: false` makes the action delete no untagged image.
+
+| Input | Content |
+| --- | --- |
+| `packages` | Required. The packages to clean, as a comma-separated list of names. |
+| `delete-untagged` | `false` by default. `true` deletes each untagged image. |
+| `delete-tags` | Empty by default. The tags to delete, as a comma-separated list. A tag can use the wildcard `*`. |
+| `older-than` | Empty by default. The age that a version must pass to be a candidate, such as `30 days`. |
+| `exclude-tags` | Empty by default. The tags to keep, as a comma-separated list. A tag can use the wildcard `*`. |
+| `delete-orphaned-images` | `false` by default. `true` deletes each image whose parent image does not exist, such as an attestation. |
+| `delete-ghost-images` | `false` by default. `true` deletes each multi-architecture image whose platform images are all missing. |
+| `dry-run` | `false` by default. `true` writes what the action would delete to the log, and deletes nothing. |
+| `runs-on` | The runner label of the job. Empty selects `ubuntu-26.04` ("Call the reusable workflows"). |
+
+Start with `dry-run: true` and read the log: it must list no tag that the caller keeps, such as `v*`,
+`latest` and `buildcache`. Then remove the input. `tests/test-ghcr-retention.sh` checks the inputs, the pin
+and the map of each input to the action input. This repository calls the workflow in no job of `ci.yml`,
+because a call deletes package versions of this repository.
 
 ### `k8s-validate.yml`
 
@@ -786,6 +842,7 @@ To run a job locally, run its command from the repository root in the devtools i
 | kube-linter config | `tests/test-kube-linter-config.sh` |
 | K8s script | `tests/test-k8s-validate.sh` and `tests/test-k8s-validate-trivy.sh` |
 | Container input | `tests/test-container-input.sh` (in the job Changes output) |
+| GHCR retention input | `tests/test-ghcr-retention.sh` (in the job Changes output) |
 | Workflows / Lint | `actionlint`, `git ls-files -z '*.sh' \| xargs -0 -r shellcheck`, `zizmor --offline .github/` and `git ls-files -z '*.yaml' '*.yml' \| xargs -0 -r yamllint --strict`. The Renovate validator runs only in CI, as the action of `lint.yml`. |
 | Repository template | `tests/test-repository-template.sh` ([templates/README.md](templates/README.md#test)) and `tests/test-release-hold.sh` |
 
