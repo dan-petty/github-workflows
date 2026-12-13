@@ -883,7 +883,9 @@ allowlist admits the k3s default cluster CIDR `10.42.0.0/16` and Service CIDR `1
 block of each private range (such as `10.0.0.0/8`), the Kubernetes cluster domain, the pseudo-devices
 such as `/dev/null`, and the Bash socket names `/dev/tcp` and `/dev/udp` with an optional
 `/host/port`, which open a TCP or UDP socket and name no hardware. `tests/test-private-data-scan.sh`
-holds a case for each rule.
+holds a case for each rule. The shared rules also skip two folders at the root of the scan:
+`.workflow-source`, and `.data`, which holds the cache of devops-cli and which `.gitignore` lists,
+because gitleaks does not read `.gitignore`.
 This repository holds the one copy of the script, the rules and their test. Another repository runs
 them with the workflow `private-data.yml` ("private-data.yml") and with the pre-commit hook
 `private-data-guard` ("Pre-commit hooks"), and `ci.yml` calls the same workflow.

@@ -210,5 +210,16 @@ caller_file caller-missing-config file.txt "url: https://example.com"
 expect_caller 2 caller-missing-config rules.toml
 expect_log caller-missing-config "GITLEAKS_CONFIG names no file: rules.toml"
 
+# The data folder of devops-cli: a command of devops-cli run in a checkout writes .data/ at its root,
+# and gitleaks reads the file of a folder that .gitignore lists. The guard skips .data/ at the root
+# and scans the same value in each other folder.
+caller_file data-folder .data/cache/llm/example.json "server: $(ip 10 1 2 3)"
+caller_file data-folder .data/roadmap/example.json "token: ghp_$(printf 'a1B2c3D4e5F6%.0s' 1 2 3)"
+expect_caller 0 data-folder ""
+caller_file data-folder-control cache/llm/example.json "server: $(ip 10 1 2 3)"
+expect_caller 1 data-folder-control ""
+caller_file data-folder-nested src/.data/example.json "server: $(ip 10 1 2 3)"
+expect_caller 1 data-folder-nested ""
+
 echo "$((cases - failures)) of $cases cases passed"
 [ "$failures" -eq 0 ]
