@@ -18,7 +18,7 @@ each of these values ("Private-data guard").
 
 | Path | Content |
 | --- | --- |
-| `.github/workflows/` | The reusable workflows `advisories.yml`, `ansible.yml`, `changes.yml`, `ghcr-retention.yml`, `image.yml`, `k8s-validate.yml`, `lint.yml`, `opentofu.yml`, `pr-title.yml`, `private-data.yml` and `release.yml`, CI (`ci.yml`), and the callers of this repository: the image check (`image-caller.yml`), the title check (`pr-title-caller.yml`) and the releases (`release-caller.yml`). |
+| `.github/workflows/` | The reusable workflows `advisories.yml`, `ansible.yml`, `changes.yml`, `ghcr-retention.yml`, `image.yml`, `k8s-validate.yml`, `lint.yml`, `opentofu.yml`, `pr-title.yml`, `private-data.yml`, `python-dist.yml` and `release.yml`, CI (`ci.yml`), and the callers of this repository: the image check (`image-caller.yml`), the title check (`pr-title-caller.yml`) and the releases (`release-caller.yml`). |
 | `scripts/` | The scripts that the reusable workflows `advisories.yml` (`publish-advisories.sh`), `image.yml` (`image-check.sh`), `k8s-validate.yml` (`k8s-validate.sh` and `run-checks.sh`), `opentofu.yml` (`opentofu-check.sh`) and `private-data.yml` (`private-data-scan.sh`) run. |
 | `.kube-linter.yaml` | The shared kube-linter config of `k8s-validate.yml`. |
 | `.gitleaks.toml` | The shared rules of the private-data guard ("Private-data guard"). |
@@ -122,7 +122,7 @@ holds the tools. So a caller gets the actions and the tool versions of its tag, 
 A container job needs a Linux runner with Docker, or the container hooks of the runner scale set,
 and a pull from `ghcr.io`.
 
-This repository calls each workflow of its own commit, except `ghcr-retention.yml`, so its checks test them:
+This repository calls each workflow of its own commit, except `ghcr-retention.yml` and `python-dist.yml`, so its checks test them:
 `ci.yml` calls `k8s-validate.yml` with the fixtures of `tests/fixtures/`, calls `private-data.yml`,
 calls `changes.yml`, calls `lint.yml`, calls `ansible.yml` with the fixture of `tests/fixtures/ansible/` and calls
 `opentofu.yml` with the fixture of `tests/fixtures/opentofu/`,
@@ -132,7 +132,7 @@ workflow `lint.yml` runs [zizmor](https://docs.zizmor.sh/) over the workflows: e
 pin to a commit SHA, no job gets more permissions than it needs and no call passes
 `secrets: inherit`. `.github/zizmor.yml` holds its settings.
 
-`ansible.yml`, `changes.yml`, `ghcr-retention.yml`, `image.yml`, `k8s-validate.yml`, `lint.yml`, `opentofu.yml`, `pr-title.yml` and `private-data.yml` take the input
+`ansible.yml`, `changes.yml`, `ghcr-retention.yml`, `image.yml`, `k8s-validate.yml`, `lint.yml`, `opentofu.yml`, `pr-title.yml`, `private-data.yml` and `python-dist.yml` take the input
 `runs-on`, the runner label of the called job.
 Empty, the default, selects the GitHub-hosted runner `ubuntu-26.04`. A `workflow_call` input is a
 boolean, a number or a string, so the input names one label, such as the name of a runner scale set.
@@ -685,6 +685,63 @@ gitleaks config file of the caller, such as its `.gitleaks.toml`. gitleaks still
 | --- | --- |
 | `PRIVATE_DOMAINS` | Optional. The private domains of the caller, one on each line. A line that is not a domain name fails the job. |
 
+### `python-dist.yml`
+
+`.github/workflows/python-dist.yml` (`on: workflow_call`) builds the wheel and the sdist of a Python
+project and puts them on a release. Its one job, `Python distribution`, runs in the devtools image
+and does these steps in this order:
+
+1. `actions/checkout` of the input `ref`, with `persist-credentials: false`.
+2. `uv build --python "$PYTHON_VERSION"` with `UV_PYTHON_DOWNLOADS=never`. uv uses the Python of the
+   image and downloads no interpreter.
+3. `sha256sum` of the wheel and the sdist into `dist/SHA256SUMS.txt`.
+4. [actions/attest](https://github.com/actions/attest) of the wheel and the sdist. The step has no
+   predicate input, so the action writes the SLSA build provenance. A user checks a file with
+   `gh attestation verify <file> --repo <owner>/<repo>`.
+5. `gh release upload --clobber` of the wheel, the sdist and `SHA256SUMS.txt` to the release of the
+   input `tag`. When the input `publish` is `true`, the same step then runs `gh release edit
+   --draft=false`, so the release is published only after the upload passes.
+
+The workflow has no `setup-*` action and no install step: uv, Python 3.14 and 3.15, and gh come
+from the image. The input `python-version` must name a Python of the image.
+
+The calling job must grant `contents: write`, `id-token: write` and `attestations: write`. A called
+workflow cannot raise the permissions of its caller, so a call with no grant fails at startup. The
+release of the input `tag` must exist, as a draft or as a published release.
+
+```yaml
+on:
+  release:
+    types: [created]
+
+permissions: {}
+
+jobs:
+  dist:
+    name: Python distribution
+    uses: dan-petty/github-workflows/.github/workflows/python-dist.yml@<sha> # vX.Y.Z
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    with:
+      ref: ${{ github.sha }}
+      tag: ${{ github.event.release.tag_name }}
+      publish: true
+```
+
+| Input | Content |
+| --- | --- |
+| `ref` | Required. The commit, tag or branch to build. |
+| `tag` | Required. The tag of the release that gets the files. |
+| `python-version` | `3.14` by default. The Python of the build. The image holds `3.14` and `3.15`. |
+| `publish` | `false` by default. `true` publishes the release after the upload. |
+| `runs-on` | The runner label of the job. Empty selects `ubuntu-26.04` ("Call the reusable workflows"). |
+
+`tests/test-python-dist.sh` checks the inputs, the permissions, the image, the order of the steps,
+the gate of the publish step and the pins. This repository calls the workflow in no job of `ci.yml`,
+because it holds no Python project and a call changes a release.
+
 ### `release.yml`
 
 `.github/workflows/release.yml` (`on: workflow_call`) runs release-please with the token of the
@@ -928,7 +985,7 @@ tells the questions, the files, the owner of each file and the settings baseline
 The workflows run in the devtools image, `ghcr.io/dan-petty/devtools`, which holds each tool of the
 checks: actionlint, gitleaks, helm, helm-unittest, kube-linter, kubeconform, kustomize, OpenTofu,
 promtool, shellcheck, tflint, trivy, yq, zizmor, jq, yamllint, uv, Node, ansible-core, ansible-lint,
-pre-commit, Copier, git and make. Each job names the image with `container: image:` as a tag with its
+pre-commit, Copier, gh, git and make. Each job names the image with `container: image:` as a tag with its
 digest, and the job calls the tools from `PATH`. Renovate updates the image of a reusable workflow with
 the prefix `fix(deps)`, so a caller gets new tools with the next release of this repository
 ("Releases"). This repository holds no `mise.toml`, `mise.lock`, `pyproject.toml`, `uv.lock`,
@@ -974,6 +1031,7 @@ To run a job locally, run its command from the repository root in the devtools i
 | Image script | `tests/test-image-check.sh` |
 | Container input | `tests/test-container-input.sh` (in the job Changes output) |
 | GHCR retention input | `tests/test-ghcr-retention.sh` (in the job Changes output) |
+| Python distribution | `tests/test-python-dist.sh` (in the job Changes output) |
 | Workflows / Lint | `actionlint`, `git ls-files -z '*.sh' \| xargs -0 -r shellcheck`, `zizmor --offline .github/` and `git ls-files -z '*.yaml' '*.yml' \| xargs -0 -r yamllint --strict`. The Renovate validator runs only in CI, as the action of `lint.yml`. |
 | Repository template | `tests/test-repository-template.sh` ([templates/README.md](templates/README.md#test)), `tests/test-release-hold.sh` and `tests/test-publish-advisories.sh` |
 
