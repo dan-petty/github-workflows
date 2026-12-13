@@ -161,6 +161,34 @@ The cancelled check run stays on the head commit, and Renovate then does not mer
 With no group, each event of a pull request gets a complete run, and each run reads the current
 title from the API.
 
+A CI workflow that runs on pull requests and on pushes to `main` sets its own `concurrency`
+block: a reusable workflow cannot give it, because the block belongs to the workflow of the
+caller. `ci.yml` of this repository uses this form, and each CI workflow of a repository uses it too:
+
+```yaml
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+```
+
+A new run of a pull request cancels the older run of the same pull request, because both runs
+have the group of the pull request number. A push run gets its own group, because `github.run_id`
+is unique to each run, so a newer push does not cancel an older run and each push run completes.
+A push run must complete: a later push run can skip the checks that an earlier run did not finish.
+A manual run has no pull request, so it also gets its own group.
+Do not use one group for each ref with `cancel-in-progress: true`: a newer push to `main` then
+cancels the run of the older push.
+
+A workflow whose tag, scheduled or manual runs change one resource of a ref needs another group.
+An example is `image.yml` of dan-petty/devtools, which publishes an image. This workflow sets
+one group for the ref and never cancels a running publish:
+
+```yaml
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+```
+
 ### `changes.yml`
 
 `.github/workflows/changes.yml` (`on: workflow_call`) is the path filter of a repository. Its job
