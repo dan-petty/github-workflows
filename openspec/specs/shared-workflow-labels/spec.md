@@ -14,7 +14,7 @@ The reusable workflow `labels.yml` SHALL have the trigger `on: workflow_call` wi
 - **THEN** both commands exit 0 and report no finding for `.github/workflows/labels.yml`
 
 ### Requirement: This repository calls the workflow
-This repository SHALL hold `.github/workflows/labels-caller.yml` that calls `./.github/workflows/labels.yml` on a push to `main` that changes `.github/labels.yml`, `.github/workflows/labels-caller.yml` or `.github/workflows/labels.yml`, and on `workflow_dispatch`. The caller SHALL set `permissions: {}` at the top level and grant `contents: read` and `issues: write` on the calling job. `.github/zizmor.yml` SHALL list `labels-caller.yml` in the `self-repository` ignore list.
+This repository SHALL hold `.github/workflows/labels-caller.yml` that calls `$/.github/workflows/labels.yml` on a push to `main` that changes `.github/labels.yml`, `.github/workflows/labels-caller.yml` or `.github/workflows/labels.yml`, and on `workflow_dispatch`. The caller SHALL set `permissions: {}` at the top level and grant `contents: read` and `issues: write` on the calling job. `.github/zizmor.yml` SHALL hold no `self-repository` ignore for it.
 
 #### Scenario: The caller is valid
 - **WHEN** `actionlint` and `zizmor --offline .github/` run

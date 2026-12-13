@@ -327,7 +327,7 @@ validate tag v1.0.0
 expect "tag: _commit" "v1.0.0" "$(yq -r '._commit' "$work/tag/.copier-answers.yml")"
 expect "tag: each caller pins the commit of the tag" \
   "uses: dan-petty/github-workflows/.github/workflows/advisories.yml@$first # v1.0.0
-  "uses: dan-petty/github-workflows/.github/workflows/labels.yml@$first # v1.0.0
+uses: dan-petty/github-workflows/.github/workflows/labels.yml@$first # v1.0.0
 uses: dan-petty/github-workflows/.github/workflows/pr-title.yml@$first # v1.0.0
 uses: dan-petty/github-workflows/.github/workflows/release.yml@$first # v1.0.0" "$(pins "$work/tag")"
 
@@ -416,7 +416,7 @@ for name in update recopy; do
       "$dir/github/repository.yaml")"
   expect "$name: each caller pins the commit of the next tag" \
     "uses: dan-petty/github-workflows/.github/workflows/advisories.yml@$next # v1.1.0
-    "uses: dan-petty/github-workflows/.github/workflows/labels.yml@$next # v1.1.0
+uses: dan-petty/github-workflows/.github/workflows/labels.yml@$next # v1.1.0
 uses: dan-petty/github-workflows/.github/workflows/pr-title.yml@$next # v1.1.0
 uses: dan-petty/github-workflows/.github/workflows/release.yml@$next # v1.1.0" "$(pins "$dir")"
 done
