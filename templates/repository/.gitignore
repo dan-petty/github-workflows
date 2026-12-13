@@ -1,0 +1,4 @@
+# The folders that the tools of a repository write: the files of agents and the Python environment.
+# The repository owns this file after the first copy: add its own entries below.
+.data/
+.venv/
