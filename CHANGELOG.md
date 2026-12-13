@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.15.0](https://github.com/dan-petty/github-workflows/compare/v0.14.0...v0.15.0) (2026-12-13)
+
+
+### Features
+
+* **ci:** add a reusable container image check workflow ([#222](https://github.com/dan-petty/github-workflows/issues/222)) ([28d83ac](https://github.com/dan-petty/github-workflows/commit/28d83ac1282747336f4d753b67f80c4a35fba520))
+* **ci:** check rules of rendered PrometheusRules and rule ConfigMaps ([#223](https://github.com/dan-petty/github-workflows/issues/223)) ([77996ac](https://github.com/dan-petty/github-workflows/commit/77996ac8b954e34b464e5be60360df19923d3660))
+* **main:** publish due advisories after a release ([#226](https://github.com/dan-petty/github-workflows/issues/226)) ([16e3123](https://github.com/dan-petty/github-workflows/commit/16e312312012d1a276ba8d6bcb5cdac727fdd782))
+* render a .gitignore in the repository template ([#230](https://github.com/dan-petty/github-workflows/issues/230)) ([1affdbc](https://github.com/dan-petty/github-workflows/commit/1affdbc665c85ab119443e9f7d5fb31b6447bd18)), closes [#54](https://github.com/dan-petty/github-workflows/issues/54)
+
 ## [0.14.0](https://github.com/dan-petty/github-workflows/compare/v0.13.1...v0.14.0) (2026-12-13)
 
 
