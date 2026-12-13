@@ -1,0 +1,21 @@
+[
+  {
+    "ghsa_id": "GHSA-aaaa-aaaa-aaa9",
+    "cve_id": null,
+    "state": "draft",
+    "summary": "Example advisory aaa9",
+    "description": "A flaw with a leading v.",
+    "severity": "low",
+    "vulnerabilities": [
+      {
+        "package": {
+          "ecosystem": "pip",
+          "name": "example-package"
+        },
+        "vulnerable_version_range": "< 1.4.0",
+        "patched_versions": "v1.3.0",
+        "vulnerable_functions": null
+      }
+    ]
+  }
+]

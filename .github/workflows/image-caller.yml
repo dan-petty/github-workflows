@@ -21,7 +21,7 @@ permissions: {}
 jobs:
   image:
     name: Image
-    uses: ./.github/workflows/image.yml
+    uses: $/.github/workflows/image.yml
     permissions:
       contents: read
       security-events: write # Upload the SARIF files of the scans.

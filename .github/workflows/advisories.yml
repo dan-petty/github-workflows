@@ -1,0 +1,118 @@
+name: Advisories
+
+# The publish of the draft repository advisories that a release makes due, as a reusable workflow.
+# GITHUB_TOKEN has no permission for repository advisories, so the job mints a token of the release
+# App with that one permission. The job lists the draft advisories of the caller, selects those whose
+# patched version is at or below the released version, and publishes them. scripts/publish-advisories.sh
+# holds the rule (README.md, "advisories.yml").
+# Another repository calls the workflow at the commit <sha> of a release tag of this repository, with
+# the tag in a comment, after its release job and after its publish job, if it has one, so that no
+# advisory becomes public before its release. The copier update of the repository template moves both
+# (README.md, "Call the reusable workflows"):
+#
+#   jobs:
+#     advisories:
+#       name: Advisories
+#       needs: release
+#       if: ${{ !cancelled() && needs.release.outputs.release_created == 'true' }}
+#       uses: dan-petty/github-workflows/.github/workflows/advisories.yml@<sha> # vX.Y.Z
+#       permissions:
+#         contents: read
+#       with:
+#         tag-name: ${{ needs.release.outputs.tag_name }}
+#       secrets:
+#         RELEASE_APP_PRIVATE_KEY: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+#
+# The job runs in the environment release of the caller, which holds the variable
+# RELEASE_APP_CLIENT_ID and the secret RELEASE_APP_PRIVATE_KEY of the App. The App needs the permission
+# "Repository security advisories: Read and write", which a person grants and approves on the
+# installation. The job token has contents: read only, to list the tags. The job runs the script of
+# the commit of this workflow (job.workflow_sha).
+on:
+  workflow_call:
+    inputs:
+      tag-name:
+        description: The tag of the release that the run created, such as v1.2.3.
+        type: string
+        required: true
+    secrets:
+      RELEASE_APP_PRIVATE_KEY:
+        description: >-
+          The private key of the release App. Pass it by name; the job gets the value of the secret of
+          the environment release of the caller.
+        required: true
+
+permissions: {}
+
+env:
+  # No tool of the job reports usage.
+  DO_NOT_TRACK: "1"
+
+jobs:
+  advisories:
+    name: Advisories
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    environment: release
+    permissions:
+      contents: read # List the tags of the repository.
+
+    steps:
+      - name: Check out the script of this workflow
+        timeout-minutes: 2
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .workflow-source
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /scripts/publish-advisories.sh
+
+      # The action declares no input for the permission of repository advisories, but it forwards each
+      # input permission-* to the request of the token (gh-aw sends the same input,
+      # pkg/workflow/safe_outputs_app_config.go). The token gets this one permission and no other.
+      - name: Mint the token of the release App
+        id: app
+        timeout-minutes: 2
+        continue-on-error: true
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+          permission-repository-advisories: write
+
+      # A failed mint is no reason to skip the publish in silence: the drafts would stay unpublished
+      # and no person would see it.
+      - name: Name the owner step when the mint fails
+        if: steps.app.outcome == 'failure'
+        timeout-minutes: 1
+        run: |
+          message="The release App has no token for repository advisories. The owner sets the App"
+          message="$message permission Repository security advisories: Read and write, and approves"
+          message="$message it on the installation. Then a person runs this job again."
+          echo "::error title=Advisory permission missing::$message"
+          printf '> [!CAUTION]\n> %s\n' "$message" >>"$GITHUB_STEP_SUMMARY"
+          exit 1
+
+      - name: List the draft advisories and the tags
+        timeout-minutes: 3
+        env:
+          APP_TOKEN: ${{ steps.app.outputs.token }}
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          GH_TOKEN="$APP_TOKEN" gh api --paginate \
+            "repos/$REPOSITORY/security-advisories?state=draft&per_page=100" >"$RUNNER_TEMP/drafts.json"
+          gh api --paginate "repos/$REPOSITORY/tags?per_page=100" --jq '.[].name' >"$RUNNER_TEMP/tags.txt"
+
+      - name: Publish the due advisories
+        timeout-minutes: 3
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          REPOSITORY: ${{ github.repository }}
+          TAG_NAME: ${{ inputs.tag-name }}
+        run: |
+          .workflow-source/scripts/publish-advisories.sh --apply "$TAG_NAME" \
+            "$RUNNER_TEMP/drafts.json" "$RUNNER_TEMP/tags.txt"

@@ -52,14 +52,13 @@ jobs:
   # after it creates the release (!cancelled()): a later run finds no new release. It gives the
   # workflow the tag of the release and its commit, which can be older than the commit of the run.
   # It passes no secret. Change the permissions with
-  # `copier update --data release_publish_permissions=<mapping>`, not here. zizmor asks for the form
-  # `$/` of the call, which actionlint 1.7.12 refuses (rhysd/actionlint#711), so the line of the
-  # call ignores this one rule.
+  # `copier update --data release_publish_permissions=<mapping>`, not here. The call uses the form
+  # `$/` of a workflow of the same repository, as zizmor asks (rule self-repository).
   publish:
     name: Publish
     needs: release
     if: {% raw %}${{ !cancelled() && needs.release.outputs.release_created == 'true' }}{% endraw %}
-    uses: ./.github/workflows/publish.yml # zizmor: ignore[self-repository]
+    uses: $/.github/workflows/publish.yml
     permissions:
 {%- for name, access in release_publish_permissions | dictsort %}
       {{ name }}: {{ access }}
@@ -68,3 +67,32 @@ jobs:
       tag-name: {% raw %}${{ needs.release.outputs.tag_name }}{% endraw %}
       sha: {% raw %}${{ needs.release.outputs.sha }}{% endraw %}
 {%- endif %}
+
+  # The draft repository advisories that the release makes due. The reusable workflow publishes them
+  # with a token of the release App, which needs the permission "Repository security advisories: Read
+  # and write". The job runs only in a run that created a release, also when the release job fails
+  # after it creates the release (!cancelled()). It gets contents: read, which the job token of the
+  # reusable workflow needs to list the tags.
+{%- if release_publish_permissions %}
+  # It also needs the job publish and runs only when that job succeeded, because a release can stay a
+  # draft until the publish workflow publishes it, and an advisory must not become public before its
+  # release.
+{%- endif %}
+  advisories:
+    name: Advisories
+{%- if release_publish_permissions %}
+    needs:
+      - release
+      - publish
+    if: {% raw %}${{ !cancelled() && needs.release.outputs.release_created == 'true' && needs.publish.result == 'success' }}{% endraw %}
+{%- else %}
+    needs: release
+    if: {% raw %}${{ !cancelled() && needs.release.outputs.release_created == 'true' }}{% endraw %}
+{%- endif %}
+    uses: dan-petty/github-workflows/.github/workflows/advisories.yml@{{ _copier_conf.vcs_ref_hash or vcs_ref_hash_missing | mandatory("Copier gives no commit of the template. Render a git repository, such as a release tag of https://github.com/dan-petty/github-workflows.git.") }} # {{ template_ref }}
+    permissions:
+      contents: read
+    with:
+      tag-name: {% raw %}${{ needs.release.outputs.tag_name }}{% endraw %}
+    secrets:
+      RELEASE_APP_PRIVATE_KEY: {% raw %}${{ secrets.RELEASE_APP_PRIVATE_KEY }}{% endraw %}

@@ -10,7 +10,7 @@ The reusable workflow `opentofu.yml` gives each repository one job that checks i
 The reusable workflow `opentofu.yml` SHALL run one job with the name `OpenTofu` on the repository of the caller. The job SHALL run `tofu fmt -check -recursive` of the input `directory`, `tflint --init` and `tflint --recursive` in that folder with the input `tflint-config`, `trivy config --severity HIGH,CRITICAL` of each example, and `tofu init -backend=false` and `tofu validate` of each example. The job SHALL fail when a step fails, and SHALL need no cloud credential of its own.
 
 #### Scenario: A module with no finding
-- **WHEN** `ci.yml` runs the job `opentofu`, which calls `./.github/workflows/opentofu.yml` for `tests/fixtures/opentofu/`
+- **WHEN** `ci.yml` runs the job `opentofu`, which calls `$/.github/workflows/opentofu.yml` for `tests/fixtures/opentofu/`
 - **THEN** the live check of the check runs of the head commit, `GET /repos/dan-petty/github-workflows/commits/<sha>/check-runs`, gives `OpenTofu run / OpenTofu` with the conclusion `success`
 
 #### Scenario: Each step finds its defect

@@ -21,7 +21,7 @@ permissions: {}
 jobs:
   pr-title:
     name: PR title
-    uses: ./.github/workflows/pr-title.yml
+    uses: $/.github/workflows/pr-title.yml
     permissions:
       pull-requests: read # Read the title of the pull request.
     with:

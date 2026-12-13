@@ -51,7 +51,7 @@ The workflow SHALL declare the required `string` input `filters`, the `string` i
 - **THEN** the filter `nothing`, whose two patterns no file matches together, is `false`
 
 #### Scenario: A caller passes the inputs
-- **WHEN** a caller workflow passes each input to `./.github/workflows/changes.yml`
+- **WHEN** a caller workflow passes each input to `$/.github/workflows/changes.yml`
 - **THEN** `actionlint` on that caller reports no error
 
 ### Requirement: The job runs with the least permissions and pinned actions
