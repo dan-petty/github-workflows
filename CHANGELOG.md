@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.17.0](https://github.com/dan-petty/github-workflows/compare/v0.16.0...v0.17.0) (2026-12-13)
+
+
+### Features
+
+* **ci:** add the reusable workflow labels.yml ([#232](https://github.com/dan-petty/github-workflows/issues/232)) ([0bb48fc](https://github.com/dan-petty/github-workflows/commit/0bb48fcf7265cc972d97c545a41e2860d3fdbb12)), closes [#165](https://github.com/dan-petty/github-workflows/issues/165)
+
 ## [0.16.0](https://github.com/dan-petty/github-workflows/compare/v0.15.0...v0.16.0) (2026-12-13)
 
 
