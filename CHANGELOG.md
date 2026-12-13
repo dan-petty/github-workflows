@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.17.2](https://github.com/dan-petty/github-workflows/compare/v0.17.1...v0.17.2) (2026-12-13)
+
+
+### Bug Fixes
+
+* **deps:** update suzuki-shunsuke/github-action-renovate-config-validator to v2.5.0 ([#218](https://github.com/dan-petty/github-workflows/issues/218)) ([d1748f3](https://github.com/dan-petty/github-workflows/commit/d1748f3b03aada78fb694a8c2d7f63af0556188f))
+
 ## [0.17.1](https://github.com/dan-petty/github-workflows/compare/v0.17.0...v0.17.1) (2026-12-13)
 
 
