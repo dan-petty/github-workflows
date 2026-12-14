@@ -256,6 +256,10 @@ checks the rendered files:
   scoped breaking change passes, and a push of a bad commit fails the `pre-push` hook. The hook
   repository of this repository is the local checkout, because the commit of the render is not on
   GitHub yet,
+- `check-jsonschema` on `release-please-config.json` and `.release-please-manifest.json` of each
+  release type. The schema URL of the config is its `$schema` key, and the URL of the manifest is
+  that URL with `manifest.json` for `config.json`. A `release-type` of `5` must fail
+  the check with a schema error for that key (a schema that the check cannot fetch does not count),
 - the answers in the files: the scope labels, the release type, the keys of the settings baseline, the
   secret that the release caller passes by name, the code owner, the description of each scope
   label, each label of `extra_labels` with its color and description after the labels of the
@@ -307,6 +311,5 @@ checks the rendered files:
 tests/test-repository-template.sh
 ```
 
-Run it in the devtools image ([README.md](../README.md), "Tools"). The test checks no JSON Schema and
-no Renovate config of a render, because the image holds neither check-jsonschema nor the Renovate
-config validator.
+Run it in the devtools image ([README.md](../README.md), "Tools"). The test checks no Renovate config
+of a render, because the image holds no Renovate config validator.
