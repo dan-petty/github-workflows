@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.20.1](https://github.com/dan-petty/github-workflows/compare/v0.20.0...v0.20.1) (2026-12-14)
+
+
+### Bug Fixes
+
+* **deps:** update googleapis/release-please-action to v5.0.3 ([#255](https://github.com/dan-petty/github-workflows/issues/255)) ([4f15cab](https://github.com/dan-petty/github-workflows/commit/4f15cab2d5d4560ea08cb1400648e8e0a5a80798))
+
 ## [0.20.0](https://github.com/dan-petty/github-workflows/compare/v0.19.1...v0.20.0) (2026-12-14)
 
 
