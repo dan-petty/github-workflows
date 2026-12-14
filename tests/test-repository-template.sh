@@ -827,9 +827,14 @@ done
 jq '."release-type" = 5' "$work/simple/release-please-config.json" >"$work/bad-release-type.json"
 # shellcheck disable=SC2016 # The key $schema of the JSON file, not a shell variable.
 schema="$(yq -r '."$schema"' "$work/simple/release-please-config.json")"
-refused() { ! "$@"; }
+# The case passes only when the check names the release type in its error. A schema that the check
+# cannot fetch also gives a non-zero exit, but with another message.
+refused_for_release_type() {
+  local log
+  ! log="$("$@" 2>&1)" && grep -q "\['release-type'\]: 5 is not of type" <<<"$log"
+}
 check "simple: check-jsonschema refuses a release-type of 5" \
-  refused check-jsonschema --schemafile "$schema" "$work/bad-release-type.json"
+  refused_for_release_type check-jsonschema --schemafile "$schema" "$work/bad-release-type.json"
 
 # The release caller calls the reusable release workflow of this repository, gives the job token no
 # permission, and passes the secret of the release App by name, never with `secrets: inherit`. The
