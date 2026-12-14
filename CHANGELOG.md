@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.18.0](https://github.com/dan-petty/github-workflows/compare/v0.17.3...v0.18.0) (2026-12-14)
+
+
+### ⚠ BREAKING CHANGES
+
+* **ci:** `pr-title.yml` declares no input `scopes`, and its job needs `contents: read` instead of `pull-requests: read`. A caller drops `scopes` and grants `contents: read`. `copier update` writes the new caller.
+
+### Features
+
+* **ci:** add git hygiene hooks to the repository template ([#237](https://github.com/dan-petty/github-workflows/issues/237)) ([51edc30](https://github.com/dan-petty/github-workflows/commit/51edc3097e29cf6f1286d966a3a67b7ff422b754))
+
 ## [0.17.3](https://github.com/dan-petty/github-workflows/compare/v0.17.2...v0.17.3) (2026-12-14)
 
 
