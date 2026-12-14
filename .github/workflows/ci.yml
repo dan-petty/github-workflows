@@ -433,7 +433,8 @@ jobs:
           persist-credentials: false
 
       # The test renders the template with each answer set and checks the files with actionlint,
-      # zizmor, yamllint, tomllib and pre-commit (tests/test-repository-template.sh). It also checks
+      # zizmor, yamllint, tomllib and pre-commit (tests/test-repository-template.sh). It validates the
+      # release-please files of each release type with check-jsonschema. It also checks
       # that this repository holds each reusable workflow that a rendered caller calls.
       - name: Render and check the template with each answer set
         timeout-minutes: 6

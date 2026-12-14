@@ -12,6 +12,9 @@
 #     .devops/project.toml, pre-commit validate-config, the schema spec-driven of
 #     openspec/config.yaml, and the empty .gitkeep files of openspec/specs/ and
 #     openspec/changes/archive/ that `openspec init` writes (git keeps no empty folder),
+#   - check-jsonschema on the release-please-config.json and the .release-please-manifest.json of
+#     each release type, with the schema URL of the $schema key of the config render, and that a
+#     release-type of 5 fails that check,
 #   - the answers in the files: the scope labels and their descriptions, the extra labels of
 #     extra_labels after the labels of the template, the release type, the keys of the settings
 #     baseline github/repository.yaml (no key that the OpenTofu provider owns, no schema file),
@@ -806,6 +809,27 @@ for type in simple python node; do
   expect "$type: release type" "$type" \
     "$(jq -r '."release-type"' "$work/$type/release-please-config.json")"
 done
+
+# The release files of each release type pass the schema of release-please, with check-jsonschema.
+# The schema URL of the config is the $schema key of the render, and the URL of the manifest is that
+# URL with the last segment config.json replaced by manifest.json, so the test holds no URL and no
+# version of release-please. The check fetches the schema over the network.
+for type in simple python node; do
+  # shellcheck disable=SC2016 # The key $schema of the JSON file, not a shell variable.
+  schema="$(yq -r '."$schema"' "$work/$type/release-please-config.json")"
+  check "$type: check-jsonschema release-please-config.json" \
+    check-jsonschema --schemafile "$schema" "$work/$type/release-please-config.json"
+  check "$type: check-jsonschema .release-please-manifest.json" \
+    check-jsonschema --schemafile "${schema%/config.json}/manifest.json" \
+    "$work/$type/.release-please-manifest.json"
+done
+# A release type that is a number fails the schema check, so the check can fail.
+jq '."release-type" = 5' "$work/simple/release-please-config.json" >"$work/bad-release-type.json"
+# shellcheck disable=SC2016 # The key $schema of the JSON file, not a shell variable.
+schema="$(yq -r '."$schema"' "$work/simple/release-please-config.json")"
+refused() { ! "$@"; }
+check "simple: check-jsonschema refuses a release-type of 5" \
+  refused check-jsonschema --schemafile "$schema" "$work/bad-release-type.json"
 
 # The release caller calls the reusable release workflow of this repository, gives the job token no
 # permission, and passes the secret of the release App by name, never with `secrets: inherit`. The
