@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.20.0](https://github.com/dan-petty/github-workflows/compare/v0.19.1...v0.20.0) (2026-12-14)
+
+
+### Features
+
+* **ci:** add container input to template reusable workflows ([#253](https://github.com/dan-petty/github-workflows/issues/253)) ([1c0927e](https://github.com/dan-petty/github-workflows/commit/1c0927e306b6ec08e9a5e83f6e3ca4fb92f18583))
+
 ## [0.19.1](https://github.com/dan-petty/github-workflows/compare/v0.19.0...v0.19.1) (2026-12-14)
 
 
