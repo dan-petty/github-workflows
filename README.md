@@ -611,6 +611,7 @@ has the name `PR title / Semantic PR title`.
 
 | Input | Content |
 | --- | --- |
+| `container` | Run the job in the devtools container (`true`, default). Pass `false` when the runner is already the devtools image. |
 | `runs-on` | The runner label of the job. Empty selects `ubuntu-26.04` ("Call the reusable workflows"). |
 
 ### `pre-commit.yml`
@@ -650,6 +651,7 @@ The check of the caller above has the name `Pre-commit / Run`.
 
 | Input | Content |
 | --- | --- |
+| `container` | Run the job in the devtools container (`true`, default). Pass `false` when the runner is already the devtools image. |
 | `runs-on` | The runner label of the job. Empty selects `ubuntu-26.04` ("Call the reusable workflows"). |
 
 ### `private-data.yml`
@@ -719,6 +721,7 @@ gitleaks config file of the caller, such as its `.gitleaks.toml`. gitleaks still
 
 | Input | Content |
 | --- | --- |
+| `container` | Run the job in the devtools container (`true`, default). Pass `false` when the runner is already the devtools image. |
 | `gitleaks-config` | The gitleaks config file of the caller, which extends the shared rules. Empty selects the shared rules. |
 | `runs-on` | The runner label of the job. Empty selects `ubuntu-26.04` ("Call the reusable workflows"). |
 

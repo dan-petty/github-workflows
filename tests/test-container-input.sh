@@ -20,7 +20,7 @@ check() { # NAME WANT GOT
 # manager of .github/renovate.json, so the image keeps its tag and its digest.
 pattern="^\\$\\{\\{ inputs\\.container && 'ghcr\\.io/dan-petty/devtools:[0-9.]+@sha256:[0-9a-f]{64}' \\|\\| '' \\}\\}$"
 
-for file in ansible k8s-validate; do
+for file in ansible k8s-validate pr-title pre-commit private-data; do
   workflow=".github/workflows/$file.yml"
   check "$file input type" "boolean" "$(yq -r '.on.workflow_call.inputs.container.type' "$workflow")"
   check "$file input default" "true" "$(yq -r '.on.workflow_call.inputs.container.default' "$workflow")"
@@ -39,7 +39,7 @@ done
 # Renovate reads the image of the expression through the regex manager of .github/renovate.json, and
 # the rule fix(deps) covers that manager, so a new image makes a release for the callers.
 renovate=".github/renovate.json"
-for file in ansible k8s-validate; do
+for file in ansible k8s-validate pr-title pre-commit private-data; do
   line="$(grep -E '^    container: ' ".github/workflows/$file.yml" | head -1)"
   got="$(jq -r --arg line "$line" '
     [.customManagers[] | select(.customType == "regex") | .matchStrings[]] as $patterns

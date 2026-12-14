@@ -38,6 +38,7 @@ jobs:
       contents: read # Check out the repository.
     with:
       runs-on: {% raw %}${{ vars.RUNNER }}{% endraw %}
+      container: {% raw %}${{ vars.RUNNER == '' }}{% endraw %}
 {%- if gitleaks_config %}
       gitleaks-config: {{ gitleaks_config }}
 {%- endif %}
