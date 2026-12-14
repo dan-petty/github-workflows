@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.19.0](https://github.com/dan-petty/github-workflows/compare/v0.18.2...v0.19.0) (2026-12-14)
+
+
+### Features
+
+* **ci:** configure template guard and pre-commit workflows ([#248](https://github.com/dan-petty/github-workflows/issues/248)) ([dc082b7](https://github.com/dan-petty/github-workflows/commit/dc082b76b9335f5c54211f33ba02c264b056a08c))
+
 ## [0.18.2](https://github.com/dan-petty/github-workflows/compare/v0.18.1...v0.18.2) (2026-12-14)
 
 
