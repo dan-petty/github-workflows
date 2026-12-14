@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.20.2](https://github.com/dan-petty/github-workflows/compare/v0.20.1...v0.20.2) (2026-12-14)
+
+
+### Bug Fixes
+
+* **deps:** update github/codeql-action to v4.39.7 ([#257](https://github.com/dan-petty/github-workflows/issues/257)) ([46447ed](https://github.com/dan-petty/github-workflows/commit/46447ed55d41ad008e2ee475040fda1ef2787eae))
+
 ## [0.20.1](https://github.com/dan-petty/github-workflows/compare/v0.20.0...v0.20.1) (2026-12-14)
 
 
