@@ -34,9 +34,10 @@ regex = '''(?:^|[^0-9A-Za-z.])((?:10\.(?:25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-
 secretGroup = 1
 
 [[rules.allowlists]]
-description = """The default cluster CIDR 10.42.0.0/16 and Service CIDR 10.43.0.0/16 of k3s, and the \
-block of each RFC 1918 range: public values that name no host"""
-regexes = ['''^(?:10\.42\.0\.0/16|10\.43\.0\.0/16|10\.0\.0\.0/8|172\.16\.0\.0/12|192\.168\.0\.0/16)$''']
+description = """The default cluster CIDR 10.42.0.0/16 and Service CIDR 10.43.0.0/16 of k3s, the \
+default bridge subnet 10.88.0.0/16 of Podman, the default pod CIDR 10.244.0.0/16 of AKS Overlay, \
+and the block of each RFC 1918 range: public values that name no host"""
+regexes = ['''^(?:10\.42\.0\.0/16|10\.43\.0\.0/16|10\.88\.0\.0/16|10\.244\.0\.0/16|10\.0\.0\.0/8|172\.16\.0\.0/12|192\.168\.0\.0/16)$''']
 
 [[rules]]
 id = "cgnat-ipv4"
@@ -55,8 +56,8 @@ regex = '''(?:^|[^0-9A-Za-z.])(169\.254\.(?:25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?
 secretGroup = 1
 
 [[rules.allowlists]]
-description = "The block of the range, which names no host"
-regexes = ['''^169\.254\.0\.0/16$''']
+description = "The block of the range and the cloud Instance Metadata Service address 169.254.169.254, which name no private host"
+regexes = ['''^(?:169\.254\.0\.0/16|169\.254\.169\.254(?:/32)?)$''']
 
 [[rules]]
 id = "link-local-ipv6"
@@ -101,7 +102,7 @@ secretGroup = 1
 [[rules.allowlists]]
 description = "The pseudo-devices of each Linux host and container, which name no hardware"
 regexes = [
-  '''^/dev/(?:null|zero|full|random|urandom|stdin|stdout|stderr|tty|ptmx|termination-log)$''',
+  '''^/dev/(?:null|zero|full|random|urandom|stdin|stdout|stderr|tty|ptmx|fuse|termination-log)$''',
   '''^/dev/(?:fd|pts|shm)(?:/[A-Za-z0-9_.-]+)?$''',
   '''^/dev/(?:tcp|udp)(?:/[A-Za-z0-9_.:-]+/[A-Za-z0-9_-]+)?$''',
 ]

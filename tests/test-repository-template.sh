@@ -1053,5 +1053,67 @@ for data in 'release_publish_permissions=[contents]' 'release_publish_permission
   rm -rf "$work/refused"
 done
 
+# Default renders omit gitleaks_config and pre_commit_workflow from .copier-answers.yml and leave
+# gitleaks-config unset on private-data.yml.
+expect "defaults: private-data caller passes runs-on only" "runs-on" \
+  "$(yq -r '.jobs."private-data".with | keys | join(" ")' "$work/defaults/.github/workflows/private-data.yml")"
+expect "defaults: .copier-answers.yml omits gitleaks_config" "false" \
+  "$(yq -r 'has("gitleaks_config")' "$work/defaults/.copier-answers.yml")"
+expect "defaults: .copier-answers.yml omits pre_commit_workflow" "false" \
+  "$(yq -r 'has("pre_commit_workflow")' "$work/defaults/.copier-answers.yml")"
+
+# gitleaks_config passes the caller config path to private-data.yml, and pre_commit_workflow=false
+# omits .github/workflows/pre-commit.yml.
+render custom-guard gitleaks_config=.gitleaks.toml pre_commit_workflow=false
+validate custom-guard
+expect "custom-guard: private-data caller passes gitleaks-config" ".gitleaks.toml" \
+  "$(yq -r '.jobs."private-data".with."gitleaks-config"' "$work/custom-guard/.github/workflows/private-data.yml")"
+expect "custom-guard: .copier-answers.yml records gitleaks_config" ".gitleaks.toml" \
+  "$(yq -r '.gitleaks_config' "$work/custom-guard/.copier-answers.yml")"
+expect "custom-guard: pre-commit.yml is omitted" "missing" \
+  "$([ -e "$work/custom-guard/.github/workflows/pre-commit.yml" ] && echo present || echo missing)"
+expect "custom-guard: .copier-answers.yml records pre_commit_workflow=false" "false" \
+  "$(yq -r '.pre_commit_workflow' "$work/custom-guard/.copier-answers.yml")"
+
+# The template refuses an unsafe gitleaks_config path (absolute, parent traversal, whitespace,
+# or non-string), on copy and on a stored answer of recopy.
+for data in 'gitleaks_config=/etc/gitleaks.toml' 'gitleaks_config=../.gitleaks.toml' \
+  'gitleaks_config=a/../.gitleaks.toml' 'gitleaks_config=.gitleaks .toml'; do
+  cases=$((cases + 1))
+  if copier copy --quiet --defaults --vcs-ref HEAD --data "template_ref=$ref" --data "$data" \
+    "$root" "$work/refused" >"$work/refused.log" 2>&1; then
+    echo "FAIL copier refuses $data"
+    failures=$((failures + 1))
+  elif ! grep -q 'The answer gitleaks_config ' "$work/refused.log"; then
+    echo "FAIL copier refuses $data: the message of the template is missing"
+    tail -n 3 "$work/refused.log" | sed 's/^/     /'
+    failures=$((failures + 1))
+  else
+    echo "ok   copier refuses $data"
+  fi
+  rm -rf "$work/refused"
+done
+
+dir="$work/stored-gitleaks_config"
+cp -R "$work/custom-guard" "$dir"
+gitq -C "$dir" init --quiet
+gitq -C "$dir" add --all
+gitq -C "$dir" commit --quiet -m "custom guard"
+sed -i 's|^gitleaks_config: .*|gitleaks_config: "../.gitleaks.toml"|' "$dir/.copier-answers.yml"
+gitq -C "$dir" add --all
+gitq -C "$dir" commit --quiet -m "bad stored gitleaks_config"
+cases=$((cases + 1))
+if copier recopy --quiet --skip-answered --defaults --overwrite --vcs-ref HEAD "$dir" \
+  >"$work/refused-gitleaks_config.log" 2>&1; then
+  echo "FAIL refused stored gitleaks_config: copier recopy exits 0"
+  failures=$((failures + 1))
+elif ! grep -q 'The answer gitleaks_config ' "$work/refused-gitleaks_config.log"; then
+  echo "FAIL refused stored gitleaks_config: the message of the template is missing"
+  tail -n 3 "$work/refused-gitleaks_config.log" | sed 's/^/     /'
+  failures=$((failures + 1))
+else
+  echo "ok   refused stored gitleaks_config"
+fi
+
 echo "$((cases - failures)) of $cases cases passed"
 [ "$failures" -eq 0 ]
