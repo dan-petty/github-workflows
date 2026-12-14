@@ -1,3 +1,11 @@
+{#- The check of the answer gitleaks_config. copier.yml gives the question no validator so a refused
+    stored answer stops `copier recopy` and `copier update` instead of silently dropping the value. -#}
+{%- set gitleaks_refused = "The answer gitleaks_config " -%}
+{%- if gitleaks_config -%}
+{%- if gitleaks_config is not string or not (gitleaks_config | regex_search('^[A-Za-z0-9._/-]+\\Z')) or gitleaks_config.startswith('/') or (gitleaks_config | regex_search('(^|/)\\.\\.(/|$)')) -%}
+{{- gitleaks_config_refused | mandatory(gitleaks_refused ~ "must be a relative path with no leading '/', no '..' segment and no whitespace, such as .gitleaks.toml.") -}}
+{%- endif -%}
+{%- endif -%}
 name: Private-data guard
 
 # The scan of each pull request into main for secrets and private data, with the shared rules of
@@ -30,5 +38,8 @@ jobs:
       contents: read # Check out the repository.
     with:
       runs-on: {% raw %}${{ vars.RUNNER }}{% endraw %}
+{%- if gitleaks_config %}
+      gitleaks-config: {{ gitleaks_config }}
+{%- endif %}
     secrets:
       PRIVATE_DOMAINS: {% raw %}${{ secrets.PRIVATE_DOMAINS }}{% endraw %}

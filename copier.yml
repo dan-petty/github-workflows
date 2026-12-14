@@ -28,13 +28,15 @@ _skip_if_exists:
   - .release-please-manifest.json
   - release-please-config.json
 
-# The files of the release flow. A repository with no release flow gets none of them, and
-# version.txt is the version file of the release type simple only.
+# The files of the release flow and optional workflows. A repository with no release flow gets none
+# of the release files, version.txt is the version file of the release type simple only, and a
+# repository whose CI already runs pre-commit can omit .github/workflows/pre-commit.yml.
 _exclude:
   - "{% if not release_flow %}.github/workflows/release.yml{% endif %}"
   - "{% if not release_flow %}release-please-config.json{% endif %}"
   - "{% if not release_flow %}.release-please-manifest.json{% endif %}"
   - "{% if not (release_flow and release_type == 'simple') %}version.txt{% endif %}"
+  - "{% if not pre_commit_workflow %}.github/workflows/pre-commit.yml{% endif %}"
 
 release_flow:
   type: bool
@@ -123,6 +125,22 @@ code_coverage:
     Gate pull requests with a code_coverage rule in the ruleset main of github/repository.yaml. The
     default is false. Answer true for a repository that reports coverage.
   default: false
+
+# The answers file leaves out the defaults below (templates/repository/{{_copier_conf.answers_file}}.jinja).
+# gitleaks_config holds no validator for the Copier 9.19.1 rule above; private-data.yml.jinja checks it.
+gitleaks_config:
+  type: str
+  help: >-
+    Optional gitleaks config file of the repository, relative to the repository root, passed to the
+    input gitleaks-config of private-data.yml (such as .gitleaks.toml). Empty uses the shared rules.
+  default: ""
+
+pre_commit_workflow:
+  type: bool
+  help: >-
+    Render .github/workflows/pre-commit.yml to run pre-commit on each pull request. The default is
+    true. Answer false for a repository whose own CI job already runs pre-commit.
+  default: true
 
 # The release tag of this repository in the comment of each caller of a reusable workflow. Copier
 # gives _commit, the tag that it renders. The caller pins _copier_conf.vcs_ref_hash, the commit of

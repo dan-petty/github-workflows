@@ -100,15 +100,22 @@ expect 1 rfc1918-subnet "subnet: $(ip 192 168 1 0)/24"
 expect 1 cgnat "server: $(ip 100 64 0 1)"
 expect 1 cgnat-top "server: $(ip 100 127 255 254)"
 expect 1 link-local-ipv4 "server: $(ip 169 254 1 1)"
+expect 1 cloud-imds-other "server: $(ip 169 254 169 253)"
 expect 1 link-local-ipv6 "server: fe$((80))::1"
 expect 1 k3s-pod-address "pod: $(ip 10 42 3 17)"
+expect 1 podman-bridge-host "container: $(ip 10 88 0 5)"
+expect 1 aks-overlay-pod-host "pod: $(ip 10 244 1 10)"
 
-# Public addresses, the RFC 5737 ranges, the k3s defaults and the block of each range.
+# Public addresses, the RFC 5737 ranges, the cluster/container defaults, cloud IMDS and the block of each range.
 expect 0 public-172 "server: $(ip 172 15 0 1) and $(ip 172 32 0 1)"
 expect 0 public-100 "server: $(ip 100 128 0 1)"
 expect 0 version-string "version: 1.$(ip 10 0 0 1)"
 expect 0 rfc5737 "servers: $(ip 192 0 2 10), $(ip 198 51 100 7) and $(ip 203 0 113 0)/24"
 expect 0 k3s-service-cidr "service-cidr: $(ip 10 43 0 0)/16"
+expect 0 podman-bridge-cidr "subnet: $(ip 10 88 0 0)/16"
+expect 0 aks-overlay-pod-cidr "pod-cidr: $(ip 10 244 0 0)/16"
+expect 0 cloud-imds-cidr "except: [$(ip 169 254 169 254)/32]"
+expect 0 cloud-imds-host "url: http://$(ip 169 254 169 254)/latest/meta-data/"
 expect 0 rfc-blocks "except: [$(ip 10 0 0 0)/8, $(ip 172 16 0 0)/12, $(ip 192 168 0 0)/16, $(ip 100 64 0 0)/10, $(ip 169 254 0 0)/16]"
 
 # Names of a local network.
@@ -136,6 +143,8 @@ expect_log code-local-in-string "local-network-name-code"
 expect 1 block-device "device: /$dev/sda"
 expect 1 disk-by-id "device: /$dev/disk/by-id/nvme-EXAMPLE_SERIAL"
 expect 0 pseudo-devices "out: /$dev/null /$dev/stdout /$dev/stderr /$dev/urandom /$dev/fd/3 /$dev/shm."
+expect 0 pseudo-device-fuse "device: /$dev/fuse"
+expect 1 fuse-prefix-device "device: /$dev/fuse0"
 expect 0 termination-log "terminationMessagePath: /$dev/termination-log"
 expect 0 not-a-device "path: /var/$dev/sda and https://example.com/$dev/sda"
 # Bash socket paths: a redirection, a command string and a document hold one, and the rule device-path
