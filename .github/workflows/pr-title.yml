@@ -5,18 +5,18 @@ name: PR Title
 # no warning (README.md, "Releases"). So this workflow checks the title of each pull request into
 # main. It checks the title only, not the subject of a commit: the caller sets
 # squash_merge_commit_title PR_TITLE, as the settings baseline of the repository template does, so
-# each squash commit gets the title of its pull request. The title is also the line of the
-# changelog, so its summary has at most 60 characters. The action compares subjectPattern with the
-# summary only.
+# each squash commit gets the title of its pull request.
 #
-# The scope is optional. A scope that a title gives must be in the input scopes, one on each line.
-# The input is required, because the action accepts each scope when it gets no list. The caller of
-# the repository template passes the scopes of the Copier answer scopes, and the scopes of every
-# repository: ci, deps and docs of the repository template and the updates of Renovate, main of the
-# release pull request of release-please, and spec of the plan pull request of devops-cli. Another
-# repository calls the workflow at the commit <sha> of a release tag of this repository, with the
-# tag in a comment, and the copier update of the repository template moves both (README.md, "Call
-# the reusable workflows"):
+# The job runs `cz check` of commitizen in the devtools image, with the title of the pull request.
+# --allowed-prefixes with no value refuses a title such as "Merge ...", which release-please cannot
+# read. --message-length-limit 72 limits the title to 72 characters, because `cz check` ignores
+# message_length_limit of a configuration file. The job checks out the repository of the caller and
+# runs `cz` with no --config, so commitizen reads the configuration file of the caller, such as
+# [tool.commitizen] in pyproject.toml, and with no file it uses its defaults: the types of
+# cz_conventional_commits and any scope. The workflow takes no list of scopes. Another repository
+# calls the workflow at the commit <sha> of a release tag of this repository, with the tag in a
+# comment, and the copier update of the repository template moves both (README.md, "Call the
+# reusable workflows"):
 #
 #   on:
 #     pull_request:
@@ -29,30 +29,20 @@ name: PR Title
 #       name: PR title
 #       uses: dan-petty/github-workflows/.github/workflows/pr-title.yml@<sha> # vX.Y.Z
 #       permissions:
-#         pull-requests: read
-#       with:
-#         scopes: |
-#           ci
-#           deps
-#           docs
-#           main
-#           spec
+#         contents: read
+#
+# The calling job must grant contents: read, to check out the repository. The check of the caller
+# above has the name "PR title / Semantic PR title".
 #
 # The job runs on the runner label of the input runs-on, so a caller can select its own runner. Empty
 # selects the GitHub-hosted runner ubuntu-26.04 (README.md, "Call the reusable workflows").
 #
 # The workflow sets no concurrency group. A group cancels a run when a newer run replaces it, the
 # cancelled check run stays on the head commit, and Renovate then does not merge the pull request.
-# So each event gets a complete run, and each run reads the current title from the API.
+# So each event gets a complete run, with the title of its own event.
 on:
   workflow_call:
     inputs:
-      scopes:
-        description: >-
-          The scopes that a title can give, one on each line. The check fails for a title with
-          another scope.
-        type: string
-        required: true
       runs-on:
         description: >-
           The runner label of the job, such as the name of a runner scale set of the caller. Empty
@@ -62,22 +52,32 @@ on:
 
 permissions: {}
 
+env:
+  # No tool of the job reports usage.
+  DO_NOT_TRACK: "1"
+  # The container runs as root on a workspace of another owner, so git needs this to read it.
+  GIT_CONFIG_COUNT: "1"
+  GIT_CONFIG_KEY_0: safe.directory
+  GIT_CONFIG_VALUE_0: "*"
+
 jobs:
   semantic-title:
     name: Semantic PR title
     runs-on: ${{ inputs.runs-on || 'ubuntu-26.04' }}
     timeout-minutes: 10
+    container:
+      image: ghcr.io/dan-petty/devtools:1.14.0@sha256:355a52757f66dbc7df4041ffb21c8c0a6dfdddaed4ae075ce1914790a0d017c2
     permissions:
-      pull-requests: read # Read the title of the pull request.
+      contents: read # Check out the repository.
 
     steps:
-      - name: Check that the title is a Conventional Commit
-        uses: amannn/action-semantic-pull-request@66e72920af32222769c386d81f89656ebcb6d6d5 # v6.1.4
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          scopes: ${{ inputs.scopes }}
-          subjectPattern: ^.{1,60}$
-          subjectPatternError: >-
-            The summary after "<type>(<scope>): " has more than 60 characters. Shorten it to 60
-            characters or fewer.
+          persist-credentials: false
+
+      - name: Check that the title is a Conventional Commit
+        timeout-minutes: 2
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+        run: cz check --allowed-prefixes --message-length-limit 72 --message "$PR_TITLE"

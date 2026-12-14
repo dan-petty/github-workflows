@@ -2,15 +2,13 @@ name: PR Title
 
 # release-please reads the title of each squash commit on main as a Conventional Commit, so the
 # reusable workflow pr-title.yml of dan-petty/github-workflows checks the title of each pull request
-# into main. A scope is one of the input scopes: the scopes of the answer scopes, which also give
-# the scope/* labels of .github/labels.yml, and ci, deps, docs, main and spec of every repository.
-# Change the answer with `copier update --data scopes=<scopes>`, not this file. The input runs-on
-# takes the repository variable RUNNER. When it is not set, the check runs on ubuntu-26.04.
+# into main with `cz check` of commitizen. A scope can be any name, and the job takes no list of
+# scopes. commitizen reads the configuration file of the repository when it has one, and uses its
+# defaults when it has none. The input runs-on takes the repository variable RUNNER. When it is not
+# set, the check runs on ubuntu-26.04.
 # The caller pins the commit of the release tag of dan-petty/github-workflows that rendered this
 # file, with the tag in a comment: the form of a digest pin of the github-actions manager of
 # Renovate. Only `copier update` changes both: Renovate leaves this pin to the template.
-{%- set title_scopes = (scopes.split(',') | map('trim') | reject('equalto', '') | list
-  + ['ci', 'deps', 'docs', 'main', 'spec']) | unique | sort %}
 on:
   pull_request:
     types: [opened, edited, synchronize, reopened]
@@ -24,10 +22,6 @@ jobs:
     name: PR title
     uses: dan-petty/github-workflows/.github/workflows/pr-title.yml@{{ _copier_conf.vcs_ref_hash or vcs_ref_hash_missing | mandatory("Copier gives no commit of the template. Render a git repository, such as a release tag of https://github.com/dan-petty/github-workflows.git.") }} # {{ template_ref }}
     permissions:
-      pull-requests: read # Read the title of the pull request.
+      contents: read # Check out the repository.
     with:
       runs-on: {% raw %}${{ vars.RUNNER }}{% endraw %}
-      scopes: |
-{%- for scope in title_scopes %}
-        {{ scope }}
-{%- endfor %}

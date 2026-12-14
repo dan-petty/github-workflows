@@ -5,7 +5,8 @@
 # the rule local-network-name-code scans. The cases of a caller config run in a folder that looks as
 # the checkout of a caller of private-data.yml: the config of the caller, and the shared rules in
 # .workflow-source. The cases build each private value at run time, so this file holds no value that
-# the guard refuses. Run it with `tests/test-private-data-scan.sh`.
+# the guard refuses. The cases of a range run `gitleaks git --log-opts=<base>..<head>` in a git
+# repository, as the job of a pull request does. Run it with `tests/test-private-data-scan.sh`.
 set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -220,6 +221,47 @@ caller_file data-folder-control cache/llm/example.json "server: $(ip 10 1 2 3)"
 expect_caller 1 data-folder-control ""
 caller_file data-folder-nested src/.data/example.json "server: $(ip 10 1 2 3)"
 expect_caller 1 data-folder-nested ""
+
+# The scan of a pull request (#70): the job runs `git --log-opts=<base>..<head>`, which scans each
+# commit of the range, also one whose value a later commit removes. The hook with --staged reads the
+# staged changes only, so it finds nothing in such a run.
+range_git() {
+  git -C "$work/range" -c user.name=test -c user.email=test@example.com -c commit.gpgsign=false \
+    -c core.hooksPath=/dev/null "$@"
+}
+# expect_range WANT NAME ARGUMENT...: run the guard in the repository of the range cases with the
+# arguments of `gitleaks git`, and compare the exit code with WANT.
+expect_range() {
+  local want="$1" name="$2" got=0
+  shift 2
+  cases=$((cases + 1))
+  (cd "$work/range" && GITHUB_ACTIONS='' "$scan" git "$@") >"$work/$name.log" 2>&1 || got=$?
+  if [ "$got" -eq "$want" ]; then
+    echo "ok   $name"
+  else
+    echo "FAIL $name: exit $got, want $want"
+    sed 's/^/     /' "$work/$name.log"
+    failures=$((failures + 1))
+  fi
+}
+mkdir "$work/range"
+range_git init --quiet
+printf 'one\n' >"$work/range/file.txt"
+range_git add file.txt
+range_git commit --quiet -m "chore: add the file"
+range_base="$(range_git rev-parse HEAD)"
+printf 'server: %s\n' "$(ip 10 1 2 3)" >"$work/range/file.txt"
+range_git commit --quiet --all -m "chore: add an address"
+printf 'two\n' >"$work/range/file.txt"
+range_git commit --quiet --all -m "chore: remove the address"
+range_clean="$(range_git rev-parse HEAD)"
+printf 'three\n' >"$work/range/file.txt"
+range_git commit --quiet --all -m "chore: add a line"
+range_head="$(range_git rev-parse HEAD)"
+expect_range 1 range-address-removed-by-a-later-commit "--log-opts=$range_base..$range_head"
+expect_log range-address-removed-by-a-later-commit "private-ipv4"
+expect_range 0 range-clean-commits "--log-opts=$range_clean..$range_head"
+expect_range 0 range-staged-changes-only --pre-commit --staged
 
 echo "$((cases - failures)) of $cases cases passed"
 [ "$failures" -eq 0 ]

@@ -2,8 +2,8 @@
 # creates and updates each label of this file on each push to main that changes it: it sets the color
 # and the description, and deletes no label. The workflow labels, such as type/* and status/*, still
 # come from devops-cli. Intake gives an issue the scope/* label of its Conventional Commit scope.
-# The PR title check accepts the scopes that .github/workflows/pr-title-caller.yml lists, so add the
-# scope of a new scope/* label there too. The list also holds main and spec, which need no label.
+# The PR title check runs `cz check`, which accepts any scope, so a new scope/* label needs no entry
+# elsewhere.
 # Each scope/* label is gray (DCDCD6), as in devops-cli. This repository is the template source, not
 # a render of it, so an agent keeps this file by pull request, not Copier.
 

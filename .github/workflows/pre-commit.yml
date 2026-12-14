@@ -1,0 +1,72 @@
+name: Pre-commit
+
+# The pre-commit hooks of a repository on each pull request, as a reusable workflow. The job runs
+# `pre-commit run --all-files`, so a person, an agent and CI run the same hooks of the file
+# .pre-commit-config.yaml of the caller. The repository template renders a caller of it. Another
+# repository calls it at the commit <sha> of a release tag of this repository, with the tag in a
+# comment, and Renovate updates both (README.md, "Pin a release"):
+#
+#   on:
+#     pull_request:
+#       branches:
+#         - main
+#   concurrency:
+#     group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+#     cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+#   permissions: {}
+#   jobs:
+#     pre-commit:
+#       name: Pre-commit
+#       uses: dan-petty/github-workflows/.github/workflows/pre-commit.yml@<sha> # vX.Y.Z
+#       permissions:
+#         contents: read
+#
+# The calling job must grant contents: read. A called workflow cannot raise the permissions of its
+# caller, so without the grant the run fails at startup. The check of the caller above has the name
+# "Pre-commit / Run".
+#
+# The job runs on the runner label of the input runs-on, so a caller can select its own runner. Empty
+# selects the GitHub-hosted runner ubuntu-26.04 (README.md, "Call the reusable workflows").
+#
+# The job runs in the devtools image, which holds pre-commit, and pre-commit fetches the hook
+# repositories of the caller. A pull request run has a detached head, so the hook no-commit-to-branch
+# passes. The hooks of the stages commit-msg and pre-push run on a commit and a push, not here.
+on:
+  workflow_call:
+    inputs:
+      runs-on:
+        description: >-
+          The runner label of the job, such as the name of a runner scale set of the caller. Empty
+          selects the GitHub-hosted runner ubuntu-26.04.
+        type: string
+        default: ""
+
+permissions: {}
+
+env:
+  # No tool of the job reports usage.
+  DO_NOT_TRACK: "1"
+  # The container runs as root on a workspace of another owner, so git needs this to read it.
+  GIT_CONFIG_COUNT: "1"
+  GIT_CONFIG_KEY_0: safe.directory
+  GIT_CONFIG_VALUE_0: "*"
+
+jobs:
+  run:
+    name: Run
+    runs-on: ${{ inputs.runs-on || 'ubuntu-26.04' }}
+    timeout-minutes: 10
+    container:
+      image: ghcr.io/dan-petty/devtools:1.14.0@sha256:355a52757f66dbc7df4041ffb21c8c0a6dfdddaed4ae075ce1914790a0d017c2
+    permissions:
+      contents: read # Check out the repository.
+
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Run each hook on each file
+        timeout-minutes: 8
+        run: pre-commit run --all-files --show-diff-on-failure --color always

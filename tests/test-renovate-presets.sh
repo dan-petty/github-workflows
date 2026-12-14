@@ -12,9 +12,9 @@ cases=0
 
 # Each manager names a repository in its own form, and the title takes that name. Each form of
 # dan-petty/infra and of dan-petty/github-workflows gets a topic that starts with the short name of
-# its repository, so that the title stays within the 60 characters of the title check. The last
-# rule that sets a topic and can match the form gives the topic: a rule with no matchPackageNames
-# can match each name.
+# its repository, so that the title stays within the 72 characters of the title check (a summary of
+# about 60 after the prefix). The last rule that sets a topic and can match the form gives the
+# topic: a rule with no matchPackageNames can match each name.
 # topic_case REPOSITORY: each form of the name of dan-petty/REPOSITORY gets a topic that starts with
 # dan-petty/REPOSITORY.
 topic_case() {
@@ -137,11 +137,12 @@ fi
 
 # The repository template of dan-petty/github-workflows renders the callers
 # .github/workflows/labels.yml (dan-petty/github-workflows#165), .github/workflows/pr-title.yml and
+# .github/workflows/pre-commit.yml, .github/workflows/private-data.yml and
 # .github/workflows/release.yml (templates/repository/ of its tag v0.1.0), and the copier update
 # moves their pins with the other files of the template. So a rule of base.json turns off the
 # github-actions manager for the pin of dan-petty/github-workflows in each of these files: each pin
 # has one owner. Two owners make the copier update conflict (#225, #447).
-callers='[".github/workflows/labels.yml", ".github/workflows/pr-title.yml", ".github/workflows/release.yml"]'
+callers='[".github/workflows/labels.yml", ".github/workflows/pr-title.yml", ".github/workflows/pre-commit.yml", ".github/workflows/private-data.yml", ".github/workflows/release.yml"]'
 cases=$((cases + 1))
 if jq -e --argjson callers "$callers" '
   any(.packageRules[]; .enabled == false
@@ -173,8 +174,8 @@ else
 fi
 
 # The docker datasource gives an image the topic "<name> Docker tag". A long name of Docker Hub
-# (otel/opentelemetry-collector-contrib) then makes a summary over the 60 characters of the title
-# check, and the commit subject of a pull request with one commit is checked too (#239). The topic
+# (otel/opentelemetry-collector-contrib) then makes a summary of more than 60 characters, so the title can pass the 72 characters of the
+# title check, and the commit subject of a pull request with one commit is checked too (#239). The topic
 # comes from the last rule that matches a name of the docker datasource and sets a topic. A rule with
 # a matchManagers cannot decide for an image of each manager, so only the rules with no manager count.
 # docker_topic CONFIG; NAME: the topic of that rule, or null.

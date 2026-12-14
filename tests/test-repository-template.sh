@@ -17,8 +17,12 @@
 #     baseline github/repository.yaml (no key that the OpenTofu provider owns, no schema file),
 #     the secret that the release caller passes by name, the code owner, and the required checks:
 #     the title check of the template and each check of the answer required_checks,
-#   - the scopes that the title caller passes: the scope of each scope/* label of the render, and
-#     main and spec, each once, also after a `copier update` that adds a scope,
+#   - the title check: the command of the reusable workflow pr-title.yml (`cz check`) accepts a scoped
+#     breaking change and refuses a title with no type and a title of 73 characters, and the title
+#     caller passes no scopes,
+#   - the hooks of the rendered .pre-commit-config.yaml (#70): they run on the render, one
+#     `pre-commit install` writes the hook of each type, and a commit message and a push that
+#     commitizen refuses fail,
 #   - the pin of each caller of a reusable workflow of this repository: the commit that Copier
 #     renders, with the tag (template_ref, else _commit) in a comment, and no bare tag, and no
 #     caller of a workflow of dan-petty/infra, the earlier home of the workflows,
@@ -121,19 +125,6 @@ pinned() {
     grep -v -E "^uses: dan-petty/github-workflows/\.github/workflows/[a-z0-9-]+\.yml@[0-9a-f]{40} # ${2//./\\.}\$"
 }
 
-# title_scopes NAME: the scopes that the title caller of $work/NAME passes, on one line.
-title_scopes() {
-  yq -r '.jobs."pr-title".with.scopes // ""' "$work/$1/.github/workflows/pr-title.yml" | xargs
-}
-
-# label_scopes NAME: the scopes that the title check of $work/NAME accepts: the scope of each
-# scope/* label, and main of the release pull request and spec of the plan pull request, which need
-# no label, each once, in sort order, on one line.
-label_scopes() {
-  yq -r '[.[].name | select(test("^scope/")) | sub("^scope/"; "")] + ["main", "spec"]
-    | unique | sort | .[]' "$work/$1/.github/labels.yml" | xargs
-}
-
 # validate NAME [TAG]: the validators of each rendered file of $work/NAME. TAG is the tag in
 # the callers, by default $ref.
 validate() {
@@ -144,8 +135,6 @@ validate() {
   expect "$1: no caller of a workflow of dan-petty/infra" "" \
     "$(grep -rl 'dan-petty/infra/\.github/workflows' "$dir" || true)"
   check "$1: actionlint" actionlint "$dir"/.github/workflows/*.yml
-  expect "$1: the scopes of the title caller are those of the labels" \
-    "$(label_scopes "$1")" "$(title_scopes "$1")"
   check "$1: yamllint --strict" yamllint --strict -c "$root/.yamllint.yaml" "${yaml[@]}"
   check "$1: pre-commit validate-config" pre-commit validate-config "$dir/.pre-commit-config.yaml"
   check "$1: .devops/project.toml is TOML" python -c \
@@ -161,8 +150,8 @@ labels() {
 }
 
 # header FILE: the header comment of the template file templates/repository/FILE, on one line, with
-# the marker "# " removed. The title check reads no labels file: the answer scopes gives the scope/*
-# labels and the scopes of the title caller.
+# the marker "# " removed. The title check reads no labels file and takes no list of scopes: the
+# answer scopes gives the scope/* labels.
 header() {
   sed -n '/^[^#]/q; s/^# \{0,1\}//; p' "$root/templates/repository/$1" | tr '\n' ' '
 }
@@ -190,6 +179,8 @@ common='.copier-answers.yml
 .github/renovate.json
 .github/workflows/labels.yml
 .github/workflows/pr-title.yml
+.github/workflows/pre-commit.yml
+.github/workflows/private-data.yml
 .gitignore
 .pre-commit-config.yaml
 github/repository.yaml
@@ -275,7 +266,6 @@ expect "defaults: the labels caller takes the runner variable" '${{ vars.RUNNER 
 expect "labels template header: the workflow Labels creates and updates each label" "1" \
   "$(header .github/labels.yml.jinja | grep -c -F 'The workflow Labels creates and updates' || true)"
 expect "defaults: code owner" "* @dan-petty" "$(grep -v '^#' "$work/defaults/.github/CODEOWNERS")"
-expect "defaults: the scopes of the title caller" "ci deps docs main spec" "$(title_scopes defaults)"
 expect "defaults: template_ref is not in .copier-answers.yml" "null" \
   "$(yq -r '.template_ref' "$work/defaults/.copier-answers.yml")"
 expect "defaults: code_coverage is false in .copier-answers.yml" "false" \
@@ -297,6 +287,183 @@ expect "checks: each required check comes from GitHub Actions" "15368" \
     | .parameters.required_status_checks[].integration_id] | unique | join(",")' \
     "$work/checks/github/repository.yaml")"
 
+# gitq ARGS...: git with a test identity, no signing and no hooks, for the repositories of the test.
+gitq() {
+  git -c user.name=test -c user.email=test@example.com -c commit.gpgsign=false \
+    -c tag.gpgsign=false -c core.hooksPath=/dev/null -c init.defaultBranch=main "$@"
+}
+
+# The git hygiene hooks of the rendered .pre-commit-config.yaml (#70). The test copies the render of
+# the defaults into a git repository, in which pre-commit runs the hooks. The commit of HEAD is not
+# on GitHub yet, so the hook repository of this repository is the local checkout.
+hooks="$work/hooks"
+cp -R "$work/defaults" "$hooks"
+hooks_config="$hooks/.pre-commit-config.yaml"
+head_commit="$(git -C "$root" rev-parse HEAD)"
+expect "hooks: the ids of the hooks" \
+  "check-added-large-files check-case-conflict check-executables-have-shebangs check-json check-merge-conflict check-shebang-scripts-are-executable check-symlinks check-toml check-yaml commitizen commitizen-branch destroyed-symlinks detect-private-key end-of-file-fixer mixed-line-ending no-commit-to-branch private-data-guard trailing-whitespace" \
+  "$(yq -r '[.repos[].hooks[].id] | sort | join(" ")' "$hooks_config")"
+expect "hooks: minimum_pre_commit_version" "4.4.0" "$(yq -r '.minimum_pre_commit_version' "$hooks_config")"
+expect "hooks: default_install_hook_types" "pre-commit commit-msg pre-push" \
+  "$(yq -r '.default_install_hook_types | join(" ")' "$hooks_config")"
+expect "hooks: the arguments of commitizen" "--allow-abort --message-length-limit 72 --commit-msg-file" \
+  "$(yq -r '.repos[].hooks[] | select(.id == "commitizen") | .args | join(" ")' "$hooks_config")"
+# shellcheck disable=SC2016 # The variable of pre-commit, not of the shell.
+expect "hooks: the arguments of commitizen-branch" \
+  '--rev-range origin/main..$PRE_COMMIT_TO_REF --message-length-limit 72' \
+  "$(yq -r '.repos[].hooks[] | select(.id == "commitizen-branch") | .args | join(" ")' "$hooks_config")"
+secret_repo='.repos[] | select(.hooks | map(.id) | contains(["private-data-guard"]))'
+expect "hooks: the secret scan is the hook of this repository" \
+  "https://github.com/dan-petty/github-workflows" "$(yq -r "$secret_repo | .repo" "$hooks_config")"
+# Copier renders the working tree as a temporary commit, so the rev is a commit that only the render
+# knows. It is 40 hexadecimal characters, with the tag in a comment, as the pins of the callers are.
+secret_rev="$(yq -r "$secret_repo | .rev" "$hooks_config")"
+expect "hooks: the secret scan is at a commit, with the tag in a comment" "1" \
+  "$(grep -c -x -E "    rev: [0-9a-f]{40} # frozen: ${ref//./\\.}" "$hooks_config" || true)"
+expect "hooks: no upstream gitleaks hook" "0" "$(grep -c 'id: gitleaks' "$hooks_config" || true)"
+expect "hooks: the render holds no commitizen configuration file" "" \
+  "$(find "$hooks" -maxdepth 1 \( -name 'cz.*' -o -name '.cz.*' \) -printf '%f\n')"
+
+# fails NAME TEXT COMMAND...: COMMAND exits non-zero, and its output holds TEXT.
+fails() {
+  local name="$1" text="$2"
+  shift 2
+  cases=$((cases + 1))
+  if "$@" >"$work/fails.log" 2>&1; then
+    echo "FAIL $name: the command exits 0"
+    failures=$((failures + 1))
+  elif ! grep -q -F -- "$text" "$work/fails.log"; then
+    echo "FAIL $name: the output holds no \"$text\""
+    sed 's/^/     /' "$work/fails.log"
+    failures=$((failures + 1))
+  else
+    echo "ok   $name"
+  fi
+}
+
+# The first commit and the remote main, made before the hooks exist.
+sed -i -e "s|https://github.com/dan-petty/github-workflows|$root|" -e "s|$secret_rev|$head_commit|" \
+  "$hooks_config"
+gitq -C "$hooks" init --quiet -b work
+gitq -C "$hooks" add --all
+gitq -C "$hooks" commit --quiet -m "chore: add the render"
+gitq -C "$hooks" branch main
+gitq init --quiet --bare -b main "$work/hooks-origin.git"
+gitq -C "$hooks" remote add origin "$work/hooks-origin.git"
+gitq -C "$hooks" push --quiet origin main
+gitq -C "$hooks" fetch --quiet origin
+in_hooks() {
+  (cd "$hooks" && "$@")
+}
+check "hooks: pre-commit run --all-files" in_hooks pre-commit run --all-files
+for id in check-case-conflict check-symlinks destroyed-symlinks check-executables-have-shebangs \
+  check-shebang-scripts-are-executable private-data-guard; do
+  check "hooks: pre-commit run $id" in_hooks pre-commit run "$id" --all-files
+done
+
+# One `pre-commit install` writes the hook of each type of default_install_hook_types.
+check "hooks: pre-commit install" in_hooks pre-commit install
+for type in pre-commit commit-msg pre-push; do
+  check "hooks: .git/hooks/$type is executable" test -x "$hooks/.git/hooks/$type"
+done
+
+# The commit-msg hook. gitq sets core.hooksPath, so these commits run git with no -c core.hooksPath.
+hooks_git() {
+  git -C "$hooks" -c user.name=test -c user.email=test@example.com -c commit.gpgsign=false "$@"
+}
+printf 'one\n' >"$hooks/one.txt"
+hooks_git add one.txt
+fails "hooks: a message with no type fails the commit-msg hook" "commitizen check" \
+  hooks_git commit -m "a change with no type"
+long_message="feat: $(printf 'a%.0s' $(seq 1 67))"
+expect "hooks: the long message has 73 characters" "73" "${#long_message}"
+fails "hooks: a first line of 73 characters fails the commit-msg hook" "commitizen check" \
+  hooks_git commit -m "$long_message"
+check "hooks: a scoped breaking change passes the commit-msg hook" \
+  hooks_git commit -m "feat(api)!: add the endpoint"
+
+# The pre-push hook checks each commit of origin/main..<the pushed commit>. The bad commit is made
+# with hooks off, as a commit of a clone that did not install them.
+git -C "$hooks" branch good
+git -C "$hooks" -c core.hooksPath=/dev/null -c user.name=test -c user.email=test@example.com \
+  -c commit.gpgsign=false commit --quiet --allow-empty -m "a commit with no type"
+fails "hooks: a bad commit fails the pre-push hook" "commitizen check branch" \
+  git -C "$hooks" push origin work
+check "hooks: a branch of good commits passes the pre-push hook" git -C "$hooks" push origin good
+
+# The title check runs `cz check` in the devtools image (#70). The test runs the command of the step
+# with sample titles in a folder with no commitizen configuration, so commitizen uses its defaults.
+title_command="$(yq -r '.jobs."semantic-title".steps[] | select(.run != null) | .run' \
+  "$root/.github/workflows/pr-title.yml")"
+# shellcheck disable=SC2016 # The variable of the step, not of the shell.
+expect "pr-title.yml: the command of the title check" \
+  'cz check --allowed-prefixes --message-length-limit 72 --message "$PR_TITLE"' "$title_command"
+expect "pr-title.yml: no input scopes" "runs-on" \
+  "$(yq -r '.on.workflow_call.inputs | keys | join(" ")' "$root/.github/workflows/pr-title.yml")"
+expect "pr-title.yml: the job runs in the devtools image" "ghcr.io/dan-petty/devtools:" \
+  "$(yq -r '.jobs."semantic-title".container.image' "$root/.github/workflows/pr-title.yml" | sed 's/:[0-9].*/:/')"
+expect "pr-title.yml: the job asks for contents: read only" '{"contents":"read"}' \
+  "$(yq -o=json -I=0 '.jobs."semantic-title".permissions' "$root/.github/workflows/pr-title.yml")"
+expect "pr-title.yml: the job runs no action of the title check" "0" \
+  "$(grep -c 'action-semantic-pull-request' "$root/.github/workflows/pr-title.yml" || true)"
+mkdir "$work/title"
+title() {
+  (cd "$work/title" && PR_TITLE="$1" bash -c "$title_command")
+}
+check "title: a scoped breaking change passes" title "feat(api)!: add the endpoint"
+check "title: a type with no scope passes" title "fix: handle an empty list"
+fails "title: a title with no type fails" "failed" title "bad title"
+fails "title: a title with the type Merge fails" "failed" title "Merge branch main into topic"
+fails "title: a title of 73 characters fails" "failed" title "feat: $(printf 'a%.0s' $(seq 1 67))"
+check "title: a title of 72 characters passes" title "feat: $(printf 'a%.0s' $(seq 1 66))"
+expect "defaults: the title caller passes no scopes" "runs-on" \
+  "$(yq -r '.jobs."pr-title".with | keys | join(" ")' "$work/defaults/.github/workflows/pr-title.yml")"
+expect "defaults: the title caller asks for contents: read only" '{"contents":"read"}' \
+  "$(yq -o=json -I=0 '.jobs."pr-title".permissions' "$work/defaults/.github/workflows/pr-title.yml")"
+expect "this repository: the title caller passes no scopes" "null" \
+  "$(yq -r '.jobs."pr-title".with' "$root/.github/workflows/pr-title-caller.yml")"
+expect "defaults: the title caller sets no concurrency group" "null" \
+  "$(yq -r '.concurrency' "$work/defaults/.github/workflows/pr-title.yml")"
+
+# The callers of pre-commit.yml and private-data.yml (#70) run on pull_request only, with a group per
+# pull request that cancels an older run of the same pull request. The title caller sets no group,
+# so no event cancels a title run (openspec/specs/pr-title-runs).
+for caller in pre-commit private-data; do
+  caller_file="$work/defaults/.github/workflows/$caller.yml"
+  expect "defaults: the reusable $caller workflow" \
+    "dan-petty/github-workflows/.github/workflows/$caller.yml" "$(uses defaults "$caller.yml" | sed 's/@.*//')"
+  expect "defaults: the trigger of the $caller caller" "pull_request" \
+    "$(yq -r '.on | keys | join(" ")' "$caller_file")"
+  # shellcheck disable=SC2016 # The expression of GitHub Actions, not of the shell.
+  expect "defaults: the concurrency group of the $caller caller" \
+    '${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}' \
+    "$(yq -r '.concurrency.group' "$caller_file")"
+  # shellcheck disable=SC2016 # The expression of GitHub Actions, not of the shell.
+  expect "defaults: the $caller caller cancels an older run of a pull request only" \
+    "\${{ github.event_name == 'pull_request' }}" "$(yq -r '.concurrency."cancel-in-progress"' "$caller_file")"
+  expect "defaults: the $caller caller asks for contents: read only" '{"contents":"read"}' \
+    "$(yq -o=json -I=0 '.jobs[].permissions' "$caller_file")"
+  # shellcheck disable=SC2016 # The expression of GitHub Actions, not of the shell.
+  expect "defaults: the $caller caller takes the runner variable" '${{ vars.RUNNER }}' \
+    "$(yq -r '.jobs[].with."runs-on"' "$caller_file")"
+done
+# shellcheck disable=SC2016 # The expression of GitHub Actions, not of the shell.
+expect "defaults: the private-data caller passes the secret by name" \
+  'PRIVATE_DOMAINS=${{ secrets.PRIVATE_DOMAINS }}' \
+  "$(yq -r '.jobs[].secrets | to_entries | map(.key + "=" + .value) | join(" ")' \
+    "$work/defaults/.github/workflows/private-data.yml")"
+# shellcheck disable=SC2016 # The variables of the step, not of the shell.
+expect "private-data.yml: the step of a pull request scans the range of the commits" \
+  'if: github.event_name == '"'"'pull_request'"'"' run: .workflow-source/scripts/private-data-scan.sh git --log-opts="$BASE_SHA..$HEAD_SHA"' \
+  "$(yq -r '.jobs.scan.steps[] | select(.run != null and (.run | test("git --log-opts"))) | "if: " + .if + " run: " + .run' \
+    "$root/.github/workflows/private-data.yml")"
+expect "pre-commit.yml: the job runs pre-commit run --all-files" "1" \
+  "$(yq -r '.jobs[].steps[].run // ""' "$root/.github/workflows/pre-commit.yml" | grep -c -E '^pre-commit run --all-files' || true)"
+expect "pre-commit.yml: the job runs in the devtools image" "ghcr.io/dan-petty/devtools:" \
+  "$(yq -r '.jobs[].container.image' "$root/.github/workflows/pre-commit.yml" | sed 's/:[0-9].*/:/')"
+expect "pre-commit.yml: the job asks for contents: read only" '{"contents":"read"}' \
+  "$(yq -o=json -I=0 '.jobs[].permissions' "$root/.github/workflows/pre-commit.yml")"
+
 # With code_coverage=true, the rendered ruleset holds the code_coverage rule with minimum_coverage: 80.
 render coverage code_coverage=true
 validate coverage
@@ -309,10 +476,6 @@ expect "coverage: minimum_coverage is 80" "80" \
 # source is a git repository with copier.yml and templates/ of the working tree, and lightweight
 # tags, as the release tags of this repository. Each caller pins the commit of the tag, with the tag in a
 # comment: the text that the github-actions manager of Renovate writes for a digest pin of the tag.
-gitq() {
-  git -c user.name=test -c user.email=test@example.com -c commit.gpgsign=false \
-    -c tag.gpgsign=false -c core.hooksPath=/dev/null -c init.defaultBranch=main "$@"
-}
 src="$work/src"
 mkdir "$src"
 cp -R "$root/copier.yml" "$root/templates" "$src/"
@@ -329,6 +492,8 @@ expect "tag: each caller pins the commit of the tag" \
   "uses: dan-petty/github-workflows/.github/workflows/advisories.yml@$first # v1.0.0
 uses: dan-petty/github-workflows/.github/workflows/labels.yml@$first # v1.0.0
 uses: dan-petty/github-workflows/.github/workflows/pr-title.yml@$first # v1.0.0
+uses: dan-petty/github-workflows/.github/workflows/pre-commit.yml@$first # v1.0.0
+uses: dan-petty/github-workflows/.github/workflows/private-data.yml@$first # v1.0.0
 uses: dan-petty/github-workflows/.github/workflows/release.yml@$first # v1.0.0" "$(pins "$work/tag")"
 
 # Each file has one owner. The files of $kept belong to the repository after the first copy
@@ -418,15 +583,17 @@ for name in update recopy; do
     "uses: dan-petty/github-workflows/.github/workflows/advisories.yml@$next # v1.1.0
 uses: dan-petty/github-workflows/.github/workflows/labels.yml@$next # v1.1.0
 uses: dan-petty/github-workflows/.github/workflows/pr-title.yml@$next # v1.1.0
+uses: dan-petty/github-workflows/.github/workflows/pre-commit.yml@$next # v1.1.0
+uses: dan-petty/github-workflows/.github/workflows/private-data.yml@$next # v1.1.0
 uses: dan-petty/github-workflows/.github/workflows/release.yml@$next # v1.1.0" "$(pins "$dir")"
 done
 
 # A repository adds a scope with `copier update` at its own tag. The update writes the scope into
-# the labels and into the title caller, which keeps its pin.
+# the labels, and the title caller keeps its pin.
 cp -R "$work/tag" "$work/scope"
 check "scope: copier update" copier update --quiet --skip-answered --defaults --vcs-ref=:current: \
   --data scopes=api "$work/scope"
-expect "scope: the scopes of the title caller" "api ci deps docs main spec" "$(title_scopes scope)"
+expect "scope: the label of the new scope" "1" "$(labels scope | grep -c -w 'scope/api' || true)"
 expect "scope: each caller keeps the commit of its tag" "$(pins "$work/tag")" "$(pins "$work/scope")"
 
 # A repository adds the publish call with `copier update` at its own tag, and then takes the next
@@ -636,8 +803,6 @@ for type in simple python node; do
   expect "$type: labels" \
     "scope/ci scope/deps scope/docs scope/api scope/worker autorelease: pending autorelease: tagged" \
     "$(labels "$type")"
-  expect "$type: the scopes of the title caller" "api ci deps docs main spec worker" \
-    "$(title_scopes "$type")"
   expect "$type: release type" "$type" \
     "$(jq -r '."release-type"' "$work/$type/release-please-config.json")"
 done
@@ -647,6 +812,8 @@ done
 # job of the reusable workflow gets the value of the secret of the environment release.
 expect "simple: no environment in the settings baseline" "0" \
   "$(yq -r '.environments // [] | length' "$work/simple/github/repository.yaml")"
+expect "simple: the release workflow names no commitizen" "0" \
+  "$(grep -c -E 'commitizen|cz ' "$work/simple/.github/workflows/release.yml" || true)"
 expect "simple: the reusable release workflow" \
   "dan-petty/github-workflows/.github/workflows/release.yml" "$(uses simple release.yml | sed 's/@.*//')"
 expect "simple: the permissions of the release caller" "{}" \

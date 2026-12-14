@@ -154,25 +154,25 @@
       "versioning": "regex:^(?<major>\\d+)\\.(?<minor>\\d+)\\.(?<patch>\\d+)-[0-9a-f]+$"
     },
     {
-      "description": "An image with a registry host is named by the last two parts of its reference, and a digest update leaves out the tag, so the title stays within 60 characters. The rule of the devcontainer features comes after this rule and replaces its name.",
+      "description": "An image with a registry host is named by the last two parts of its reference, and a digest update leaves out the tag, so the title stays within the 72 characters of the title check. The rule of the devcontainer features comes after this rule and replaces its name.",
       "matchDatasources": ["docker"],
       "matchPackageNames": ["/^[^/]*\\.[^/]*\\//"],
       "commitMessageTopic": "{{{replace '^(.*/)?([^/]+/[^/]+)$' '$2' depName}}} {{#if (equals updateType 'digest')}}Docker digest{{else}}Docker tag{{/if}}"
     },
     {
-      "description": "An image of Docker Hub has no registry host. Its title names the full image and leaves out the words Docker tag, so a long name stays within 60 characters. The commit subject of a pull request with one commit is checked too, and the topic sets it.",
+      "description": "An image of Docker Hub has no registry host. Its title names the full image and leaves out the words Docker tag, so a long name stays within the 72 characters of the title check. The commit subject of a pull request with one commit is checked too, and the topic sets it.",
       "matchDatasources": ["docker"],
       "matchPackageNames": ["/^[^/.]+(\\/[^/]+)?$/"],
       "commitMessageTopic": "{{{depName}}}"
     },
     {
-      "description": "An action dependency names itself without the word action, so the title stays within 60 characters.",
+      "description": "An action dependency names itself without the word action, so the title stays within the 72 characters of the title check.",
       "matchManagers": ["github-actions"],
       "matchDepTypes": ["action"],
       "commitMessageTopic": "{{{depName}}}"
     },
     {
-      "description": "A feature is named by the last part of its reference, so the title stays within 60 characters.",
+      "description": "A feature is named by the last part of its reference, so the title stays within the 72 characters of the title check.",
       "matchManagers": ["devcontainer"],
       "matchDatasources": ["docker"],
       "commitMessageTopic": "feature {{{replace '^.+/' '' depName}}}"
@@ -196,7 +196,7 @@
       "pinDigests": false
     },
     {
-      "description": "Each manager names infra in its own form: dan-petty/infra, github.com/dan-petty/infra, https://github.com/dan-petty/infra or https://github.com/dan-petty/infra.git (a Kustomize remote, an OpenTofu module, an Ansible collection, an Argo CD source). The title takes the name, so each form gets the one name dan-petty/infra and the title stays within 60 characters. The rule changes only the title: the lookups still read the name of the manager.",
+      "description": "Each manager names infra in its own form: dan-petty/infra, github.com/dan-petty/infra, https://github.com/dan-petty/infra or https://github.com/dan-petty/infra.git (a Kustomize remote, an OpenTofu module, an Ansible collection, an Argo CD source). The title takes the name, so each form gets the one name dan-petty/infra and the title stays within the 72 characters of the title check. The rule changes only the title: the lookups still read the name of the manager.",
       "matchPackageNames": ["/^(https://)?(github\\.com/)?dan-petty/infra(\\.git)?$/"],
       "commitMessageTopic": "dan-petty/infra"
     },
@@ -212,9 +212,9 @@
       "commitMessageTopic": "dan-petty/github-workflows template"
     },
     {
-      "description": "Each file has one owner (#225). The repository template of dan-petty/github-workflows renders the callers .github/workflows/labels.yml (dan-petty/github-workflows#165), .github/workflows/pr-title.yml and .github/workflows/release.yml with the commit of its release tag, and the copier update moves these pins with the other files of the template. So the github-actions manager leaves them alone: when Renovate also moves them, the copier update conflicts. A caller in another file, such as one of k8s-validate.yml, still gets its updates, on one branch across minor and patch releases.",
+      "description": "Each file has one owner (#225). The repository template of dan-petty/github-workflows renders the callers .github/workflows/labels.yml (dan-petty/github-workflows#165), .github/workflows/pr-title.yml, .github/workflows/pre-commit.yml, .github/workflows/private-data.yml and .github/workflows/release.yml with the commit of its release tag, and the copier update moves these pins with the other files of the template. So the github-actions manager leaves them alone: when Renovate also moves them, the copier update conflicts. A caller in another file, such as one of k8s-validate.yml, still gets its updates, on one branch across minor and patch releases.",
       "matchManagers": ["github-actions"],
-      "matchFileNames": [".github/workflows/labels.yml", ".github/workflows/pr-title.yml", ".github/workflows/release.yml"],
+      "matchFileNames": [".github/workflows/labels.yml", ".github/workflows/pr-title.yml", ".github/workflows/pre-commit.yml", ".github/workflows/private-data.yml", ".github/workflows/release.yml"],
       "matchPackageNames": ["dan-petty/github-workflows"],
       "enabled": false
     },
