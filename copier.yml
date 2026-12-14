@@ -37,6 +37,7 @@ _exclude:
   - "{% if not release_flow %}.release-please-manifest.json{% endif %}"
   - "{% if not (release_flow and release_type == 'simple') %}version.txt{% endif %}"
   - "{% if not pre_commit_workflow %}.github/workflows/pre-commit.yml{% endif %}"
+  - "{% if not private_data_workflow %}.github/workflows/private-data.yml{% endif %}"
 
 release_flow:
   type: bool
@@ -140,6 +141,14 @@ pre_commit_workflow:
   help: >-
     Render .github/workflows/pre-commit.yml to run pre-commit on each pull request. The default is
     true. Answer false for a repository whose own CI job already runs pre-commit.
+  default: true
+
+private_data_workflow:
+  type: bool
+  help: >-
+    Render .github/workflows/private-data.yml to scan each pull request with the public-repository
+    private-data rules. The default is true. Answer false for a private repository that intentionally
+    holds private addresses, local hostnames or device paths.
   default: true
 
 # The release tag of this repository in the comment of each caller of a reusable workflow. Copier

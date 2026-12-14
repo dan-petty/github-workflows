@@ -401,10 +401,10 @@ title_command="$(yq -r '.jobs."semantic-title".steps[] | select(.run != null) | 
 # shellcheck disable=SC2016 # The variable of the step, not of the shell.
 expect "pr-title.yml: the command of the title check" \
   'cz check --allowed-prefixes --message-length-limit 72 --message "$PR_TITLE"' "$title_command"
-expect "pr-title.yml: no input scopes" "runs-on" \
+expect "pr-title.yml: no input scopes" "runs-on container" \
   "$(yq -r '.on.workflow_call.inputs | keys | join(" ")' "$root/.github/workflows/pr-title.yml")"
-expect "pr-title.yml: the job runs in the devtools image" "ghcr.io/dan-petty/devtools:" \
-  "$(yq -r '.jobs."semantic-title".container.image' "$root/.github/workflows/pr-title.yml" | sed 's/:[0-9].*/:/')"
+expect "pr-title.yml: the job runs in the devtools image" "1" \
+  "$(yq -r '.jobs."semantic-title".container' "$root/.github/workflows/pr-title.yml" | grep -c 'ghcr.io/dan-petty/devtools:' || true)"
 expect "pr-title.yml: the job asks for contents: read only" '{"contents":"read"}' \
   "$(yq -o=json -I=0 '.jobs."semantic-title".permissions' "$root/.github/workflows/pr-title.yml")"
 expect "pr-title.yml: the job runs no action of the title check" "0" \
@@ -419,8 +419,11 @@ fails "title: a title with no type fails" "failed" title "bad title"
 fails "title: a title with the type Merge fails" "failed" title "Merge branch main into topic"
 fails "title: a title of 73 characters fails" "failed" title "feat: $(printf 'a%.0s' $(seq 1 67))"
 check "title: a title of 72 characters passes" title "feat: $(printf 'a%.0s' $(seq 1 66))"
-expect "defaults: the title caller passes no scopes" "runs-on" \
+expect "defaults: the title caller passes no scopes" "runs-on container" \
   "$(yq -r '.jobs."pr-title".with | keys | join(" ")' "$work/defaults/.github/workflows/pr-title.yml")"
+# shellcheck disable=SC2016 # The expression of GitHub Actions, not of the shell.
+expect "defaults: the title caller passes container expression" "\${{ vars.RUNNER == '' }}" \
+  "$(yq -r '.jobs."pr-title".with.container' "$work/defaults/.github/workflows/pr-title.yml")"
 expect "defaults: the title caller asks for contents: read only" '{"contents":"read"}' \
   "$(yq -o=json -I=0 '.jobs."pr-title".permissions' "$work/defaults/.github/workflows/pr-title.yml")"
 expect "this repository: the title caller passes no scopes" "null" \
@@ -449,6 +452,9 @@ for caller in pre-commit private-data; do
   # shellcheck disable=SC2016 # The expression of GitHub Actions, not of the shell.
   expect "defaults: the $caller caller takes the runner variable" '${{ vars.RUNNER }}' \
     "$(yq -r '.jobs[].with."runs-on"' "$caller_file")"
+  # shellcheck disable=SC2016 # The expression of GitHub Actions, not of the shell.
+  expect "defaults: the $caller caller passes container expression" "\${{ vars.RUNNER == '' }}" \
+    "$(yq -r '.jobs[].with.container' "$caller_file")"
 done
 # shellcheck disable=SC2016 # The expression of GitHub Actions, not of the shell.
 expect "defaults: the private-data caller passes the secret by name" \
@@ -462,8 +468,8 @@ expect "private-data.yml: the step of a pull request scans the range of the comm
     "$root/.github/workflows/private-data.yml")"
 expect "pre-commit.yml: the job runs pre-commit run --all-files" "1" \
   "$(yq -r '.jobs[].steps[].run // ""' "$root/.github/workflows/pre-commit.yml" | grep -c -E '^pre-commit run --all-files' || true)"
-expect "pre-commit.yml: the job runs in the devtools image" "ghcr.io/dan-petty/devtools:" \
-  "$(yq -r '.jobs[].container.image' "$root/.github/workflows/pre-commit.yml" | sed 's/:[0-9].*/:/')"
+expect "pre-commit.yml: the job runs in the devtools image" "1" \
+  "$(yq -r '.jobs[].container' "$root/.github/workflows/pre-commit.yml" | grep -c 'ghcr.io/dan-petty/devtools:' || true)"
 expect "pre-commit.yml: the job asks for contents: read only" '{"contents":"read"}' \
   "$(yq -o=json -I=0 '.jobs[].permissions' "$root/.github/workflows/pre-commit.yml")"
 
@@ -1053,14 +1059,24 @@ for data in 'release_publish_permissions=[contents]' 'release_publish_permission
   rm -rf "$work/refused"
 done
 
-# Default renders omit gitleaks_config and pre_commit_workflow from .copier-answers.yml and leave
-# gitleaks-config unset on private-data.yml.
-expect "defaults: private-data caller passes runs-on only" "runs-on" \
+# Default renders omit gitleaks_config, pre_commit_workflow and private_data_workflow from
+# .copier-answers.yml and leave gitleaks-config unset on private-data.yml.
+expect "defaults: private-data caller passes runs-on and container only" "runs-on container" \
   "$(yq -r '.jobs."private-data".with | keys | join(" ")' "$work/defaults/.github/workflows/private-data.yml")"
 expect "defaults: .copier-answers.yml omits gitleaks_config" "false" \
   "$(yq -r 'has("gitleaks_config")' "$work/defaults/.copier-answers.yml")"
 expect "defaults: .copier-answers.yml omits pre_commit_workflow" "false" \
   "$(yq -r 'has("pre_commit_workflow")' "$work/defaults/.copier-answers.yml")"
+expect "defaults: .copier-answers.yml omits private_data_workflow" "false" \
+  "$(yq -r 'has("private_data_workflow")' "$work/defaults/.copier-answers.yml")"
+
+# private_data_workflow=false omits .github/workflows/private-data.yml for private repositories.
+render no-private-data private_data_workflow=false
+validate no-private-data
+expect "no-private-data: private-data.yml is omitted" "missing" \
+  "$([ -e "$work/no-private-data/.github/workflows/private-data.yml" ] && echo present || echo missing)"
+expect "no-private-data: .copier-answers.yml records private_data_workflow=false" "false" \
+  "$(yq -r '.private_data_workflow' "$work/no-private-data/.copier-answers.yml")"
 
 # gitleaks_config passes the caller config path to private-data.yml, and pre_commit_workflow=false
 # omits .github/workflows/pre-commit.yml.
