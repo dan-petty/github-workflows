@@ -1,0 +1,33 @@
+name: Pages
+
+# Publish this repository's documentation to GitHub Pages using the reusable pages.yml workflow of
+# the same commit.
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "README.md"
+      - "CHANGELOG.md"
+      - "templates/README.md"
+      - "renovate/README.md"
+      - ".github/workflows/pages-caller.yml"
+      - ".github/workflows/pages.yml"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  pages:
+    name: Pages
+    uses: $/.github/workflows/pages.yml
+    permissions:
+      contents: read # Check out the repository.
+      pages: write # Deploy the built site to GitHub Pages.
+      id-token: write # Authenticate the Pages deployment via OIDC.
+    with:
+      deploy: true

@@ -3,4 +3,5 @@
 {% if not gitleaks_config %}{% set _ = _copier_answers.pop('gitleaks_config', none) %}{% endif -%}
 {% if pre_commit_workflow %}{% set _ = _copier_answers.pop('pre_commit_workflow', none) %}{% endif -%}
 {% if private_data_workflow %}{% set _ = _copier_answers.pop('private_data_workflow', none) %}{% endif -%}
+{% if not pages_workflow %}{% set _ = _copier_answers.pop('pages_workflow', none) %}{% endif -%}
 {{ _copier_answers|to_nice_yaml -}}
