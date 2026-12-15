@@ -1,0 +1,179 @@
+name: Pages
+
+# Build and optionally deploy a self-hosted Vue 3, Hummingbird, and OpenUI GitHub Pages site for
+# any repository, as a reusable workflow. Another repository calls the workflow at the commit
+# <sha> of a release tag of this repository, with the tag in a comment, and Renovate updates both
+# (README.md, "Pin a release"):
+#
+#   on:
+#     push:
+#       branches: [main]
+#     pull_request:
+#   permissions: {}
+#   jobs:
+#     pages:
+#       name: Pages
+#       uses: dan-petty/github-workflows/.github/workflows/pages.yml@<sha> # vX.Y.Z
+#       permissions:
+#         contents: read
+#         pages: write
+#         id-token: write
+#       with:
+#         deploy: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+#
+# The calling job must grant contents: read, pages: write and id-token: write because GitHub
+# Actions checks the union of all job permissions in a called workflow at startup.
+#
+# The build job runs in the devtools image by default (container: true), runs
+# `devops docs site build --renderer vue`, verifies the generated HTML, search index, and Vue UI
+# bundle with zero Markdown files remaining, and uploads and deploys the Pages artifact only when
+# `deploy` is true.
+on:
+  workflow_call:
+    inputs:
+      strict:
+        description: >-
+          Pass --strict to `devops docs site build` so navigation or build-commit defects fail the
+          build.
+        type: boolean
+        default: true
+      deploy:
+        description: >-
+          Upload the built site artifact and deploy it to the github-pages environment. Leave false
+          on pull requests to validate the build without deploying.
+        type: boolean
+        default: false
+      project-review-url:
+        description: >-
+          Optional URL of the repository project review index added as a Project review nav link.
+        type: string
+        default: ""
+      site-title:
+        description: >-
+          Optional site title override (defaults to zensical.toml or the repository name).
+        type: string
+        default: ""
+      devops-cli-ref:
+        description: >-
+          Git ref or release tag of dan-petty/devops-cli used via uvx when `devops` is not already
+          installed in the runner or container image.
+        type: string
+        default: main
+      runs-on:
+        description: >-
+          The runner label of the build job, such as a runner scale set of the caller. Empty
+          selects the GitHub-hosted runner ubuntu-26.04.
+        type: string
+        default: ""
+      container:
+        description: >-
+          Run the build job in the devtools image as a container on the runner. Pass false when the
+          runner is already the devtools image.
+        type: boolean
+        default: true
+
+permissions: {}
+
+env:
+  # No tool of the job reports usage.
+  DO_NOT_TRACK: "1"
+  # The container runs as root on a workspace of another owner, so git needs this to read it.
+  GIT_CONFIG_COUNT: "1"
+  GIT_CONFIG_KEY_0: safe.directory
+  GIT_CONFIG_VALUE_0: "*"
+
+jobs:
+  build:
+    name: Build
+    runs-on: ${{ inputs.runs-on || 'ubuntu-26.04' }}
+    timeout-minutes: 10
+    # yamllint disable-line rule:line-length
+    container: ${{ inputs.container && 'ghcr.io/dan-petty/devtools:1.14.6@sha256:8f2b9b77a59e6c3c9e4a6c79f4a269653688e8797036d4348d66618e92d61705' || '' }}
+    permissions:
+      contents: read # Check out the repository.
+
+    steps:
+      - name: Check out the repository
+        id: checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Build Vue, Hummingbird, and OpenUI docs site
+        id: build
+        timeout-minutes: 6
+        shell: bash
+        env:
+          STRICT: ${{ inputs.strict }}
+          PROJECT_REVIEW_URL: ${{ inputs.project-review-url }}
+          SITE_TITLE: ${{ inputs.site-title }}
+          DEVOPS_CLI_REF: ${{ inputs.devops-cli-ref }}
+          UV_PYTHON_DOWNLOADS: never
+        run: |
+          set -euo pipefail
+          args=(docs site build --renderer vue --output .data/site-src/site)
+          if [ "$STRICT" = "true" ]; then
+            args+=(--strict)
+          fi
+          if [ -n "$PROJECT_REVIEW_URL" ]; then
+            args+=(--project-review-url "$PROJECT_REVIEW_URL")
+          fi
+          if [ -n "$SITE_TITLE" ]; then
+            args+=(--site-title "$SITE_TITLE")
+          fi
+          if command -v devops >/dev/null 2>&1; then
+            devops "${args[@]}"
+          else
+            uvx --python 3.15 --from "git+https://github.com/dan-petty/devops-cli.git@${DEVOPS_CLI_REF}" \
+              devops "${args[@]}"
+          fi
+
+      - name: Verify built static site output
+        id: verify
+        timeout-minutes: 2
+        shell: bash
+        run: |
+          set -euo pipefail
+          site=".data/site-src/site"
+          for required in \
+            "$site/index.html" \
+            "$site/.nojekyll" \
+            "$site/search-index.json" \
+            "$site/assets/ui/devops-ui.css" \
+            "$site/assets/ui/devops-ui.iife.js"; do
+            if [ ! -f "$required" ]; then
+              echo "Missing required Pages file: $required" >&2
+              exit 1
+            fi
+          done
+          md_count="$(find "$site" -type f -name '*.md' | wc -l)"
+          if [ "$md_count" -ne 0 ]; then
+            echo "Built site contains $md_count Markdown file(s)" >&2
+            exit 1
+          fi
+
+      - name: Upload Pages artifact
+        id: upload
+        if: ${{ inputs.deploy }}
+        timeout-minutes: 3
+        uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        with:
+          path: .data/site-src/site
+
+  deploy:
+    name: Deploy
+    if: ${{ inputs.deploy }}
+    needs: build
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    permissions:
+      pages: write # Deploy the built site to GitHub Pages.
+      id-token: write # Authenticate the Pages deployment via OIDC.
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        timeout-minutes: 4
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
