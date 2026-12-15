@@ -18,7 +18,7 @@ each of these values ("Private-data guard").
 
 | Path | Content |
 | --- | --- |
-| `.github/workflows/` | The reusable workflows `advisories.yml`, `ansible.yml`, `changes.yml`, `ghcr-retention.yml`, `image.yml`, `k8s-validate.yml`, `labels.yml`, `lint.yml`, `opentofu.yml`, `pr-title.yml`, `pre-commit.yml`, `private-data.yml`, `python-dist.yml` and `release.yml`, CI (`ci.yml`), and the callers of this repository: the image check (`image-caller.yml`), the label sync (`labels-caller.yml`), the title check (`pr-title-caller.yml`) and the releases (`release-caller.yml`). |
+| `.github/workflows/` | The reusable workflows `advisories.yml`, `ansible.yml`, `changes.yml`, `ghcr-retention.yml`, `image.yml`, `k8s-validate.yml`, `labels.yml`, `lint.yml`, `opentofu.yml`, `pages.yml`, `pr-title.yml`, `pre-commit.yml`, `private-data.yml`, `python-dist.yml` and `release.yml`, CI (`ci.yml`), and the callers of this repository: the image check (`image-caller.yml`), the label sync (`labels-caller.yml`), the title check (`pr-title-caller.yml`) and the releases (`release-caller.yml`). |
 | `scripts/` | The scripts that the reusable workflows `advisories.yml` (`publish-advisories.sh`), `image.yml` (`image-check.sh`), `k8s-validate.yml` (`k8s-validate.sh` and `run-checks.sh`), `opentofu.yml` (`opentofu-check.sh`) and `private-data.yml` (`private-data-scan.sh`) run. |
 | `.kube-linter.yaml` | The shared kube-linter config of `k8s-validate.yml`. |
 | `.gitleaks.toml` | The shared rules of the private-data guard ("Private-data guard"). |
@@ -1118,6 +1118,7 @@ To run a job locally, run its command from the repository root in the devtools i
 | Container input | `tests/test-container-input.sh` (in the job Changes output) |
 | GHCR retention input | `tests/test-ghcr-retention.sh` (in the job Changes output) |
 | Python distribution | `tests/test-python-dist.sh` (in the job Changes output) |
+| Pages | `tests/test-pages.sh` (in the job Changes output) |
 | Workflows / Lint | `actionlint`, `git ls-files -z '*.sh' \| xargs -0 -r shellcheck`, `zizmor --offline .github/` and `git ls-files -z '*.yaml' '*.yml' \| xargs -0 -r yamllint --strict`. The Renovate validator runs only in CI, as the action of `lint.yml`. |
 | Repository template | `tests/test-repository-template.sh` ([templates/README.md](templates/README.md#test)), `tests/test-release-hold.sh` and `tests/test-publish-advisories.sh` |
 
