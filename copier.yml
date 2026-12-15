@@ -38,6 +38,7 @@ _exclude:
   - "{% if not (release_flow and release_type == 'simple') %}version.txt{% endif %}"
   - "{% if not pre_commit_workflow %}.github/workflows/pre-commit.yml{% endif %}"
   - "{% if not private_data_workflow %}.github/workflows/private-data.yml{% endif %}"
+  - "{% if not pages_workflow %}.github/workflows/pages.yml{% endif %}"
 
 release_flow:
   type: bool
@@ -150,6 +151,13 @@ private_data_workflow:
     private-data rules. The default is true. Answer false for a private repository that intentionally
     holds private addresses, local hostnames or device paths.
   default: true
+
+pages_workflow:
+  type: bool
+  help: >-
+    Render .github/workflows/pages.yml to build and deploy Vue 3, Hummingbird, and OpenUI static
+    documentation to GitHub Pages on push to main. The default is false.
+  default: false
 
 # The release tag of this repository in the comment of each caller of a reusable workflow. Copier
 # gives _commit, the tag that it renders. The caller pins _copier_conf.vcs_ref_hash, the commit of

@@ -1131,5 +1131,13 @@ else
   echo "ok   refused stored gitleaks_config"
 fi
 
+copier copy --quiet --defaults --vcs-ref HEAD --data pages_workflow=true "$root" "$work/pages-on"
+expect "pages_workflow=true renders .github/workflows/pages.yml" "yes" \
+  "$( [ -f "$work/pages-on/.github/workflows/pages.yml" ] && echo yes || echo no )"
+expect "pages_workflow=false omits .github/workflows/pages.yml" "no" \
+  "$( [ -f "$work/defaults/.github/workflows/pages.yml" ] && echo yes || echo no )"
+expect "pages_workflow=true pins pages.yml" "dan-petty/github-workflows/.github/workflows/pages.yml" \
+  "$(yq -r '.jobs.pages.uses' "$work/pages-on/.github/workflows/pages.yml" | sed 's/@.*//')"
+
 echo "$((cases - failures)) of $cases cases passed"
 [ "$failures" -eq 0 ]
