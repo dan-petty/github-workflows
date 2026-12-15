@@ -19,6 +19,10 @@
   color: "DCDCD6"
   description: "README and other documents"
 
+- name: "scope/image"
+  color: "DCDCD6"
+  description: "The reusable image check workflow"
+
 # release-please finds its release pull request by these labels.
 - name: "autorelease: pending"
   color: "DCDCD6"

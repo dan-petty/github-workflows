@@ -35,16 +35,19 @@ case "$1 $2" in
     ;;
 esac
 if [ "$1" = "run" ]; then
-  out="" file="" code=1
+  out="" file="" code=1 format=""
   args=("$@")
   for ((i = 0; i < ${#args[@]}; i++)); do
     case "${args[i]}" in
       *:/out) out="${args[i]%:/out}" ;;
       --output) file="${args[i + 1]#/out/}" ;;
       --exit-code) code="${args[i + 1]}" ;;
+      --format) format="${args[i + 1]}" ;;
     esac
   done
-  if [ -n "$file" ]; then
+  if [ "$format" = "table" ]; then
+    printf 'TABLE %s\n' "${args[${#args[@]}-1]}"
+  elif [ -n "$file" ]; then
     printf '{"version":"2.1.0","runs":[{"tool":{"driver":{"name":"Trivy"}},"results":[]}]}\n' >"$out/$file"
     target="${file%.sarif}"
     case " ${FAKE_TRIVY_FAIL-} " in *" $target "*) exit "$code" ;; esac
@@ -104,6 +107,10 @@ expect_log() {
 
 expect_no_log() {
   if grep -qF -- "$2" "$FAKE_DOCKER_LOG"; then fail "$1: '$2' in the docker log"; else pass "$1"; fi
+}
+
+expect_log_match() {
+  if grep -Eq -- "$2" "$FAKE_DOCKER_LOG"; then pass "$1"; else fail "$1: no line of the docker log matches '$2'"; fi
 }
 
 # The tag of each target comes from the output of `docker buildx bake --print`.
@@ -202,6 +209,48 @@ expect_log "scan: a gate target exits 1" "--exit-code 1"
 expect_log "scan: the scan reads the local image" "--image-src docker"
 expect_log "scan: one download of the database" "--download-db-only"
 expect_no_log "scan: no ignore file when the caller has none" "--ignorefile"
+expect_log "scan: --config /dev/null on the database download" "image --config /dev/null --download-db-only"
+for target in alpha beta-app; do
+  expect_log_match "scan: --config /dev/null on the SARIF scan of $target" \
+    "image .*--config /dev/null.*--format sarif --output /out/$target\.sarif"
+  expect_log_match "scan: --scanners vuln on the SARIF scan of $target" \
+    "image .*--scanners vuln.*--format sarif --output /out/$target\.sarif"
+  expect_log_match "scan: --ignore-unfixed on the SARIF scan of $target" \
+    "image .*--ignore-unfixed.*--format sarif --output /out/$target\.sarif"
+done
+expect_log_match "scan: --config /dev/null on the table scan of beta-app" \
+  "image .*--config /dev/null.*--format table"
+expect_log_match "scan: --scanners vuln on the table scan of beta-app" \
+  "image .*--scanners vuln.*--format table"
+expect_log_match "scan: --ignore-unfixed on the table scan of beta-app" \
+  "image .*--ignore-unfixed.*--format table"
+if [ "$(grep -cE -- 'image .*--format table' "$FAKE_DOCKER_LOG")" = 1 ] &&
+  grep -E -- 'image .*--format table' "$FAKE_DOCKER_LOG" | grep -qF -- "example.com/test/beta-app:ci" &&
+  ! grep -E -- 'image .*--format table' "$FAKE_DOCKER_LOG" | grep -qF -- "--output"; then
+  pass "scan: one table scan, for beta-app, with no --output"
+else
+  fail "scan: one table scan, for beta-app, with no --output"
+fi
+if grep -E -- 'image .*--format table' "$FAKE_DOCKER_LOG" | grep -qF -- "example.com/test/alpha:ci"; then
+  fail "scan: no table scan of the report-only target alpha"
+else
+  pass "scan: no table scan of the report-only target alpha"
+fi
+if grep -qxF -- "TABLE example.com/test/beta-app:ci" "$work/out"; then
+  pass "scan: the step output holds the findings table of beta-app"
+else
+  fail "scan: the step output holds the findings table of beta-app"
+fi
+if [ "$(cat "$caller/.image-check/status/alpha" 2>/dev/null)" = 0 ]; then
+  pass "scan: the status file of alpha holds 0"
+else
+  fail "scan: the status file of alpha holds 0"
+fi
+if [ "$(cat "$caller/.image-check/status/beta-app" 2>/dev/null)" = 1 ]; then
+  pass "scan: the status file of beta-app holds 1"
+else
+  fail "scan: the status file of beta-app holds 1"
+fi
 run_step gate
 expect_fail "gate: a failed gate scan fails the job"
 if grep -qF "beta-app" "$work/out" && ! grep -qF "alpha" "$work/out"; then
