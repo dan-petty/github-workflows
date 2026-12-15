@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.22.0](https://github.com/dan-petty/github-workflows/compare/v0.21.0...v0.22.0) (2026-12-15)
+
+
+### Features
+
+* **template:** add optional pages.yml workflow and self-caller ([#267](https://github.com/dan-petty/github-workflows/issues/267)) ([9aadc95](https://github.com/dan-petty/github-workflows/commit/9aadc95dd6a4e2f215dc530306a83c4f7a7544fc)), refs [#266](https://github.com/dan-petty/github-workflows/issues/266)
+
 ## [0.21.0](https://github.com/dan-petty/github-workflows/compare/v0.20.4...v0.21.0) (2026-12-15)
 
 
