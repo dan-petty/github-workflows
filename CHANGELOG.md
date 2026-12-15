@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.21.0](https://github.com/dan-petty/github-workflows/compare/v0.20.4...v0.21.0) (2026-12-15)
+
+
+### Features
+
+* **workflows:** add reusable Vue/Hummingbird Pages workflow ([#264](https://github.com/dan-petty/github-workflows/issues/264)) ([df59678](https://github.com/dan-petty/github-workflows/commit/df596788fb6eef1b935cb1af6fc4590f0e41395a))
+
 ## [0.20.4](https://github.com/dan-petty/github-workflows/compare/v0.20.3...v0.20.4) (2026-12-14)
 
 
