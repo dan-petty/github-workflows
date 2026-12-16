@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.22.1](https://github.com/dan-petty/github-workflows/compare/v0.22.0...v0.22.1) (2026-12-16)
+
+
+### Bug Fixes
+
+* **image:** add --config /dev/null, --scanners vuln, --ignore-unfixed ([#270](https://github.com/dan-petty/github-workflows/issues/270)) ([2f2c0bd](https://github.com/dan-petty/github-workflows/commit/2f2c0bdf40ba71015bffc4e18e5f6450cb9d7f58))
+
 ## [0.22.0](https://github.com/dan-petty/github-workflows/compare/v0.21.0...v0.22.0) (2026-12-15)
 
 
