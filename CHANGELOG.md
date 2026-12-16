@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.22.2](https://github.com/dan-petty/github-workflows/compare/v0.22.1...v0.22.2) (2026-12-16)
+
+
+### Bug Fixes
+
+* **image:** scan several targets without a Trivy cache lock ([#273](https://github.com/dan-petty/github-workflows/issues/273)) ([44da465](https://github.com/dan-petty/github-workflows/commit/44da465da952557771f1e2da6aa0b47fad03942e))
+
 ## [0.22.1](https://github.com/dan-petty/github-workflows/compare/v0.22.0...v0.22.1) (2026-12-16)
 
 
