@@ -476,13 +476,16 @@ the commit of the workflow, which a local run can also run, and each step reads 
 | Read the tags | `docker buildx bake --print`: the first tag of each target |
 | Build the smoke stage | When `smoke-dockerfile` is set: the stage `<target>-smoke` of that file for each target, with the build argument `<TARGET>_IMAGE` set to the tag. `<TARGET>` is the target name in upper case, with `_` in place of `-`. The build context is the repository root |
 | Run the smoke command | When `smoke-command` is set: that command in the repository root for each target, with the environment variables `TARGET` and `IMAGE_REF` |
-| Scan | [Trivy](https://trivy.dev/) of each image at the same time (`docker run` of the Trivy image, pinned by digest), for the severities `HIGH` and `CRITICAL`, with `--config /dev/null`, `--scanners vuln` and `--ignore-unfixed`. The scan reads the file `.trivyignore.yaml` of the caller when it exists. A target of `report-only-targets` gets the exit code 0. Each scan writes one SARIF file with the id `trivy-image-<target>/` |
+| Scan | [Trivy](https://trivy.dev/) of each image at the same time (`docker run` of the Trivy image, pinned by digest), for the severities `HIGH` and `CRITICAL`, with `--config /dev/null`, `--scanners vuln` and `--ignore-unfixed`. The scan downloads the Trivy database once into `STATE_DIR/trivy-cache`, copies its `db` directory into a per-target cache `STATE_DIR/trivy-caches/<target>`, and mounts each target cache at `/cache` with `TRIVY_CACHE_DIR=/cache`, so parallel scans take no shared cache lock. The scan reads the file `.trivyignore.yaml` of the caller when it exists. A target of `report-only-targets` gets the exit code 0. Each scan writes one SARIF file with the id `trivy-image-<target>/` |
 | Upload | `github/codeql-action/upload-sarif` of the folder of the SARIF files, also when a scan failed. Code scanning shows one analysis for each target, with the category `trivy-image-<target>` |
 | Fail on a scan | After the upload, the job fails when a scan of a gate target found a defect or did not finish |
 
 The scan passes `--config /dev/null` to every Trivy image invocation, so a caller's root
 `trivy.yaml` cannot change an image scan. It passes `--scanners vuln` and `--ignore-unfixed`, so
-secret scanning is off and an unfixed finding does not fail the gate. When a gate scan fails, a
+secret scanning is off and an unfixed finding does not fail the gate. The scan downloads the Trivy
+database once into `STATE_DIR/trivy-cache`, copies its `db` directory into a per-target cache
+`STATE_DIR/trivy-caches/<target>`, and mounts each target cache at `/cache` with
+`TRIVY_CACHE_DIR=/cache`, so parallel scans take no shared cache lock. When a gate scan fails, a
 second Trivy scan with `--format table` and no output file prints the findings in the job log, while
 the SARIF file and the exit code stay.
 

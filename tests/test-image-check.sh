@@ -11,7 +11,11 @@ work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 
 # The fake docker. FAKE_TRIVY_FAIL holds the targets whose scan finds a defect: Trivy then exits with
-# the value of --exit-code, so a scan with --exit-code 0 exits 0.
+# the value of --exit-code, so a scan with --exit-code 0 exits 0. The fake reads the host cache
+# directory mounted at /cache: on --download-db-only it writes the database there, and a scan whose
+# host cache holds no database fails. With FAKE_TRIVY_SLOW=1 a scan takes a lock in its host cache
+# directory and sleeps 6 seconds; a scan that cannot take the lock sleeps 5 seconds, writes no SARIF
+# file and exits 1 with the cache lock error of Trivy.
 mkdir -p "$work/bin"
 cat >"$work/bin/docker" <<'EOF_DOCKER'
 #!/usr/bin/env bash
@@ -35,16 +39,38 @@ case "$1 $2" in
     ;;
 esac
 if [ "$1" = "run" ]; then
-  out="" file="" code=1 format=""
+  out="" file="" code=1 format="" cache=""
   args=("$@")
   for ((i = 0; i < ${#args[@]}; i++)); do
     case "${args[i]}" in
       *:/out) out="${args[i]%:/out}" ;;
+      *:/cache) cache="${args[i]%:/cache}" ;;
       --output) file="${args[i + 1]#/out/}" ;;
       --exit-code) code="${args[i + 1]}" ;;
       --format) format="${args[i + 1]}" ;;
     esac
   done
+  case " $* " in
+    *" --download-db-only "*)
+      mkdir -p "$cache/db"
+      : >"$cache/db/trivy.db"
+      printf '{"Version":2}\n' >"$cache/db/metadata.json"
+      exit 0
+      ;;
+  esac
+  if [ ! -f "$cache/db/trivy.db" ] || [ ! -f "$cache/db/metadata.json" ]; then
+    echo "ERROR cache $cache holds no database" >&2
+    exit 1
+  fi
+  if [ "${FAKE_TRIVY_SLOW-}" = 1 ]; then
+    if ! mkdir "$cache/.lock" 2>/dev/null; then
+      sleep 5
+      echo "FATAL Fatal error cache may be in use by another process: timeout" >&2
+      exit 1
+    fi
+    trap 'rmdir "$cache/.lock" 2>/dev/null || true' EXIT
+    sleep 6
+  fi
   if [ "$format" = "table" ]; then
     printf 'TABLE %s\n' "${args[${#args[@]}-1]}"
   elif [ -n "$file" ]; then
@@ -90,7 +116,7 @@ new_caller() {
   caller="$work/caller-$cases-$RANDOM"
   mkdir -p "$caller"
   : >"$FAKE_DOCKER_LOG"
-  unset TARGETS SMOKE_DOCKERFILE SMOKE_COMMAND REPORT_ONLY_TARGETS FAKE_TRIVY_FAIL TRIVY_IGNORE_FILE
+  unset TARGETS SMOKE_DOCKERFILE SMOKE_COMMAND REPORT_ONLY_TARGETS FAKE_TRIVY_FAIL FAKE_TRIVY_SLOW TRIVY_IGNORE_FILE
 }
 
 expect_ok() {
@@ -278,6 +304,78 @@ printf 'misconfigurations: []\n' >"$caller/.trivyignore.yaml"
 run_step tags
 run_step scan
 expect_log "scan: the ignore file of the caller" "--ignorefile /work/.trivyignore.yaml"
+
+# The slow scan: the two targets of the fixture scan at the same time, each scan takes more than 5
+# seconds and holds a lock in its host cache directory. A shared cache makes one scan fail on the
+# lock; a per-target cache after one shared download lets both pass.
+slow_state="$work/slow-state"
+mkdir -p "$slow_state"
+new_caller
+export TARGETS=$'alpha\nbeta-app' REPORT_ONLY_TARGETS=alpha FAKE_TRIVY_SLOW=1
+slow_step() {
+  status=0
+  (
+    cd "$root" || exit 1
+    STATE_DIR="$slow_state" BAKE_FILE="tests/fixtures/image/docker-bake.hcl" \
+      TRIVY_IMAGE="ghcr.io/aquasecurity/trivy:0.0.0@sha256:0000000000000000000000000000000000000000000000000000000000000000" \
+      "$script" "$1"
+  ) >"$work/out" 2>&1 || status=$?
+}
+slow_step tags
+slow_step scan
+cp "$work/out" "$work/slow-scan.out"
+expect_ok "slow scan: the scan step exits 0"
+if grep -qF "cache may be in use" "$work/slow-scan.out"; then
+  fail "slow scan: the step output holds no cache lock error"
+else
+  pass "slow scan: the step output holds no cache lock error"
+fi
+if [ "$(grep -cF -- '--download-db-only' "$FAKE_DOCKER_LOG")" = 1 ]; then
+  pass "slow scan: one download of the database"
+else
+  fail "slow scan: one download of the database"
+fi
+alpha_cache="$(grep -F -- '--output /out/alpha.sarif' "$FAKE_DOCKER_LOG" | grep -oE -- '-v [^ ]+:/cache' | head -n 1 || true)"
+beta_cache="$(grep -F -- '--output /out/beta-app.sarif' "$FAKE_DOCKER_LOG" | grep -oE -- '-v [^ ]+:/cache' | head -n 1 || true)"
+if [ -n "$alpha_cache" ] && [ -n "$beta_cache" ] && [ "$alpha_cache" != "$beta_cache" ]; then
+  pass "slow scan: the two scans mount different host cache directories at /cache"
+else
+  fail "slow scan: the two scans mount different host cache directories at /cache ($alpha_cache, $beta_cache)"
+fi
+if grep -F -- '--output /out/alpha.sarif' "$FAKE_DOCKER_LOG" | grep -qF -- 'TRIVY_CACHE_DIR=/cache' &&
+  grep -F -- '--output /out/beta-app.sarif' "$FAKE_DOCKER_LOG" | grep -qF -- 'TRIVY_CACHE_DIR=/cache'; then
+  pass "slow scan: each scan sets TRIVY_CACHE_DIR=/cache"
+else
+  fail "slow scan: each scan sets TRIVY_CACHE_DIR=/cache"
+fi
+for target in alpha beta-app; do
+  if [ -f "$slow_state/trivy-caches/$target/db/trivy.db" ] &&
+    [ -f "$slow_state/trivy-caches/$target/db/metadata.json" ]; then
+    pass "slow scan: the cache of $target holds the database"
+  else
+    fail "slow scan: the cache of $target holds the database"
+  fi
+done
+for target in alpha beta-app; do
+  if [ "$(cat "$slow_state/status/$target" 2>/dev/null)" = 0 ]; then
+    pass "slow scan: the status file of $target holds 0"
+  else
+    fail "slow scan: the status file of $target holds 0"
+  fi
+  id="$(jq -r '.runs[0].automationDetails.id' "$slow_state/sarif/$target.sarif" 2>/dev/null || true)"
+  if [ "$id" = "trivy-image-$target/" ]; then
+    pass "slow scan: SARIF id of $target"
+  else
+    fail "slow scan: SARIF id of $target is '$id'"
+  fi
+done
+slow_step gate
+expect_ok "slow scan: the gate exits 0"
+if grep -q '^::error::' "$work/out"; then
+  fail "slow scan: the gate reports no failed scan"
+else
+  pass "slow scan: the gate reports no failed scan"
+fi
 
 echo
 echo "$cases cases, $failures failed"
