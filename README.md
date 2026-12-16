@@ -476,18 +476,19 @@ the commit of the workflow, which a local run can also run, and each step reads 
 | Read the tags | `docker buildx bake --print`: the first tag of each target |
 | Build the smoke stage | When `smoke-dockerfile` is set: the stage `<target>-smoke` of that file for each target, with the build argument `<TARGET>_IMAGE` set to the tag. `<TARGET>` is the target name in upper case, with `_` in place of `-`. The build context is the repository root |
 | Run the smoke command | When `smoke-command` is set: that command in the repository root for each target, with the environment variables `TARGET` and `IMAGE_REF` |
-| Scan | [Trivy](https://trivy.dev/) of each image at the same time (`docker run` of the Trivy image, pinned by digest), for the severities `HIGH` and `CRITICAL`, with `--config /dev/null`, `--scanners vuln` and `--ignore-unfixed`. The scan downloads the Trivy database once into `STATE_DIR/trivy-cache`, copies its `db` directory into a per-target cache `STATE_DIR/trivy-caches/<target>`, and mounts each target cache at `/cache` with `TRIVY_CACHE_DIR=/cache`, so parallel scans take no shared cache lock. The scan reads the file `.trivyignore.yaml` of the caller when it exists. A target of `report-only-targets` gets the exit code 0. Each scan writes one SARIF file with the id `trivy-image-<target>/` |
+| Scan | [Trivy](https://trivy.dev/) of each image at the same time (`docker run` of the Trivy image, pinned by digest), for the severities `HIGH` and `CRITICAL`, with `--config /dev/null`, `--scanners vuln` and `--ignore-unfixed`. A second scan of a gate target decides the gate on the severities of `gate-severity`. The scan downloads the Trivy database once into `STATE_DIR/trivy-cache`, copies its `db` directory into a per-target cache `STATE_DIR/trivy-caches/<target>`, and mounts each target cache at `/cache` with `TRIVY_CACHE_DIR=/cache`, so parallel scans take no shared cache lock. The scan reads the file `.trivyignore.yaml` of the caller when it exists. A target of `report-only-targets` gets the exit code 0. The scan of each target writes one SARIF file with the id `trivy-image-<target>/` |
 | Upload | `github/codeql-action/upload-sarif` of the folder of the SARIF files, also when a scan failed. Code scanning shows one analysis for each target, with the category `trivy-image-<target>` |
-| Fail on a scan | After the upload, the job fails when a scan of a gate target found a defect or did not finish |
+| Fail on a scan | After the upload, the job fails when a gate target holds a finding of `gate-severity`, or when a scan did not finish |
 
 The scan passes `--config /dev/null` to every Trivy image invocation, so a caller's root
 `trivy.yaml` cannot change an image scan. It passes `--scanners vuln` and `--ignore-unfixed`, so
 secret scanning is off and an unfixed finding does not fail the gate. The scan downloads the Trivy
 database once into `STATE_DIR/trivy-cache`, copies its `db` directory into a per-target cache
 `STATE_DIR/trivy-caches/<target>`, and mounts each target cache at `/cache` with
-`TRIVY_CACHE_DIR=/cache`, so parallel scans take no shared cache lock. When a gate scan fails, a
-second Trivy scan with `--format table` and no output file prints the findings in the job log, while
-the SARIF file and the exit code stay.
+`TRIVY_CACHE_DIR=/cache`, so parallel scans take no shared cache lock. When a gate target holds a
+`HIGH` or `CRITICAL` finding, a Trivy scan with `--format table` and no output file prints the
+findings in the job log. So with `gate-severity: CRITICAL`, a `HIGH` finding reaches the SARIF file
+and the job log, and does not fail the job.
 
 The job runs on a runner with Docker. The caller grants `contents: read` and `security-events: write`,
 because a called workflow can only lower the permissions of its caller. A job that calls a reusable
@@ -518,6 +519,7 @@ jobs:
 | `smoke-dockerfile` | The Dockerfile of the smoke stages. Empty builds no smoke stage. |
 | `smoke-command` | A shell command for each target. Empty runs no command. |
 | `report-only-targets` | The targets that Trivy scans with the exit code 0, one on each line. Empty makes each target a gate target. |
+| `gate-severity` | The severities that fail the job, as the value of `trivy --severity`. Default `HIGH,CRITICAL`. |
 | `runs-on` | The runner label of the job. Empty selects `ubuntu-26.04` ("Call the reusable workflows"). |
 | `timeout-minutes` | The time limit of the job. Default 30. |
 | `build-timeout-minutes` | The time limit of each of the steps that build the targets and the smoke stages, and run the smoke command. Default 20. |
