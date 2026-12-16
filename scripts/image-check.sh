@@ -17,14 +17,17 @@
 #                  step downloads the database once into STATE_DIR/trivy-cache, copies the db directory
 #                  into one cache directory per target at STATE_DIR/trivy-caches/<target>, and mounts
 #                  that cache at /cache with TRIVY_CACHE_DIR=/cache, so parallel scans take no shared
-#                  cache lock. A target of REPORT_ONLY_TARGETS gets --exit-code 0. Each Trivy image
-#                  invocation passes --config /dev/null, so a trivy.yaml of the caller cannot change the
-#                  scan. Each target scan passes --scanners vuln and --ignore-unfixed. Each scan writes
-#                  one SARIF file, STATE_DIR/sarif/<target>.sarif, with the id trivy-image-<target>/ in
-#                  runs[].automationDetails, and its exit code to STATE_DIR/status/<target>. A scan
-#                  with a nonzero exit code runs a second Trivy scan with --format table and no
-#                  output file, so the job log shows the findings. The step fails only when it cannot
-#                  scan: the step gate reports the scans.
+#                  cache lock. Each Trivy image invocation passes --config /dev/null, so a trivy.yaml
+#                  of the caller cannot change the scan. Each target scan passes --scanners vuln and
+#                  --ignore-unfixed. The first scan of a target reports the HIGH and CRITICAL findings
+#                  with --exit-code 0: it writes one SARIF file, STATE_DIR/sarif/<target>.sarif, with
+#                  the id trivy-image-<target>/ in runs[].automationDetails. A target with a finding,
+#                  or with a first scan that did not finish, gets a scan with --format table and no
+#                  output file, so the job log shows the findings. A target that is not in
+#                  REPORT_ONLY_TARGETS is a gate target: a last scan with --severity GATE_SEVERITY
+#                  and --exit-code 1 decides its gate. STATE_DIR/status/<target> gets the exit code
+#                  of the gate scan, or of the first scan when that one did not finish. The step
+#                  fails only when it cannot scan: the step gate reports the scans.
 #   gate           Fails when a scan has a nonzero exit code or no result. It runs after the upload of
 #                  the SARIF files, so a failed gate scan still reaches code scanning.
 #
@@ -34,6 +37,7 @@
 #   SMOKE_DOCKERFILE     the Dockerfile of the smoke stages. Empty gives no smoke build.
 #   SMOKE_COMMAND        the smoke command. Empty gives no smoke command.
 #   REPORT_ONLY_TARGETS  the targets that Trivy scans with the exit code 0, separated as TARGETS.
+#   GATE_SEVERITY        the severities that fail a gate target: HIGH,CRITICAL (default) or CRITICAL.
 #   TRIVY_IMAGE          the Trivy image reference, with a digest.
 #   TRIVY_IGNORE_FILE    the Trivy ignore file, used when it exists. Default: .trivyignore.yaml
 #   STATE_DIR            the folder of the files of the steps. Default: .image-check
@@ -144,33 +148,44 @@ trivy() {
 scan_one() {
   local target="$1" tag="$2" code=0 exit_code=1
   local cache_dir="$state_dir/trivy-caches/$target"
+  local gate_severity="${GATE_SEVERITY:-HIGH,CRITICAL}"
   local -a scan=(image --skip-db-update --image-src docker --config /dev/null --scanners vuln \
-    --ignore-unfixed --severity 'HIGH,CRITICAL')
+    --ignore-unfixed)
+  local -a report=(--severity 'HIGH,CRITICAL' --exit-code 0)
   if printf '%s\n' "$report_only" | grep -qxF -- "$target"; then
     exit_code=0
   fi
-  scan+=(--exit-code "$exit_code")
   if [ -f "$trivy_ignore_file" ]; then
     scan+=(--ignorefile "/work/$trivy_ignore_file")
   fi
-  echo "image-check: scan $target with --exit-code $exit_code"
-  trivy "$cache_dir" "${scan[@]}" --format sarif --output "/out/$target.sarif" "$tag" || code=$?
+  echo "image-check: scan $target with --exit-code $exit_code for $gate_severity"
+  # A finding does not change the exit code of this scan, so a nonzero code means it did not finish.
+  trivy "$cache_dir" "${scan[@]}" "${report[@]}" --format sarif --output "/out/$target.sarif" "$tag" || code=$?
   if [ -s "$state_dir/sarif/$target.sarif" ]; then
     jq --arg id "trivy-image-$target/" '.runs[] |= (.automationDetails.id = $id)' \
       "$state_dir/sarif/$target.sarif" >"$state_dir/sarif/$target.sarif.tmp"
     mv "$state_dir/sarif/$target.sarif.tmp" "$state_dir/sarif/$target.sarif"
   fi
-  echo "$code" >"$state_dir/status/$target"
   # The table reaches the job log. Its exit code does not change the gate or the SARIF file.
-  if [ "$code" != 0 ]; then
-    trivy "$cache_dir" "${scan[@]}" --format table "$tag" || true
+  if [ "$code" != 0 ] || jq -e '[.runs[].results[]] | length > 0' "$state_dir/sarif/$target.sarif" >/dev/null; then
+    trivy "$cache_dir" "${scan[@]}" "${report[@]}" --format table "$tag" || true
   fi
+  if [ "$exit_code" = 1 ] && [ "$code" = 0 ]; then
+    trivy "$cache_dir" "${scan[@]}" --severity "$gate_severity" --exit-code 1 --format table \
+      --output /dev/null "$tag" || code=$?
+  fi
+  echo "$code" >"$state_dir/status/$target"
 }
 
 step_scan() {
   local target tag
   local -a pids=()
   [ -n "${TRIVY_IMAGE-}" ] || die "TRIVY_IMAGE is empty"
+  # The SARIF file and the table hold HIGH and CRITICAL findings, so the gate reads no other severity.
+  case "${GATE_SEVERITY:-HIGH,CRITICAL}" in
+    HIGH,CRITICAL | CRITICAL) ;;
+    *) die "GATE_SEVERITY '$GATE_SEVERITY' is not HIGH,CRITICAL or CRITICAL" ;;
+  esac
   report_only="$(words "${REPORT_ONLY_TARGETS-}")"
   rm -rf "$state_dir/sarif" "$state_dir/status" "$state_dir/trivy-cache" "$state_dir/trivy-caches"
   mkdir -p "$state_dir/sarif" "$state_dir/status" "$state_dir/trivy-cache"

@@ -10,8 +10,10 @@ script="$root/scripts/image-check.sh"
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 
-# The fake docker. FAKE_TRIVY_FAIL holds the targets whose scan finds a defect: Trivy then exits with
-# the value of --exit-code, so a scan with --exit-code 0 exits 0. The fake reads the host cache
+# The fake docker. FAKE_TRIVY_FAIL holds the targets with a CRITICAL defect and FAKE_TRIVY_HIGH the
+# targets with a HIGH defect only: a scan whose --severity holds that word finds it, writes a result
+# to its SARIF file and exits with the value of --exit-code, so a scan with --exit-code 0 exits 0.
+# FAKE_TRIVY_BROKEN holds the targets whose scan cannot run. The fake reads the host cache
 # directory mounted at /cache: on --download-db-only it writes the database there, and a scan whose
 # host cache holds no database fails. With FAKE_TRIVY_SLOW=1 a scan takes a lock in its host cache
 # directory and sleeps 6 seconds; a scan that cannot take the lock sleeps 5 seconds, writes no SARIF
@@ -39,7 +41,7 @@ case "$1 $2" in
     ;;
 esac
 if [ "$1" = "run" ]; then
-  out="" file="" code=1 format="" cache=""
+  out="" file="" code=1 format="" cache="" severity=""
   args=("$@")
   for ((i = 0; i < ${#args[@]}; i++)); do
     case "${args[i]}" in
@@ -48,6 +50,7 @@ if [ "$1" = "run" ]; then
       --output) file="${args[i + 1]#/out/}" ;;
       --exit-code) code="${args[i + 1]}" ;;
       --format) format="${args[i + 1]}" ;;
+      --severity) severity="${args[i + 1]}" ;;
     esac
   done
   case " $* " in
@@ -71,13 +74,22 @@ if [ "$1" = "run" ]; then
     trap 'rmdir "$cache/.lock" 2>/dev/null || true' EXIT
     sleep 6
   fi
-  if [ "$format" = "table" ]; then
-    printf 'TABLE %s\n' "${args[${#args[@]}-1]}"
-  elif [ -n "$file" ]; then
-    printf '{"version":"2.1.0","runs":[{"tool":{"driver":{"name":"Trivy"}},"results":[]}]}\n' >"$out/$file"
-    target="${file%.sarif}"
-    case " ${FAKE_TRIVY_FAIL-} " in *" $target "*) exit "$code" ;; esac
+  image="${args[${#args[@]}-1]}"
+  target="${image##*/}"
+  target="${target%:*}"
+  case " ${FAKE_TRIVY_BROKEN-} " in *" $target "*) exit 1 ;; esac
+  found=""
+  case " ${FAKE_TRIVY_HIGH-} " in *" $target "*) found=HIGH ;; esac
+  case " ${FAKE_TRIVY_FAIL-} " in *" $target "*) found=CRITICAL ;; esac
+  case ",$severity," in *",$found,"*) ;; *) found="" ;; esac
+  if [ "$format" = "table" ] && [ -z "$file" ]; then
+    printf 'TABLE %s\n' "$image"
+  elif [ "$format" = "sarif" ]; then
+    results=""
+    if [ -n "$found" ]; then results='{"ruleId":"CVE-2000-0001"}'; fi
+    printf '{"version":"2.1.0","runs":[{"tool":{"driver":{"name":"Trivy"}},"results":[%s]}]}\n' "$results" >"$out/$file"
   fi
+  if [ -n "$found" ]; then exit "$code"; fi
 fi
 exit 0
 EOF_DOCKER
@@ -116,7 +128,8 @@ new_caller() {
   caller="$work/caller-$cases-$RANDOM"
   mkdir -p "$caller"
   : >"$FAKE_DOCKER_LOG"
-  unset TARGETS SMOKE_DOCKERFILE SMOKE_COMMAND REPORT_ONLY_TARGETS FAKE_TRIVY_FAIL FAKE_TRIVY_SLOW TRIVY_IGNORE_FILE
+  unset TARGETS SMOKE_DOCKERFILE SMOKE_COMMAND REPORT_ONLY_TARGETS TRIVY_IGNORE_FILE GATE_SEVERITY
+  unset FAKE_TRIVY_FAIL FAKE_TRIVY_HIGH FAKE_TRIVY_BROKEN FAKE_TRIVY_SLOW
 }
 
 expect_ok() {
@@ -250,17 +263,13 @@ expect_log_match "scan: --scanners vuln on the table scan of beta-app" \
   "image .*--scanners vuln.*--format table"
 expect_log_match "scan: --ignore-unfixed on the table scan of beta-app" \
   "image .*--ignore-unfixed.*--format table"
-if [ "$(grep -cE -- 'image .*--format table' "$FAKE_DOCKER_LOG")" = 1 ] &&
-  grep -E -- 'image .*--format table' "$FAKE_DOCKER_LOG" | grep -qF -- "example.com/test/beta-app:ci" &&
-  ! grep -E -- 'image .*--format table' "$FAKE_DOCKER_LOG" | grep -qF -- "--output"; then
-  pass "scan: one table scan, for beta-app, with no --output"
+# The findings table is the table scan with no --output. The gate scan writes to /dev/null.
+tables() { grep -E -- 'image .*--format table' "$FAKE_DOCKER_LOG" | grep -vF -- "--output" || true; }
+if [ "$(tables | grep -c .)" = 2 ] && tables | grep -qF -- "example.com/test/alpha:ci" &&
+  tables | grep -qF -- "example.com/test/beta-app:ci"; then
+  pass "scan: one table scan for each target with a finding, also the report-only one, with no --output"
 else
-  fail "scan: one table scan, for beta-app, with no --output"
-fi
-if grep -E -- 'image .*--format table' "$FAKE_DOCKER_LOG" | grep -qF -- "example.com/test/alpha:ci"; then
-  fail "scan: no table scan of the report-only target alpha"
-else
-  pass "scan: no table scan of the report-only target alpha"
+  fail "scan: one table scan for each target with a finding, also the report-only one, with no --output"
 fi
 if grep -qxF -- "TABLE example.com/test/beta-app:ci" "$work/out"; then
   pass "scan: the step output holds the findings table of beta-app"
@@ -291,6 +300,72 @@ run_step tags
 run_step scan
 run_step gate
 expect_ok "gate: a report-only target with findings passes"
+
+# The default gate severity is HIGH,CRITICAL: a HIGH defect fails the job.
+new_caller
+export TARGETS=alpha FAKE_TRIVY_HIGH=alpha
+run_step tags
+run_step scan
+run_step gate
+expect_fail "gate severity: the default fails on a HIGH defect"
+
+# GATE_SEVERITY=CRITICAL: a HIGH defect reaches the SARIF file and the table, and the job passes.
+new_caller
+export TARGETS=$'alpha\nbeta-app' GATE_SEVERITY=CRITICAL FAKE_TRIVY_HIGH='alpha beta-app'
+run_step tags
+run_step scan
+for target in alpha beta-app; do
+  expect_log_match "gate severity: the SARIF scan of $target reports HIGH,CRITICAL" \
+    "image .*--severity HIGH,CRITICAL .*--format sarif --output /out/$target\.sarif"
+  expect_log_match "gate severity: the gate scan of $target reads CRITICAL" \
+    "image .*--severity CRITICAL --exit-code 1 .*test/$target:ci"
+  if [ "$(jq '[.runs[].results[]] | length' "$caller/.image-check/sarif/$target.sarif")" = 1 ]; then
+    pass "gate severity: the SARIF file of $target holds the HIGH finding"
+  else
+    fail "gate severity: the SARIF file of $target holds the HIGH finding"
+  fi
+  if grep -qxF -- "TABLE example.com/test/$target:ci" "$work/out"; then
+    pass "gate severity: the step output holds the findings table of $target"
+  else
+    fail "gate severity: the step output holds the findings table of $target"
+  fi
+done
+run_step gate
+expect_ok "gate severity: CRITICAL passes a target with HIGH findings only"
+
+new_caller
+export TARGETS=$'alpha\nbeta-app' GATE_SEVERITY=CRITICAL FAKE_TRIVY_FAIL=beta-app
+run_step tags
+run_step scan
+run_step gate
+expect_fail "gate severity: CRITICAL fails a target with a CRITICAL finding"
+if grep -qF "beta-app" "$work/out" && ! grep -qF "alpha" "$work/out"; then
+  pass "gate severity: the message names the target with the CRITICAL finding only"
+else
+  fail "gate severity: the message names the target with the CRITICAL finding only"
+fi
+
+# A gate severity that the report scan does not cover fails the scan step with its reason.
+for severity in MEDIUM,HIGH,CRITICAL HIGH CRITCAL; do
+  new_caller
+  export TARGETS=alpha GATE_SEVERITY=$severity
+  run_step tags
+  run_step scan
+  expect_fail "gate severity: $severity fails the scan step"
+  if grep -qF "GATE_SEVERITY '$severity'" "$work/out"; then
+    pass "gate severity: the message of $severity names the value"
+  else
+    fail "gate severity: the message of $severity names the value"
+  fi
+done
+
+# A scan that cannot run fails the job, also for a report-only target.
+new_caller
+export TARGETS=alpha REPORT_ONLY_TARGETS=alpha GATE_SEVERITY=CRITICAL FAKE_TRIVY_BROKEN=alpha
+run_step tags
+run_step scan
+run_step gate
+expect_fail "gate: a scan that cannot run fails the job"
 
 new_caller
 export TARGETS=alpha

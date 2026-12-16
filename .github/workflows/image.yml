@@ -62,6 +62,12 @@ on:
           findings to code scanning and does not fail for them.
         type: string
         default: ""
+      gate-severity:
+        description: >-
+          The severities that fail the job: HIGH,CRITICAL or CRITICAL. The SARIF files and the table
+          in the job log hold the HIGH and CRITICAL findings for both values.
+        type: string
+        default: HIGH,CRITICAL
       runs-on:
         description: >-
           The runner label of the job, such as the name of a runner scale set of the caller. It needs
@@ -101,6 +107,7 @@ jobs:
       SMOKE_DOCKERFILE: ${{ inputs.smoke-dockerfile }}
       SMOKE_COMMAND: ${{ inputs.smoke-command }}
       REPORT_ONLY_TARGETS: ${{ inputs.report-only-targets }}
+      GATE_SEVERITY: ${{ inputs.gate-severity }}
       # The image of the scans, pinned by digest. Its tag is the version of trivy in the devtools image.
       # yamllint disable-line rule:line-length
       TRIVY_IMAGE: ghcr.io/aquasecurity/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36
