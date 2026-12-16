@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.22.3](https://github.com/dan-petty/github-workflows/compare/v0.22.2...v0.22.3) (2026-12-16)
+
+
+### Bug Fixes
+
+* **image:** let a caller select the severity that fails a scan ([#276](https://github.com/dan-petty/github-workflows/issues/276)) ([ab7d0c0](https://github.com/dan-petty/github-workflows/commit/ab7d0c03e46b56d145b0e87fc34df8ccca908c9d))
+
 ## [0.22.2](https://github.com/dan-petty/github-workflows/compare/v0.22.1...v0.22.2) (2026-12-16)
 
 
