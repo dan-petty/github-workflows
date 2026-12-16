@@ -13,11 +13,14 @@
 #                  place of -. Empty SMOKE_DOCKERFILE does no work.
 #   smoke-command  SMOKE_COMMAND once for each target, with TARGET and IMAGE_REF in its environment.
 #                  Empty SMOKE_COMMAND does no work.
-#   scan           Trivy (the image TRIVY_IMAGE, run with docker) on each image, all at the same time. A
-#                  target of REPORT_ONLY_TARGETS gets --exit-code 0. Each Trivy image invocation passes
-#                  --config /dev/null, so a trivy.yaml of the caller cannot change the scan. Each target
-#                  scan passes --scanners vuln and --ignore-unfixed. Each scan writes one SARIF file,
-#                  STATE_DIR/sarif/<target>.sarif, with the id trivy-image-<target>/ in
+#   scan           Trivy (the image TRIVY_IMAGE, run with docker) on each image, all at the same time. The
+#                  step downloads the database once into STATE_DIR/trivy-cache, copies the db directory
+#                  into one cache directory per target at STATE_DIR/trivy-caches/<target>, and mounts
+#                  that cache at /cache with TRIVY_CACHE_DIR=/cache, so parallel scans take no shared
+#                  cache lock. A target of REPORT_ONLY_TARGETS gets --exit-code 0. Each Trivy image
+#                  invocation passes --config /dev/null, so a trivy.yaml of the caller cannot change the
+#                  scan. Each target scan passes --scanners vuln and --ignore-unfixed. Each scan writes
+#                  one SARIF file, STATE_DIR/sarif/<target>.sarif, with the id trivy-image-<target>/ in
 #                  runs[].automationDetails, and its exit code to STATE_DIR/status/<target>. A scan
 #                  with a nonzero exit code runs a second Trivy scan with --format table and no
 #                  output file, so the job log shows the findings. The step fails only when it cannot
@@ -123,14 +126,16 @@ step_smoke_command() {
   done < <(tagged)
 }
 
-# trivy ARGS...: Trivy in a container, as the user of the runner. The container reads the local image
-# through the Docker socket, so it gets the group of the socket.
+# trivy CACHE_DIR ARGS...: Trivy in a container, as the user of the runner, with the host directory
+# CACHE_DIR mounted at /cache. The container reads the local image through the Docker socket, so it
+# gets the group of the socket.
 trivy() {
-  local socket="${DOCKER_SOCKET:-/var/run/docker.sock}" group
+  local cache_dir="$1" socket="${DOCKER_SOCKET:-/var/run/docker.sock}" group
+  shift
   group="$(stat -c %g "$socket" 2>/dev/null || echo 0)"
   docker run --rm --user "$(id -u):$(id -g)" --group-add "$group" \
     -v "$socket:/var/run/docker.sock" -v "$PWD:/work:ro" -w /work \
-    -v "$state_dir/sarif:/out" -v "$state_dir/trivy-cache:/cache" -e TRIVY_CACHE_DIR=/cache \
+    -v "$state_dir/sarif:/out" -v "$cache_dir:/cache" -e TRIVY_CACHE_DIR=/cache \
     -e TRIVY_DISABLE_TELEMETRY=true -e HOME=/tmp \
     "$TRIVY_IMAGE" "$@"
 }
@@ -138,6 +143,7 @@ trivy() {
 # scan_one TARGET TAG: scan one image and write its status file. The step never fails here.
 scan_one() {
   local target="$1" tag="$2" code=0 exit_code=1
+  local cache_dir="$state_dir/trivy-caches/$target"
   local -a scan=(image --skip-db-update --image-src docker --config /dev/null --scanners vuln \
     --ignore-unfixed --severity 'HIGH,CRITICAL')
   if printf '%s\n' "$report_only" | grep -qxF -- "$target"; then
@@ -148,7 +154,7 @@ scan_one() {
     scan+=(--ignorefile "/work/$trivy_ignore_file")
   fi
   echo "image-check: scan $target with --exit-code $exit_code"
-  trivy "${scan[@]}" --format sarif --output "/out/$target.sarif" "$tag" || code=$?
+  trivy "$cache_dir" "${scan[@]}" --format sarif --output "/out/$target.sarif" "$tag" || code=$?
   if [ -s "$state_dir/sarif/$target.sarif" ]; then
     jq --arg id "trivy-image-$target/" '.runs[] |= (.automationDetails.id = $id)' \
       "$state_dir/sarif/$target.sarif" >"$state_dir/sarif/$target.sarif.tmp"
@@ -157,7 +163,7 @@ scan_one() {
   echo "$code" >"$state_dir/status/$target"
   # The table reaches the job log. Its exit code does not change the gate or the SARIF file.
   if [ "$code" != 0 ]; then
-    trivy "${scan[@]}" --format table "$tag" || true
+    trivy "$cache_dir" "${scan[@]}" --format table "$tag" || true
   fi
 }
 
@@ -166,11 +172,13 @@ step_scan() {
   local -a pids=()
   [ -n "${TRIVY_IMAGE-}" ] || die "TRIVY_IMAGE is empty"
   report_only="$(words "${REPORT_ONLY_TARGETS-}")"
-  rm -rf "$state_dir/sarif" "$state_dir/status"
+  rm -rf "$state_dir/sarif" "$state_dir/status" "$state_dir/trivy-cache" "$state_dir/trivy-caches"
   mkdir -p "$state_dir/sarif" "$state_dir/status" "$state_dir/trivy-cache"
-  # One download of the database, so the scans at the same time share it.
-  trivy image --config /dev/null --download-db-only
+  # One download of the database, so each target cache gets a copy of it.
+  trivy "$state_dir/trivy-cache" image --config /dev/null --download-db-only
   while IFS=$'\t' read -r target tag; do
+    mkdir -p "$state_dir/trivy-caches/$target"
+    cp -R "$state_dir/trivy-cache/db" "$state_dir/trivy-caches/$target/"
     scan_one "$target" "$tag" &
     pids+=("$!")
   done < <(tagged)
