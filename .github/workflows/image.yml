@@ -64,8 +64,8 @@ on:
         default: ""
       gate-severity:
         description: >-
-          The severities that fail the job, as the value of trivy --severity, such as CRITICAL. The
-          SARIF files and the table in the job log hold the HIGH and CRITICAL findings for each value.
+          The severities that fail the job: HIGH,CRITICAL or CRITICAL. The SARIF files and the table
+          in the job log hold the HIGH and CRITICAL findings for both values.
         type: string
         default: HIGH,CRITICAL
       runs-on:

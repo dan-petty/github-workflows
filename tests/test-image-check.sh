@@ -265,15 +265,11 @@ expect_log_match "scan: --ignore-unfixed on the table scan of beta-app" \
   "image .*--ignore-unfixed.*--format table"
 # The findings table is the table scan with no --output. The gate scan writes to /dev/null.
 tables() { grep -E -- 'image .*--format table' "$FAKE_DOCKER_LOG" | grep -vF -- "--output" || true; }
-if [ "$(tables | grep -c .)" = 1 ] && tables | grep -qF -- "example.com/test/beta-app:ci"; then
-  pass "scan: one table scan, for beta-app, with no --output"
+if [ "$(tables | grep -c .)" = 2 ] && tables | grep -qF -- "example.com/test/alpha:ci" &&
+  tables | grep -qF -- "example.com/test/beta-app:ci"; then
+  pass "scan: one table scan for each target with a finding, also the report-only one, with no --output"
 else
-  fail "scan: one table scan, for beta-app, with no --output"
-fi
-if tables | grep -qF -- "example.com/test/alpha:ci"; then
-  fail "scan: no table scan of the report-only target alpha"
-else
-  pass "scan: no table scan of the report-only target alpha"
+  fail "scan: one table scan for each target with a finding, also the report-only one, with no --output"
 fi
 if grep -qxF -- "TABLE example.com/test/beta-app:ci" "$work/out"; then
   pass "scan: the step output holds the findings table of beta-app"
@@ -348,6 +344,20 @@ if grep -qF "beta-app" "$work/out" && ! grep -qF "alpha" "$work/out"; then
 else
   fail "gate severity: the message names the target with the CRITICAL finding only"
 fi
+
+# A gate severity that the report scan does not cover fails the scan step with its reason.
+for severity in MEDIUM,HIGH,CRITICAL HIGH CRITCAL; do
+  new_caller
+  export TARGETS=alpha GATE_SEVERITY=$severity
+  run_step tags
+  run_step scan
+  expect_fail "gate severity: $severity fails the scan step"
+  if grep -qF "GATE_SEVERITY '$severity'" "$work/out"; then
+    pass "gate severity: the message of $severity names the value"
+  else
+    fail "gate severity: the message of $severity names the value"
+  fi
+done
 
 # A scan that cannot run fails the job, also for a report-only target.
 new_caller

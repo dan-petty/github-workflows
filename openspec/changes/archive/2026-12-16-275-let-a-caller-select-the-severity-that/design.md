@@ -5,6 +5,8 @@
 - **The report scan and the gate scan are two runs.** The report scan keeps `--severity HIGH,CRITICAL`, so code scanning holds each HIGH finding for every value of `gate-severity`. The gate scan writes its table to `/dev/null`: the findings table of the job log comes from the report severities.
 - **A report scan with a nonzero code is a scan that did not finish.** It passes `--exit-code 0`. The status file holds that code, so the job fails also for a report-only target, as before.
 - **The default stays `HIGH,CRITICAL`.** A caller that passes no input gets the same gate.
+- **The input takes `HIGH,CRITICAL` or `CRITICAL` only.** The SARIF file and the table hold these severities, so each finding that fails a job is in both. A wider value would fail a job on a finding that no log names.
+- **A report-only target also prints the table.** A caller keeps each HIGH finding in the job log (dan-petty/devops-cli `SECURITY.md`). Only the log changes.
 
 ## Rejected alternatives
 

@@ -1,7 +1,11 @@
 ## ADDED Requirements
 
 ### Requirement: Selectable gate severity
-`.github/workflows/image.yml` SHALL take the string input `gate-severity` with the default `HIGH,CRITICAL` and give it to the script as `GATE_SEVERITY`. The gate of a target SHALL fail on a finding of one of these severities only. The SARIF file and the findings table SHALL hold the HIGH and CRITICAL findings for each value.
+`.github/workflows/image.yml` SHALL take the string input `gate-severity` with the default `HIGH,CRITICAL` and give it to the script as `GATE_SEVERITY`. The scan step SHALL fail on a value other than `HIGH,CRITICAL` or `CRITICAL`. The gate of a target SHALL fail on a finding of one of these severities only. The SARIF file and the findings table SHALL hold the HIGH and CRITICAL findings for each value.
+
+#### Scenario: A value that the report does not cover
+- **WHEN** `tests/test-image-check.sh` runs `scan` with `GATE_SEVERITY` of `MEDIUM,HIGH,CRITICAL`, `HIGH` or `CRITCAL`
+- **THEN** the step `scan` exits with a failure and its message names the value
 
 #### Scenario: The default fails on a HIGH finding
 - **WHEN** `tests/test-image-check.sh` runs `scan` and `gate` with no `GATE_SEVERITY` and a gate target with a HIGH finding
@@ -48,7 +52,7 @@ A target in `report-only-targets` SHALL get no scan with `--exit-code 1`. Each o
 - **THEN** the step exits with a failure
 
 ### Requirement: Findings table on failure
-The scan step SHALL run a Trivy image scan with `--format table` and no `--output` for a gate target whose SARIF file holds a finding or whose SARIF scan did not finish, and SHALL keep the SARIF file.
+The scan step SHALL run a Trivy image scan with `--format table` and no `--output` for each target whose SARIF file holds a finding or whose SARIF scan did not finish, also a report-only target, and SHALL keep the SARIF file.
 
 #### Scenario: A failed gate scan prints a table
 - **WHEN** `tests/test-image-check.sh` runs the step `scan` with a fake docker whose scan of the gate target `beta-app` finds a defect
@@ -58,6 +62,6 @@ The scan step SHALL run a Trivy image scan with `--format table` and no `--outpu
 - **WHEN** `tests/test-image-check.sh` runs the step `scan` with a fake docker whose scan of the gate target `beta-app` finds a defect
 - **THEN** the SARIF file of `beta-app` has the id `trivy-image-beta-app/` and the status file of `beta-app` holds `1`
 
-#### Scenario: A report-only target with findings prints no table
+#### Scenario: A report-only target with findings prints a table
 - **WHEN** `tests/test-image-check.sh` runs the step `scan` with the report-only target `alpha` and a fake docker whose scan of `alpha` finds a defect
-- **THEN** the docker log shows no `--format table` invocation for `alpha` and the step exits 0
+- **THEN** the docker log shows a `--format table` invocation for `alpha` and the step exits 0
