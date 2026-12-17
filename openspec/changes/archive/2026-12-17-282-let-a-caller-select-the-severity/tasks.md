@@ -6,7 +6,7 @@ Kind: behavior. Reads: `tests/test-k8s-validate-trivy.sh`, `scripts/k8s-validate
 `.github/workflows/k8s-validate.yml`. Changes: `tests/test-k8s-validate-trivy.sh`,
 `scripts/k8s-validate.sh`, `.github/workflows/k8s-validate.yml`.
 
-- [ ] 1.1 Extend `tests/test-k8s-validate-trivy.sh`: write a second render folder that holds a
+- [x] 1.1 Extend `tests/test-k8s-validate-trivy.sh`: write a second render folder that holds a
   `Deployment` `demo` with the image `example.com/app:latest` (findings KSV-0014 and KSV-0118, HIGH
   only), let the helper of the step `trivy` take the render folder and `TRIVY_SEVERITY`, and add
   the cases `trivy: the default severity fails on a HIGH finding` (`TRIVY_SEVERITY` unset on that
@@ -20,7 +20,7 @@ Kind: behavior. Reads: `tests/test-k8s-validate-trivy.sh`, `scripts/k8s-validate
   - Verification: `$ tests/test-k8s-validate-trivy.sh` exits 1 with a `FAIL` line for the case
     `trivy: a HIGH finding passes with TRIVY_SEVERITY=CRITICAL` and for the case of a value that
     the step does not select
-- [ ] 1.2 In `scripts/k8s-validate.sh`, read `TRIVY_SEVERITY` with the default `HIGH,CRITICAL` and
+- [x] 1.2 In `scripts/k8s-validate.sh`, read `TRIVY_SEVERITY` with the default `HIGH,CRITICAL` and
   document it with the other inputs of the header. In `check_trivy`, stop with a message that names
   the value when it is not `HIGH,CRITICAL` or `CRITICAL`; when it is `HIGH,CRITICAL`, run the one
   `trivy config --exit-code 1 --severity HIGH,CRITICAL` command of today; otherwise run the report
@@ -42,7 +42,7 @@ Kind: behavior. Reads: `tests/test-k8s-validate-trivy.sh`, `scripts/k8s-validate
 
 Kind: documents. Reads: `README.md`. Changes: `README.md`.
 
-- [ ] 2.1 In the section `k8s-validate.yml` of `README.md`, add the row of `trivy-severity` to the
+- [x] 2.1 In the section `k8s-validate.yml` of `README.md`, add the row of `trivy-severity` to the
   input table with the two values and the default, say which `trivy config` scan decides the step,
   and that the log holds each HIGH and CRITICAL finding with either value. Change the sentence that
   names `trivy config` as `(HIGH and CRITICAL findings)` so that it no longer states a fixed

@@ -342,7 +342,8 @@ and Prometheus rules. It runs `kustomize build` and `helm template` into `kubeco
 the CRD schemas of the [datreeio CRDs-catalog](https://github.com/datreeio/CRDs-catalog), and the
 non-standalone schema of `CustomResourceDefinition` of
 [yannh/kubernetes-json-schema](https://github.com/yannh/kubernetes-json-schema)), kube-linter and
-`trivy config` (HIGH and CRITICAL findings), and `helm lint --strict`, `helm unittest` and
+`trivy config` (each HIGH and CRITICAL finding in the log; the input `trivy-severity` selects the
+severities that fail), and `helm lint --strict`, `helm unittest` and
 `promtool check rules` (on the listed rule files, on each rendered ConfigMap with the label
 `prometheus-rule: "true"` and on each rendered `PrometheusRule`). The render writes each object to its
 own file `<n>-kustomize-<root>/` or `<n>-helm-<release>/`, then `<namespace>/` when the object has one, then
@@ -394,6 +395,7 @@ jobs:
 | `kube-linter-exclude` | The names of the kube-linter checks to turn off, one on each line. The step gives each name to `kube-linter lint --exclude`, so the check is off for each object. For chart-scoped exclusions inside a single job, place a `.kube-linter-exclude` file (one check name per line, `#` comments ignored) inside that chart folder: the step applies those exclusions only to that chart's rendered folder. For one object, set the annotation `ignore-check.kube-linter.io/<check>` on it. Empty turns off no check. |
 | `promtool-rules` | The Prometheus rule files to check, one on each line. The step also checks, with no list, the rules of each rendered ConfigMap with the label `prometheus-rule: "true"` (each data value with a `.yml` or `.yaml` key) and of each rendered `PrometheusRule` (its `.spec`). |
 | `trivy-ignorefile` | The trivy ignore file of the caller, in the YAML form of trivy (`misconfigurations` with `id`, `paths`, `statement` and `expired_at`), which `trivy config` gets with `--ignorefile`. Empty gives no ignore file: the step reads no `.trivyignore` of the caller root, and it writes a note when the caller root holds one. |
+| `trivy-severity` | The severities that fail the step `Run trivy config`: `HIGH,CRITICAL` (default) or `CRITICAL`. Another value fails the step. With `HIGH,CRITICAL`, one `trivy config` scan with `--severity HIGH,CRITICAL` decides the step. With `CRITICAL`, a gate scan with `--severity CRITICAL` decides the step, after a report scan of HIGH and CRITICAL findings that writes them to the log. With either value the log holds each HIGH and CRITICAL finding. |
 | `runs-on` | The runner label of the jobs. Empty selects `ubuntu-26.04` ("Call the reusable workflows"). |
 | `container` | `true` (default) runs the job in the devtools image as a container. `false` runs it on the runner directly, for a runner that is already that image ("Call the reusable workflows"). |
 | `check-targets`, `working-directory`, `timeout-minutes` | The inputs of the job `Repository checks` ("Repository checks"). |

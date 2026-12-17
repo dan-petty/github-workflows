@@ -19,7 +19,8 @@
 #   kubeconform    kubeconform -strict on the rendered manifests, with the CRD schemas of the
 #                  datreeio CRDs-catalog and the schema of CustomResourceDefinition.
 #   kube-linter    kube-linter on the rendered manifests.
-#   trivy          trivy config on the rendered manifests (HIGH and CRITICAL findings).
+#   trivy          trivy config on the rendered manifests (HIGH and CRITICAL findings in the log;
+#                  the input TRIVY_SEVERITY selects the severities that fail the step).
 #   helm-unittest  helm-unittest on each Helm chart that has a tests/ folder.
 #   promtool       promtool check rules on each Prometheus rule file of PROMTOOL_RULES, on the rules of
 #                  each rendered ConfigMap with the label prometheus-rule "true" (each .yml or .yaml
@@ -43,6 +44,9 @@
 #                           --ignorefile. Empty gives no ignore file: the step runs trivy in the work
 #                           folder of the run, so trivy reads no default .trivyignore of the caller
 #                           root, and the step writes a note when the caller root holds one.
+#   TRIVY_SEVERITY          the severities that fail the step trivy: HIGH,CRITICAL (default) or
+#                           CRITICAL. Another value stops the step with an error. The log holds each HIGH
+#                           and CRITICAL finding with either value.
 #   RENDERED                the folder of the rendered manifests. Empty selects a new temporary folder,
 #                           which only the steps of one run share.
 set -euo pipefail
@@ -81,6 +85,7 @@ mapfile -t rules < <(lines "${PROMTOOL_RULES-}")
 kube_linter_config="${KUBE_LINTER_CONFIG:-$source_root/.kube-linter.yaml}"
 mapfile -t kube_linter_exclude < <(lines "${KUBE_LINTER_EXCLUDE-}")
 trivy_ignore_file="${TRIVY_IGNORE_FILE-}"
+trivy_severity="${TRIVY_SEVERITY:-HIGH,CRITICAL}"
 work="$(mktemp -d)"
 if [ -z "${RENDERED-}" ]; then
   RENDERED="$work/rendered"
@@ -307,6 +312,13 @@ absolute() {
 
 check_trivy() {
   local -a ignore=()
+  case "$trivy_severity" in
+    HIGH,CRITICAL | CRITICAL) ;;
+    *)
+      echo "The input TRIVY_SEVERITY '$trivy_severity' is not HIGH,CRITICAL or CRITICAL." >&2
+      exit 1
+      ;;
+  esac
   if [ -n "$trivy_ignore_file" ]; then
     if [ ! -f "$trivy_ignore_file" ]; then
       echo "The trivy ignore file $trivy_ignore_file does not exist." >&2
@@ -319,7 +331,15 @@ check_trivy() {
   if rendered; then
     # trivy reads the default .trivyignore of its working folder, so the step runs it in the work
     # folder of the run, which holds no file of the caller (#46).
-    (cd "$work" && trivy config --exit-code 1 --severity HIGH,CRITICAL "${ignore[@]}" "$(absolute "$RENDERED")")
+    if [ "$trivy_severity" = HIGH,CRITICAL ]; then
+      (cd "$work" && trivy config --exit-code 1 --severity HIGH,CRITICAL "${ignore[@]}" "$(absolute "$RENDERED")")
+    else
+      # The report scan writes each HIGH and CRITICAL finding to the log, and its exit code changes
+      # no result. The gate scan decides the step on the selected severities and writes no report.
+      (cd "$work" && trivy config --exit-code 0 --severity HIGH,CRITICAL "${ignore[@]}" "$(absolute "$RENDERED")")
+      (cd "$work" && trivy config --exit-code 1 --severity "$trivy_severity" --format table \
+        --output /dev/null "${ignore[@]}" "$(absolute "$RENDERED")")
+    fi
   fi
 }
 
