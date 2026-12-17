@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.22.5](https://github.com/dan-petty/github-workflows/compare/v0.22.4...v0.22.5) (2026-12-17)
+
+
+### Bug Fixes
+
+* **image:** load the built images with no tar copy ([#285](https://github.com/dan-petty/github-workflows/issues/285)) ([b3b5d43](https://github.com/dan-petty/github-workflows/commit/b3b5d4370d61ad4417df66ed16987643dd74a5c6))
+
 ## [0.22.4](https://github.com/dan-petty/github-workflows/compare/v0.22.3...v0.22.4) (2026-12-17)
 
 
