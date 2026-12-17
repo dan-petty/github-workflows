@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.22.4](https://github.com/dan-petty/github-workflows/compare/v0.22.3...v0.22.4) (2026-12-17)
+
+
+### Bug Fixes
+
+* **deps:** update actions/upload-pages-artifact to v5.0.1 ([#280](https://github.com/dan-petty/github-workflows/issues/280)) ([bec3d67](https://github.com/dan-petty/github-workflows/commit/bec3d67aacdb6be863af4da36b276ad6b4e8a763))
+
 ## [0.22.3](https://github.com/dan-petty/github-workflows/compare/v0.22.2...v0.22.3) (2026-12-16)
 
 
