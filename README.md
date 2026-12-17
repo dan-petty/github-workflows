@@ -466,12 +466,14 @@ no secret.
 
 `.github/workflows/image.yml` (`on: workflow_call`) builds, smoke tests and scans the container images of
 a caller. Its one job `Image` handles all targets of a call, so the targets share one build graph and
-one runner. It runs these steps. The steps after the build run the script `scripts/image-check.sh` of
-the commit of the workflow, which a local run can also run, and each step reads each input through
-`env`:
+one runner. It runs these steps. The first step and the steps after the build run the script
+`scripts/image-check.sh` of the commit of the workflow, which a local run can also run, and each step
+reads each input through `env`:
 
 | Step | Command |
 | --- | --- |
+| Select the Buildx driver | `docker info`: `docker` with the containerd image store of the runner, `docker-container` with the other image store |
+| Set up Buildx | [`docker/setup-buildx-action`](https://github.com/docker/setup-buildx-action) with that driver |
 | Build and load the targets | [`docker/bake-action`](https://github.com/docker/bake-action) of the targets of `targets` from the file `bake-file`, with `load: true` and `push: false`. The bake file sets the tag, the `cache-from` and the `no-cache-filter` of each target. The workflow adds no `cache-to`, so a pull request writes no cache |
 | Read the tags | `docker buildx bake --print`: the first tag of each target |
 | Build the smoke stage | When `smoke-dockerfile` is set: the stage `<target>-smoke` of that file for each target, with the build argument `<TARGET>_IMAGE` set to the tag. `<TARGET>` is the target name in upper case, with `_` in place of `-`. The build context is the repository root |
@@ -489,6 +491,14 @@ database once into `STATE_DIR/trivy-cache`, copies its `db` directory into a per
 `HIGH` or `CRITICAL` finding, also a report-only one, a Trivy scan with `--format table` and no
 output file prints the findings in the job log. So with `gate-severity: CRITICAL`, a `HIGH` finding reaches the SARIF file
 and the job log, and does not fail the job.
+
+The image store of the runner selects the builder. The
+[`docker` driver](https://docs.docker.com/build/builders/drivers/) builds in the Docker Engine, so it
+loads each image with no tar copy. It reads a `registry` cache only with the
+[containerd image store](https://docs.docker.com/engine/storage/containerd/) (see
+[cache backends](https://docs.docker.com/build/cache/backends/)). Docker Engine 29 uses that store on
+a new installation, and so does `ubuntu-26.04`. A runner with the other store keeps the
+`docker-container` builder, which reads the cache and copies each image to the engine as a tar file.
 
 The job runs on a runner with Docker. The caller grants `contents: read` and `security-events: write`,
 because a called workflow can only lower the permissions of its caller. A job that calls a reusable
