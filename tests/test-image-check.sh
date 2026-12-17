@@ -23,6 +23,13 @@ cat >"$work/bin/docker" <<'EOF_DOCKER'
 #!/usr/bin/env bash
 printf '%s\n' "$*" >>"$FAKE_DOCKER_LOG"
 case "$1 $2" in
+  "info --format")
+    if [ "${FAKE_DOCKER_INFO_BROKEN-}" = 1 ]; then
+      echo "Cannot connect to the Docker daemon" >&2
+      exit 1
+    fi
+    printf '%s\n' "${FAKE_DOCKER_STORE-}"
+    ;;
   "buildx bake")
     printf '{"target":{'
     sep=""
@@ -130,6 +137,7 @@ new_caller() {
   : >"$FAKE_DOCKER_LOG"
   unset TARGETS SMOKE_DOCKERFILE SMOKE_COMMAND REPORT_ONLY_TARGETS TRIVY_IGNORE_FILE GATE_SEVERITY
   unset FAKE_TRIVY_FAIL FAKE_TRIVY_HIGH FAKE_TRIVY_BROKEN FAKE_TRIVY_SLOW
+  unset FAKE_DOCKER_STORE FAKE_DOCKER_INFO_BROKEN
 }
 
 expect_ok() {
@@ -151,6 +159,32 @@ expect_no_log() {
 expect_log_match() {
   if grep -Eq -- "$2" "$FAKE_DOCKER_LOG"; then pass "$1"; else fail "$1: no line of the docker log matches '$2'"; fi
 }
+
+# The Buildx driver of the build comes from the image store of the Docker Engine. With the
+# containerd image store the builder of the engine reads a registry cache and copies no tar file.
+# The graph driver store of an upgraded engine cannot, so it keeps the builder container.
+new_caller
+export FAKE_DOCKER_STORE='[["driver-type","io.containerd.snapshotter.v1"]]'
+run_step driver
+expect_ok "driver: the step exits 0"
+if grep -qxF "driver=docker" "$work/out"; then
+  pass "driver: the containerd image store selects the docker driver"
+else
+  fail "driver: the containerd image store selects the docker driver"
+fi
+new_caller
+export FAKE_DOCKER_STORE='[["Backing Filesystem","extfs"],["Supports d_type","true"]]'
+run_step driver
+expect_ok "driver: the step exits 0 with the graph driver store"
+if grep -qxF "driver=docker-container" "$work/out"; then
+  pass "driver: the graph driver store selects the docker-container driver"
+else
+  fail "driver: the graph driver store selects the docker-container driver"
+fi
+new_caller
+export FAKE_DOCKER_INFO_BROKEN=1
+run_step driver
+expect_fail "driver: an engine that does not answer fails the step"
 
 # The tag of each target comes from the output of `docker buildx bake --print`.
 new_caller

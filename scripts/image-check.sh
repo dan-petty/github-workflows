@@ -1,12 +1,16 @@
 #!/usr/bin/env bash
 # The steps of the reusable workflow .github/workflows/image.yml. The workflow builds the targets of a
-# bake file of the caller with docker/bake-action, and each step of the workflow after that build runs
-# one step of this script, from the root of the caller repository. A local run gives the same result,
+# bake file of the caller with docker/bake-action. It runs the step driver before that build and each
+# other step after it, from the root of the caller repository. A local run gives the same result,
 # with Docker and jq on PATH and the images built and loaded:
 #
 #   TARGETS=app BAKE_FILE=docker-bake.hcl TRIVY_IMAGE=<image>@sha256:<digest> scripts/image-check.sh tags scan gate
 #
 # Steps:
+#   driver         Prints driver=<name>, the Buildx driver of the build. docker when docker info shows the
+#                  containerd image store: the builder of the engine then reads the registry cache of the
+#                  bake file and loads each image with no tar copy. docker-container for the other image
+#                  store, whose builder cannot read that cache.
 #   tags           docker buildx bake --print of TARGETS: the tag of each target, in STATE_DIR/tags.
 #   smoke-build    The stage <target>-smoke of SMOKE_DOCKERFILE for each target, with the build argument
 #                  <TARGET>_IMAGE set to the tag. <TARGET> is the target name in upper case, with _ in
@@ -86,6 +90,16 @@ image_var() {
   printf '%s_IMAGE\n' "${name//-/_}"
 }
 
+step_driver() {
+  local store driver=docker-container
+  store="$(docker info --format '{{json .DriverStatus}}')"
+  if [[ "$store" == *io.containerd.snapshotter.* ]]; then
+    driver=docker
+  fi
+  echo "image-check: the image store of the Docker Engine selects the Buildx driver $driver" >&2
+  printf 'driver=%s\n' "$driver"
+}
+
 step_tags() {
   local -a names
   local target json tag list
@@ -111,8 +125,8 @@ step_smoke_build() {
   fi
   while IFS=$'\t' read -r target tag; do
     echo "image-check: smoke stage $target-smoke of $SMOKE_DOCKERFILE"
-    # The builder default reads the image that the bake step loaded into the local image store. The
-    # builder of docker/setup-buildx-action cannot read it.
+    # The builder default reads the image that the bake step loaded into the local image store. A
+    # docker-container builder of docker/setup-buildx-action cannot read it.
     docker buildx build --builder default --progress plain --file "$SMOKE_DOCKERFILE" \
       --target "$target-smoke" --build-arg "$(image_var "$target")=$tag" .
   done < <(tagged)
@@ -217,10 +231,11 @@ step_gate() {
   return "$failed"
 }
 
-[ "$#" -gt 0 ] || die "give a step: tags, smoke-build, smoke-command, scan or gate"
+[ "$#" -gt 0 ] || die "give a step: driver, tags, smoke-build, smoke-command, scan or gate"
 report_only=""
 for step in "$@"; do
   case "$step" in
+    driver) step_driver ;;
     tags) step_tags ;;
     smoke-build) step_smoke_build ;;
     smoke-command) step_smoke_command ;;

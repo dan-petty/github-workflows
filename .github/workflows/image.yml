@@ -20,11 +20,12 @@ name: Image
 #
 # One call is one job, so the targets of one call share one build graph and one runner. The step list
 # of a workflow is fixed, so each step handles all targets of the call. The job builds and loads the
-# targets with docker/bake-action (load, no push). The bake file of the caller sets the tag, the
-# cache-from and the no-cache-filter of each target. The workflow adds no cache-to, so a pull request
-# writes no cache. Each other step runs one step of scripts/image-check.sh, which a local run can also
-# run (README.md, "image.yml"). The input of each step goes through env, so no value of a caller lands
-# in a shell script.
+# targets with docker/bake-action (load, no push). With the containerd image store of the runner, the
+# build runs in the Docker Engine and copies no image as a tar file. The bake file of the caller sets
+# the tag, the cache-from and the no-cache-filter of each target. The workflow adds no cache-to, so a
+# pull request writes no cache. The step Select the Buildx driver and each step after the build run one
+# step of scripts/image-check.sh, which a local run can also run (README.md, "image.yml"). The input of
+# each step goes through env, so no value of a caller lands in a shell script.
 #
 # The caller grants contents: read and security-events: write. A called workflow can only lower the
 # permissions of its caller. A job that calls a reusable workflow cannot set timeout-minutes, so the
@@ -140,15 +141,27 @@ jobs:
           mv .workflow-source/scripts/image-check.sh "$RUNNER_TEMP/image-check.sh"
           rm -rf .workflow-source
 
+      # A docker-container builder copies each loaded image to the Docker Engine as a tar file. The
+      # builder of the engine copies none, but it reads a registry cache only with the containerd image
+      # store. So the image store of the runner selects the driver.
+      - name: Select the Buildx driver
+        id: buildx
+        run: '"$RUNNER_TEMP/image-check.sh" driver >>"$GITHUB_OUTPUT"'
+
       - name: Set up Docker Buildx
+        id: builder
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        with:
+          driver: ${{ steps.buildx.outputs.driver }}
 
       # The source is the local folder, so the bake file of the caller needs no cwd:// prefix. The
-      # images stay on the runner: load, no push, and no cache-to.
+      # images stay on the runner: load, no push, and no cache-to. With the driver docker, the setup
+      # step selects no builder, so the input builder keeps the build off a builder of the runner.
       - name: Build and load the targets
         timeout-minutes: ${{ inputs.build-timeout-minutes }}
         uses: docker/bake-action@59cb1203cd42bcefd40a1b6d73b589e48c86040e # v7.5.0
         with:
+          builder: ${{ steps.builder.outputs.name }}
           source: .
           files: ${{ inputs.bake-file }}
           targets: ${{ inputs.targets }}
