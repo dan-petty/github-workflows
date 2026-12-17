@@ -11,12 +11,15 @@ Kind: behavior. Reads: `tests/test-image-check.sh`, `scripts/image-check.sh`. Ch
   - Verification: `$ shellcheck scripts/image-check.sh tests/test-image-check.sh`
   - Verification: `$ actionlint`
   - Verification: `$ zizmor --offline .github/`
+- [x] 1.3 In `.github/workflows/image.yml`, give the `name` output of the setup step to the input `builder` of `docker/bake-action`. Reproduce first: on a pull request, a temporary step selects a `docker-container` builder before the setup step, and the log of `Image check` shows `sending tarball` without this task and no such line with it.
+  - Verification: `$ actionlint`
+  - Verification: `$ zizmor --offline .github/`
 
 ## 2. Document the builder
 
 Kind: documents. Reads: `README.md`. Changes: `README.md`.
 
-- [x] 2.1 In the `image.yml` section of `README.md`, add the steps that select and set up the driver, and say which image store gives which driver.
+- [x] 2.1 In the `image.yml` section of `README.md`, add the steps that select and set up the driver, say which image store gives which driver, and name the cache backends of the `docker` driver.
   - Verification: `$ grep -n -F 'containerd image store' README.md`
 
 ## Workflow follow-up

@@ -494,11 +494,17 @@ and the job log, and does not fail the job.
 
 The image store of the runner selects the builder. The
 [`docker` driver](https://docs.docker.com/build/builders/drivers/) builds in the Docker Engine, so it
-loads each image with no tar copy. It reads a `registry` cache only with the
+loads each image with no tar copy. The build step takes its builder from the setup step, so it uses no
+other builder that the runner selected before the job. The driver reads a `registry` cache only with the
 [containerd image store](https://docs.docker.com/engine/storage/containerd/) (see
 [cache backends](https://docs.docker.com/build/cache/backends/)). Docker Engine 29 uses that store on
 a new installation, and so does `ubuntu-26.04`. A runner with the other store keeps the
 `docker-container` builder, which reads the cache and copies each image to the engine as a tar file.
+
+This limits the caches that the bake file of a caller can name. With the containerd image store, the
+`docker` driver supports only the `inline`, `local`, `registry` and `gha`
+[cache backends](https://docs.docker.com/build/cache/backends/). So an `s3` or `azblob` cache does not
+work on such a runner, which includes `ubuntu-26.04`.
 
 The job runs on a runner with Docker. The caller grants `contents: read` and `security-events: write`,
 because a called workflow can only lower the permissions of its caller. A job that calls a reusable

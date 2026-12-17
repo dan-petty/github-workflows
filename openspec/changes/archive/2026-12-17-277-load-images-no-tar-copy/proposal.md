@@ -7,9 +7,10 @@
 ## What Changes
 
 - Add the step `driver` to `scripts/image-check.sh`. It selects the Buildx driver `docker` when the Docker Engine uses the containerd image store, and `docker-container` if it does not.
-- Give that driver to `docker/setup-buildx-action` in `.github/workflows/image.yml`. No input, permission or job name changes.
+- Give that driver to `docker/setup-buildx-action` in `.github/workflows/image.yml`, and the builder of that step to `docker/bake-action`. No input, permission or job name changes.
+- A bake file with an `s3` or `azblob` cache no longer works on a runner with the containerd image store. No caller names one: `dan-petty/devops-cli` names `registry` caches only, and the fixture names none.
 - Extend `tests/test-image-check.sh` with the cases of the step.
-- Update the `image.yml` section of `README.md`.
+- Update the `image.yml` section of `README.md`, also with the cache backends of the `docker` driver.
 - The change fits one pull request.
 
 ## Capabilities
