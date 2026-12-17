@@ -148,6 +148,10 @@ jobs:
         id: buildx
         run: '"$RUNNER_TEMP/image-check.sh" driver >>"$GITHUB_OUTPUT"'
 
+      # Temporary: stands for a self-hosted runner that selected a docker-container builder.
+      - name: Select another builder for this test
+        run: docker buildx create --name preselected --driver docker-container --use
+
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
         with:
