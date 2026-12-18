@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.22.7](https://github.com/dan-petty/github-workflows/compare/v0.22.6...v0.22.7) (2026-12-18)
+
+
+### Bug Fixes
+
+* **deps:** update actions/create-github-app-token to v3.5.0 ([#288](https://github.com/dan-petty/github-workflows/issues/288)) ([7d96fb3](https://github.com/dan-petty/github-workflows/commit/7d96fb35978413ae7a277dca034938eb82085a68))
+
 ## [0.22.6](https://github.com/dan-petty/github-workflows/compare/v0.22.5...v0.22.6) (2026-12-18)
 
 
