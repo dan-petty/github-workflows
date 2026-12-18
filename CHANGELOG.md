@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.22.6](https://github.com/dan-petty/github-workflows/compare/v0.22.5...v0.22.6) (2026-12-18)
+
+
+### Bug Fixes
+
+* let a caller select the severity that fails trivy ([#284](https://github.com/dan-petty/github-workflows/issues/284)) ([980a0fa](https://github.com/dan-petty/github-workflows/commit/980a0fa6d2681ce64a05c8dd84df00758800ef33))
+
 ## [0.22.5](https://github.com/dan-petty/github-workflows/compare/v0.22.4...v0.22.5) (2026-12-17)
 
 
