@@ -84,6 +84,12 @@ on:
           Empty gives no ignore file.
         type: string
         default: ""
+      trivy-severity:
+        description: >-
+          The severities that fail the step Run trivy config: HIGH,CRITICAL (default) or CRITICAL.
+          Another value fails the step. The log holds each HIGH and CRITICAL finding with either value.
+        type: string
+        default: HIGH,CRITICAL
       check-targets:
         description: >-
           The checks of the caller repository, one on each line: a make target, or the path of an
@@ -137,6 +143,7 @@ jobs:
       KUBE_LINTER_EXCLUDE: ${{ inputs.kube-linter-exclude }}
       PROMTOOL_RULES: ${{ inputs.promtool-rules }}
       TRIVY_IGNORE_FILE: ${{ inputs.trivy-ignorefile }}
+      TRIVY_SEVERITY: ${{ inputs.trivy-severity }}
 
     steps:
       - name: Check out the repository
