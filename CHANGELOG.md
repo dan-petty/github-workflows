@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.22.12](https://github.com/dan-petty/github-workflows/compare/v0.22.11...v0.22.12) (2026-12-21)
+
+
+### Bug Fixes
+
+* **template:** keep caller files under the yamllint line limit ([#300](https://github.com/dan-petty/github-workflows/issues/300)) ([08c5ce7](https://github.com/dan-petty/github-workflows/commit/08c5ce766994cf18cf1f9665b6819da3517ae287)), refs [#299](https://github.com/dan-petty/github-workflows/issues/299)
+
 ## [0.22.11](https://github.com/dan-petty/github-workflows/compare/v0.22.10...v0.22.11) (2026-12-21)
 
 
