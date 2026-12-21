@@ -64,7 +64,7 @@ jobs:
     runs-on: ${{ inputs.runs-on || 'ubuntu-26.04' }}
     timeout-minutes: 10
     # yamllint disable-line rule:line-length
-    container: ${{ inputs.container && 'ghcr.io/dan-petty/devtools:1.16.17@sha256:0d3b8dd1c3d879c509e0fe5f3c2109805cc3d095c8729b99f943caa6c1d16966' || '' }}
+    container: ${{ inputs.container && 'ghcr.io/dan-petty/devtools:1.16.18@sha256:6729d051ae208a43bd220608c5c8f20bd8b8fab59646b13bdfbf6ea57365e1db' || '' }}
     permissions:
       contents: read # Check out the repository.
 
