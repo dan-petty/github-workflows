@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.22.13](https://github.com/dan-petty/github-workflows/compare/v0.22.12...v0.22.13) (2026-12-21)
+
+
+### Bug Fixes
+
+* **deps:** update dan-petty/devtools Docker digest to bfce0fc ([#302](https://github.com/dan-petty/github-workflows/issues/302)) ([8a615ea](https://github.com/dan-petty/github-workflows/commit/8a615ea3fa8c90bb2b8db22d74639c86d13dbc59))
+
 ## [0.22.12](https://github.com/dan-petty/github-workflows/compare/v0.22.11...v0.22.12) (2026-12-21)
 
 
