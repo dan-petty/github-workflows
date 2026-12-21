@@ -1139,5 +1139,28 @@ expect "pages_workflow=false omits .github/workflows/pages.yml" "no" \
 expect "pages_workflow=true pins pages.yml" "dan-petty/github-workflows/.github/workflows/pages.yml" \
   "$(yq -r '.jobs.pages.uses' "$work/pages-on/.github/workflows/pages.yml" | sed 's/@.*//')"
 
+# A repository that a release before the questions pre_commit_workflow and private_data_workflow
+# rendered takes a later release with `copier update`. Copier renders the old release with the
+# _exclude of the new release (copier-org/copier discussion 2345), and there these answers have no
+# value. A missing answer keeps the file, as the default true does: else the old render has no
+# pre-commit.yml and no private-data.yml, and the update writes conflict markers into both.
+branch="$(git -C "$src" branch --show-current)"
+gitq -C "$src" checkout --quiet --detach v1.0.0
+yq -i 'del(.pre_commit_workflow) | del(.private_data_workflow)
+  | ._exclude |= map(select(test("pre_commit_workflow|private_data_workflow") | not))' \
+  "$src/copier.yml"
+gitq -C "$src" commit --quiet --all -m "a release before the questions"
+gitq -C "$src" tag v0.9.0
+gitq -C "$src" checkout --quiet "$branch"
+check "before: copier copy" copier copy --quiet --defaults --vcs-ref v0.9.0 --data release_flow=true \
+  "$src" "$work/before"
+gitq -C "$work/before" init --quiet
+gitq -C "$work/before" add --all
+gitq -C "$work/before" commit --quiet -m "the render of v0.9.0"
+check "before: copier update" copier update --quiet --skip-answered --defaults --vcs-ref v1.1.0 \
+  "$work/before"
+expect "before: no conflict" "" "$(conflicts "$work/before")"
+expect "before: each file of the template is the render of v1.1.0" "" "$(owned "$work/before")"
+
 echo "$((cases - failures)) of $cases cases passed"
 [ "$failures" -eq 0 ]

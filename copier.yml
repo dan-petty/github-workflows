@@ -31,13 +31,17 @@ _skip_if_exists:
 # The files of the release flow and optional workflows. A repository with no release flow gets none
 # of the release files, version.txt is the version file of the release type simple only, and a
 # repository whose CI already runs pre-commit can omit .github/workflows/pre-commit.yml.
+# `copier update` renders the old release with these patterns, and an answer that the old release
+# did not ask has no value there. So a missing answer selects the default of its question: true
+# keeps pre-commit.yml and private-data.yml, and false omits pages.yml. Else the old render has no
+# pre-commit.yml, and the update writes conflict markers into it (copier-org/copier discussion 2345).
 _exclude:
   - "{% if not release_flow %}.github/workflows/release.yml{% endif %}"
   - "{% if not release_flow %}release-please-config.json{% endif %}"
   - "{% if not release_flow %}.release-please-manifest.json{% endif %}"
   - "{% if not (release_flow and release_type == 'simple') %}version.txt{% endif %}"
-  - "{% if not pre_commit_workflow %}.github/workflows/pre-commit.yml{% endif %}"
-  - "{% if not private_data_workflow %}.github/workflows/private-data.yml{% endif %}"
+  - "{% if pre_commit_workflow is false %}.github/workflows/pre-commit.yml{% endif %}"
+  - "{% if private_data_workflow is false %}.github/workflows/private-data.yml{% endif %}"
   - "{% if not pages_workflow %}.github/workflows/pages.yml{% endif %}"
 
 release_flow:
