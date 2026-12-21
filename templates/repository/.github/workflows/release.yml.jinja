@@ -25,6 +25,8 @@ concurrency:
 jobs:
   release:
     name: Release
+    # The pin of a long tag can be longer than 120 characters.
+    # yamllint disable-line rule:line-length
     uses: dan-petty/github-workflows/.github/workflows/release.yml@{{ _copier_conf.vcs_ref_hash or vcs_ref_hash_missing | mandatory("Copier gives no commit of the template. Render a git repository, such as a release tag of https://github.com/dan-petty/github-workflows.git.") }} # {{ template_ref }}
     # The token of the release App writes the release; the job token gets no permission.
     permissions: {}
@@ -89,6 +91,8 @@ jobs:
     needs: release
     if: {% raw %}${{ !cancelled() && needs.release.outputs.release_created == 'true' }}{% endraw %}
 {%- endif %}
+    # The pin of a long tag can be longer than 120 characters.
+    # yamllint disable-line rule:line-length
     uses: dan-petty/github-workflows/.github/workflows/advisories.yml@{{ _copier_conf.vcs_ref_hash or vcs_ref_hash_missing | mandatory("Copier gives no commit of the template. Render a git repository, such as a release tag of https://github.com/dan-petty/github-workflows.git.") }} # {{ template_ref }}
     permissions:
       contents: read

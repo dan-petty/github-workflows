@@ -481,6 +481,11 @@ expect "coverage: code_coverage is true in .copier-answers.yml" "true" \
 expect "coverage: minimum_coverage is 80" "80" \
   "$(yq -r '.rulesets[0].rules[] | select(.type == "code_coverage") | .parameters.minimum_coverage' "$work/coverage/github/repository.yaml")"
 
+# A long release tag keeps each caller lint-clean: yamllint --strict (validate) refuses a `uses:`
+# line over 120 characters that has no disable comment (#299).
+render longtag template_ref=v100.100.100 release_flow=true pages_workflow=true
+validate longtag v100.100.100
+
 # A render of a release tag, as `devops repos onboard` renders it, with no answer template_ref. The
 # source is a git repository with copier.yml and templates/ of the working tree, and lightweight
 # tags, as the release tags of this repository. Each caller pins the commit of the tag, with the tag in a
