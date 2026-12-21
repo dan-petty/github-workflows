@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.22.10](https://github.com/dan-petty/github-workflows/compare/v0.22.9...v0.22.10) (2026-12-21)
+
+
+### Bug Fixes
+
+* **template:** keep caller files in the copier update base ([#295](https://github.com/dan-petty/github-workflows/issues/295)) ([c0eed42](https://github.com/dan-petty/github-workflows/commit/c0eed42e78afcb4910b88b008cabb98478884d86)), refs [#294](https://github.com/dan-petty/github-workflows/issues/294)
+
 ## [0.22.9](https://github.com/dan-petty/github-workflows/compare/v0.22.8...v0.22.9) (2026-12-21)
 
 
