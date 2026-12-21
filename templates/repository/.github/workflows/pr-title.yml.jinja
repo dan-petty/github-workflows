@@ -20,6 +20,8 @@ permissions: {}
 jobs:
   pr-title:
     name: PR title
+    # The pin of a long tag can be longer than 120 characters.
+    # yamllint disable-line rule:line-length
     uses: dan-petty/github-workflows/.github/workflows/pr-title.yml@{{ _copier_conf.vcs_ref_hash or vcs_ref_hash_missing | mandatory("Copier gives no commit of the template. Render a git repository, such as a release tag of https://github.com/dan-petty/github-workflows.git.") }} # {{ template_ref }}
     permissions:
       contents: read # Check out the repository.
