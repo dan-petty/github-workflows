@@ -138,7 +138,7 @@ jobs:
     runs-on: ubuntu-26.04
     timeout-minutes: 5
     container:
-      image: ghcr.io/dan-petty/devtools:1.16.18@sha256:bfce0fcace4d0350d684b04e04c4f7fdd45847ac655db4aa43d979d2e9b15346
+      image: ghcr.io/dan-petty/devtools:1.16.19@sha256:f2b646eca5d507674fa45fcc2b1352b8b98889f3713a98cf1e3084c28772f2d9
     permissions:
       contents: read
 
@@ -195,7 +195,7 @@ jobs:
     runs-on: ubuntu-26.04
     timeout-minutes: 10
     container:
-      image: ghcr.io/dan-petty/devtools:1.16.18@sha256:bfce0fcace4d0350d684b04e04c4f7fdd45847ac655db4aa43d979d2e9b15346
+      image: ghcr.io/dan-petty/devtools:1.16.19@sha256:f2b646eca5d507674fa45fcc2b1352b8b98889f3713a98cf1e3084c28772f2d9
     permissions:
       contents: read
 
@@ -303,7 +303,7 @@ jobs:
     runs-on: ubuntu-26.04
     timeout-minutes: 10
     container:
-      image: ghcr.io/dan-petty/devtools:1.16.18@sha256:bfce0fcace4d0350d684b04e04c4f7fdd45847ac655db4aa43d979d2e9b15346
+      image: ghcr.io/dan-petty/devtools:1.16.19@sha256:f2b646eca5d507674fa45fcc2b1352b8b98889f3713a98cf1e3084c28772f2d9
     permissions:
       contents: read
 
@@ -325,7 +325,7 @@ jobs:
     runs-on: ubuntu-26.04
     timeout-minutes: 10
     container:
-      image: ghcr.io/dan-petty/devtools:1.16.18@sha256:bfce0fcace4d0350d684b04e04c4f7fdd45847ac655db4aa43d979d2e9b15346
+      image: ghcr.io/dan-petty/devtools:1.16.19@sha256:f2b646eca5d507674fa45fcc2b1352b8b98889f3713a98cf1e3084c28772f2d9
     permissions:
       contents: read
 
@@ -376,7 +376,7 @@ jobs:
     runs-on: ubuntu-26.04
     timeout-minutes: 10
     container:
-      image: ghcr.io/dan-petty/devtools:1.16.18@sha256:bfce0fcace4d0350d684b04e04c4f7fdd45847ac655db4aa43d979d2e9b15346
+      image: ghcr.io/dan-petty/devtools:1.16.19@sha256:f2b646eca5d507674fa45fcc2b1352b8b98889f3713a98cf1e3084c28772f2d9
     permissions:
       contents: read
 
@@ -402,7 +402,7 @@ jobs:
     runs-on: ubuntu-26.04
     timeout-minutes: 10
     container:
-      image: ghcr.io/dan-petty/devtools:1.16.18@sha256:bfce0fcace4d0350d684b04e04c4f7fdd45847ac655db4aa43d979d2e9b15346
+      image: ghcr.io/dan-petty/devtools:1.16.19@sha256:f2b646eca5d507674fa45fcc2b1352b8b98889f3713a98cf1e3084c28772f2d9
     permissions:
       contents: read
 
@@ -426,7 +426,7 @@ jobs:
     runs-on: ubuntu-26.04
     timeout-minutes: 10
     container:
-      image: ghcr.io/dan-petty/devtools:1.16.18@sha256:bfce0fcace4d0350d684b04e04c4f7fdd45847ac655db4aa43d979d2e9b15346
+      image: ghcr.io/dan-petty/devtools:1.16.19@sha256:f2b646eca5d507674fa45fcc2b1352b8b98889f3713a98cf1e3084c28772f2d9
     permissions:
       contents: read
 
