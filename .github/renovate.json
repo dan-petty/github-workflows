@@ -9,7 +9,7 @@
       "customType": "regex",
       "description": "The devtools image of the expression container: ${{ inputs.container && 'image:tag@digest' || '' }} in the reusable workflows, which the github-actions manager reads only as a plain container or image key (#206). The key image of the job Repository checks holds the same expression after the input check-image (#311). The pattern reads the tag and the digest, so Renovate reads the pin that the line holds and plans no new pin.",
       "managerFilePatterns": ["/^\\.github/workflows/[^/]+\\.ya?ml$/"],
-      "matchStrings": ["(?:container|image): \\$\\{\\{ (?:inputs\\.check-image \\|\\| )?inputs\\.container && '(?<depName>[^':@]+):(?<currentValue>[^'@]+)@(?<currentDigest>sha256:[a-f0-9]{64})' \\|\\| '' \\}\\}"],
+      "matchStrings": ["(?:container|image): \\$\\{\\{ (?:contains\\(inputs\\.check-image, '@sha256:'\\) && inputs\\.check-image \\|\\| )?inputs\\.container && '(?<depName>[^':@]+):(?<currentValue>[^'@]+)@(?<currentDigest>sha256:[a-f0-9]{64})' \\|\\| '' \\}\\}"],
       "datasourceTemplate": "docker"
     }
   ],

@@ -12,7 +12,7 @@ targets in CI (dan-petty/homelab#1083, dan-petty/homelab#1865).
 
 - `k8s-validate.yml` takes the optional `string` input `check-image`. The job `Repository checks` runs in that
   image. Empty, the default, keeps the devtools image, so no current caller sees a change.
-- The container of the job runs as root, and its first step refuses an image with no digest.
+- The container of the job runs as root. An image with no digest never starts, and the first step fails the job.
 - The regex manager of `.github/renovate.json` reads the devtools image also from the new line.
 - `ci.yml` calls the workflow with an image whose user is not root, and with `container: false`.
 - `tests/test-container-input.sh` and `README.md` cover the input.

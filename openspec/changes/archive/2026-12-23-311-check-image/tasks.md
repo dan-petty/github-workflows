@@ -6,7 +6,7 @@ Kind: behavior. Changes: `tests/test-container-input.sh`, `.github/workflows/k8s
 `.github/renovate.json`.
 
 - [x] 1.1 `tests/test-container-input.sh` fails when the input `check-image`, its expression, the root user or the
-  step that refuses an image with no digest is missing, or when the regex manager does not read each devtools image.
+  step that refuses an image with no digest is missing, when a value with no digest gives the image of the caller, or when the regex manager does not read each devtools image.
   - Verification: `$ tests/test-container-input.sh`
 - [x] 1.2 `k8s-validate.yml` takes `check-image`, and the regex manager reads the new line.
   - Verification: `$ tests/test-container-input.sh`

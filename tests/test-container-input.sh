@@ -24,7 +24,7 @@ check() { # NAME WANT GOT
 # manager of .github/renovate.json, so the image keeps its tag and its digest.
 expression="inputs\\.container && 'ghcr\\.io/dan-petty/devtools:[0-9.]+@sha256:[0-9a-f]{64}' \\|\\| ''"
 pattern="^\\$\\{\\{ $expression \\}\\}$"
-check_image_pattern="^\\$\\{\\{ inputs\\.check-image \\|\\| $expression \\}\\}$"
+check_image_pattern="^\\$\\{\\{ contains\\(inputs\\.check-image, '@sha256:'\\) && inputs\\.check-image \\|\\| $expression \\}\\}$"
 
 for file in ansible k8s-validate pr-title pre-commit private-data; do
   workflow=".github/workflows/$file.yml"
@@ -50,10 +50,35 @@ check "k8s-validate check-image default" "" "$(yq -r '.on.workflow_call.inputs.c
 check "k8s-validate job repository-checks container user" "--user root" \
   "$(yq -r '.jobs.repository-checks.container.options' "$workflow")"
 
-# The step that refuses an image with no digest, which the job runs with sh.
-digest_step="$(yq -r '.jobs.repository-checks.steps[] | select(.env | has("CHECK_IMAGE")) | .run' "$workflow")"
+# The image that the job starts for a value of check-image. node evaluates the expression of the
+# workflow: its operators && and || give an operand, as the ones of GitHub do. A value with no digest
+# gives the devtools image or no container, never the image of the caller.
+image_expression="$(yq -r '.jobs.repository-checks.container.image' "$workflow" |
+  sed -E 's/^\$\{\{ (.*) \}\}$/\1/; s/inputs\.([a-z-]+)/inputs["\1"]/g')"
+selected() { # CHECK_IMAGE CONTAINER
+  node -e '
+    const [expression, image, container] = process.argv.slice(1);
+    const inputs = { "check-image": image, container: container === "true" };
+    const contains = (text, part) => text.toLowerCase().includes(part.toLowerCase());
+    console.log(new Function("inputs", "contains", "return " + expression)(inputs, contains));
+  ' "$image_expression" "$1" "$2" | sed -E 's/^(ghcr\.io\/dan-petty\/devtools):.*/\1/'
+}
 digest="$(printf '%064d' 0)"
-for case in "0 example.com/tools:1.0@sha256:$digest" "1 example.com/tools:1.0" "1 example.com/tools:1.0@sha256:12"; do
+pinned="example.com/tools:1.0@sha256:$digest"
+check "check-image with a digest starts" "$pinned" "$(selected "$pinned" true)"
+check "check-image with a digest starts, with container false" "$pinned" "$(selected "$pinned" false)"
+check "check-image with a tag only starts" "ghcr.io/dan-petty/devtools" "$(selected example.com/tools:1.0 true)"
+check "check-image with a tag only starts, with container false" "" "$(selected example.com/tools:1.0 false)"
+check "an empty check-image starts" "ghcr.io/dan-petty/devtools" "$(selected "" true)"
+check "an empty check-image starts, with container false" "" "$(selected "" false)"
+
+# The first step refuses a value with no digest, so the job fails. The job runs it with sh.
+check "k8s-validate job repository-checks first step" "true" \
+  "$(yq -r '.jobs.repository-checks.steps[0].env | has("CHECK_IMAGE")' "$workflow")"
+check "k8s-validate job repository-checks first step condition" "\${{ inputs.check-image != '' }}" \
+  "$(yq -r '.jobs.repository-checks.steps[0].if' "$workflow")"
+digest_step="$(yq -r '.jobs.repository-checks.steps[0].run' "$workflow")"
+for case in "0 $pinned" "1 example.com/tools:1.0" "1 example.com/tools:1.0@sha256:12"; do
   got=0
   CHECK_IMAGE="${case#* }" sh -ec "$digest_step" >/dev/null || got=$?
   check "k8s-validate check-image ${case#* } exit" "${case%% *}" "$got"

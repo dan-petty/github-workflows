@@ -484,9 +484,11 @@ jobs:
       timeout-minutes: 7
 ```
 
-- The value is a tag with its digest. The first step refuses a value with no digest. The Renovate
-  manager `github-actions` does not read an input, so the caller updates the pin with a `regex` custom
+- The value is a tag with its digest. An image with no digest never starts, and the first step fails the
+  job. The Renovate manager `github-actions` does not read an input, so the caller updates the pin with a `regex` custom
   manager.
+- The image can read the job token, which has `contents: read`: the checkout runs in the image. Give only an
+  image that you trust with the files of the repository.
 - The job pulls the image with no login, so the image must be public.
 - The image must hold bash, git, make, awk, grep and coreutils. The job runs in it as root, whatever user the
   image names, because the workspace belongs to the user of the runner.

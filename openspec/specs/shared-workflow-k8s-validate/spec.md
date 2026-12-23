@@ -228,12 +228,12 @@ The step `trivy` of `scripts/k8s-validate.sh` SHALL print each HIGH and CRITICAL
 - **THEN** The output of the step holds one line `KSV-0041 (CRITICAL)`, and the step exits 1
 
 ### Requirement: The job Repository checks runs in the image that the caller gives
-`k8s-validate.yml` SHALL declare the `string` input `check-image`, empty by default. When it is not empty, the job `Repository checks` SHALL run in a container with that image as root, and the input `container` SHALL NOT apply to the job. The job SHALL fail before the first checkout when the value holds no SHA-256 digest. The job `Validate` SHALL NOT read the input.
+`k8s-validate.yml` SHALL declare the `string` input `check-image`, empty by default. When it is not empty, the job `Repository checks` SHALL run in a container with that image as root, and the input `container` SHALL NOT apply to the job. When the value holds no `@sha256:`, the job SHALL NOT start that image, and its first step SHALL fail the job for each value that does not end with a SHA-256 digest. The job `Validate` SHALL NOT read the input.
 
 #### Scenario: An image whose user is not root
 - **WHEN** `ci.yml` calls the workflow with `check-image` set to an image of the user 1000 and with the line `check-image 1`, whose target runs a command that only that image holds and tests that the user is root
 - **THEN** the live check of the check runs of the head commit gives `K8s check image / Repository checks` with the conclusion `success`
 
 #### Scenario: An image with no digest
-- **WHEN** `tests/test-container-input.sh` runs the first step of the job with `example.com/tools:1.0`
-- **THEN** the step exits 1
+- **WHEN** `tests/test-container-input.sh` evaluates the image of the job and runs its first step with `example.com/tools:1.0`
+- **THEN** the image is the devtools image, or empty with `container: false`, and the step exits 1
