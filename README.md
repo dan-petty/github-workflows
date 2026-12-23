@@ -398,7 +398,7 @@ jobs:
 | `trivy-severity` | The severities that fail the step `Run trivy config`: `HIGH,CRITICAL` (default) or `CRITICAL`. Another value fails the step. With `HIGH,CRITICAL`, one `trivy config` scan with `--severity HIGH,CRITICAL` decides the step. With `CRITICAL`, a gate scan with `--severity CRITICAL` decides the step, after a report scan of HIGH and CRITICAL findings that writes them to the log. With either value the log holds each HIGH and CRITICAL finding. |
 | `runs-on` | The runner label of the jobs. Empty selects `ubuntu-26.04` ("Call the reusable workflows"). |
 | `container` | `true` (default) runs the job in the devtools image as a container. `false` runs it on the runner directly, for a runner that is already that image ("Call the reusable workflows"). |
-| `check-targets`, `working-directory`, `timeout-minutes` | The inputs of the job `Repository checks` ("Repository checks"). |
+| `check-targets`, `check-image`, `working-directory`, `timeout-minutes` | The inputs of the job `Repository checks` ("Repository checks"). |
 
 Each path is relative to the root of the caller repository. The shared `.kube-linter.yaml` holds
 the default checks of kube-linter, five more checks and one custom check. `pvc-prune-protection`:
@@ -429,6 +429,7 @@ The job does the work that each caller of such checks would otherwise repeat wit
    so the checks see only the files of the caller.
 2. It runs in the devtools image, so the tools of the image are on `PATH`: a check needs no
    install step for them, and the caller keeps no `mise.toml`, `mise.lock` or tool pin for them.
+   With `check-image`, it runs in that image ("An image of the caller").
 3. It runs each line of `check-targets` in order.
 
 A line is a make target (`make -- <name>`), or the path of an executable file below
@@ -458,11 +459,41 @@ jobs:
 | Input | Content |
 | --- | --- |
 | `check-targets` | The checks, one on each line, as above. Empty skips the job. |
+| `check-image` | The image of the job, `<image>:<tag>@sha256:<digest>`. Empty, the default, selects the devtools image ("An image of the caller"). |
 | `working-directory` | The folder of the caller in which the lines run. The default is the root. |
 | `timeout-minutes` | The time limit of the job, 30 by default. Give the sum of the minutes of the lines and 5 more, so the limit of a line fires first. |
 
 The code of the caller runs in the job, and the job gets only `contents: read`. A caller passes it
 no secret.
+
+#### An image of the caller
+
+A check can need a tool that the devtools image does not hold, such as one exact release of a command.
+The caller then gives the image that holds the tool in `check-image`:
+
+```yaml
+jobs:
+  dashboards:
+    uses: dan-petty/github-workflows/.github/workflows/k8s-validate.yml@<sha> # vX.Y.Z
+    permissions:
+      contents: read
+    with:
+      check-image: ghcr.io/example/tools:1.2.3@sha256:<digest>
+      check-targets: |
+        lint-dashboards 2
+      timeout-minutes: 7
+```
+
+- The value is a tag with its digest. An image with no digest never starts, and the first step fails the
+  job. The Renovate manager `github-actions` does not read an input, so the caller updates the pin with a `regex` custom
+  manager.
+- The image can read the job token, which has `contents: read`: the checkout runs in the image. Give only an
+  image that you trust with the files of the repository.
+- The job pulls the image with no login, so the image must be public.
+- The image must hold bash, git, make, awk, grep and coreutils. The job runs in it as root, whatever user the
+  image names, because the workspace belongs to the user of the runner.
+- An image always starts a container, so the runner needs Docker. The input `container` does not apply to the
+  job. A pod of a runner scale set with no container support cannot run it: give no `runs-on` in that call.
 
 ### `image.yml`
 

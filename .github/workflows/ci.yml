@@ -262,6 +262,43 @@ jobs:
         check-setup 1
         scripts/check-script.sh
 
+  # The same job in an image that the caller gives. The target check-image fails in the devtools image
+  # and on the runner. The image has the user 1000, so the call also shows that the checkout can write.
+  # The fixture tests the input and not the image, so Renovate does not update this pin.
+  k8s-check-image:
+    name: K8s check image
+    needs: changes
+    if: >-
+      !cancelled() && fromJSON(needs.changes.outputs.changes).k8s
+    permissions:
+      contents: read
+    uses: $/.github/workflows/k8s-validate.yml
+    with:
+      working-directory: tests/fixtures/repository-checks
+      # yamllint disable-line rule:line-length
+      check-image: ghcr.io/dan-petty/devops-cli/runner:v0.420.3@sha256:119d318e0feeecac93a18936d419b054e35a7bf9028d411e2dad38e25ac1661f
+      check-targets: |
+        install-fixture 1
+        check-image 1
+        scripts/check-script.sh
+
+  # The same job with no container, as a caller with its own runner calls it.
+  k8s-check-host:
+    name: K8s check host
+    needs: changes
+    if: >-
+      !cancelled() && fromJSON(needs.changes.outputs.changes).k8s
+    permissions:
+      contents: read
+    uses: $/.github/workflows/k8s-validate.yml
+    with:
+      container: false
+      working-directory: tests/fixtures/repository-checks
+      check-targets: |
+        install-fixture 1
+        check-host 1
+        scripts/check-script.sh
+
   # The shared Ansible checks, which other repositories also call (README.md, "ansible.yml"). The
   # first call runs the default checks on the fixture collection: ansible-lint, the build of the
   # collection and a test script. The second call installs the collections of the requirements file of
@@ -478,6 +515,8 @@ jobs:
       - private-data-rules
       - k8s-validate
       - k8s-repository-checks
+      - k8s-check-image
+      - k8s-check-host
       - ansible
       - ansible-targets
       - k8s-config
@@ -498,6 +537,7 @@ jobs:
         uses: re-actors/alls-green@b5b5b37504aa4183270bd3d855c52a67f212be35 # v1.3.0
         with:
           allowed-skips: >-
-            private-data-rules, k8s-validate, k8s-repository-checks, ansible, ansible-targets, opentofu,
-            opentofu-script, image-script, k8s-config, k8s-script, template
+            private-data-rules, k8s-validate, k8s-repository-checks, k8s-check-image, k8s-check-host,
+            ansible, ansible-targets, opentofu, opentofu-script, image-script, k8s-config, k8s-script,
+            template
           jobs: ${{ toJSON(needs) }}

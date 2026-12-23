@@ -29,9 +29,9 @@ name: K8s Validate
 #
 # The job Repository checks runs only when the caller gives check-targets. It runs the checks of
 # the caller repository, which are make targets or scripts, with the tools of the image
-# (README.md, "k8s-validate.yml"). The job Validate runs when the caller gives none of
-# check-targets, or one of the inputs of the checks above, so a caller of the checks above sees no
-# change.
+# (README.md, "k8s-validate.yml"). With check-image, it runs in that image of the caller. The job
+# Validate runs when the caller gives none of check-targets, or one of the inputs of the checks
+# above, so a caller of the checks above sees no change.
 on:
   workflow_call:
     inputs:
@@ -96,6 +96,16 @@ on:
           executable file below working-directory, and after a space the minutes that the check may
           run (5 when the line gives none). The checks run in this order, and the first failure stops
           the job. Empty skips the job Repository checks.
+        type: string
+        default: ""
+      check-image:
+        description: >-
+          The image of the job Repository checks, for a check whose tool the devtools image does not
+          hold. Give a tag with its digest, <image>:<tag>@sha256:<digest>, that a pull with no login
+          can read. The image must hold bash, git, make, awk, grep and coreutils, and the job runs in it as
+          root. An image always starts a container, so the runner needs Docker, and the input container
+          does not apply to the job. A value with no digest fails the job and never starts. The image can
+          read the job token, which has contents: read. Empty selects the devtools image.
         type: string
         default: ""
       working-directory:
@@ -192,12 +202,32 @@ jobs:
     if: ${{ inputs.check-targets != '' }}
     runs-on: ${{ inputs.runs-on || 'ubuntu-26.04' }}
     timeout-minutes: ${{ inputs.timeout-minutes }}
-    # yamllint disable-line rule:line-length
-    container: ${{ inputs.container && 'ghcr.io/dan-petty/devtools:1.17.1@sha256:4ac5bc4d12180c4e07d92e8fd876ed6a45b4f5e339ec0aa4e457c507c6e17886' || '' }}
+    # An empty image starts no container. The image of the caller can have a user that does not own
+    # the workspace of the runner, and the checkout could then not write its files. The container thus
+    # runs as root, as the devtools image does. A value with no digest never starts: the
+    # expression then selects the devtools image or no container, and the first step fails the job.
+    #
+    # Ignore of the zizmor rule unpinned-images, on the line image: below only. Reason: zizmor cannot
+    # read the value of a caller, so it reports each expression with that input. Tracking issue: #311.
+    # Owner decision: 2026-12-23. Expiry date: the decision names none.
+    container:
+      # yamllint disable-line rule:line-length
+      image: ${{ contains(inputs.check-image, '@sha256:') && inputs.check-image || inputs.container && 'ghcr.io/dan-petty/devtools:1.17.1@sha256:4ac5bc4d12180c4e07d92e8fd876ed6a45b4f5e339ec0aa4e457c507c6e17886' || '' }} # zizmor: ignore[unpinned-images]
+      options: --user root
     permissions:
       contents: read
 
     steps:
+      - name: Check that the image of the caller has a digest
+        if: ${{ inputs.check-image != '' }}
+        env:
+          CHECK_IMAGE: ${{ inputs.check-image }}
+        run: |
+          printf '%s\n' "$CHECK_IMAGE" | grep -qxE '[^@[:space:]]+@sha256:[0-9a-f]{64}' || {
+            echo "::error title=Image refused::check-image must be <image>:<tag>@sha256:<digest>"
+            exit 1
+          }
+
       - name: Check out the repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
