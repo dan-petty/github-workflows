@@ -8,7 +8,8 @@
   runner with no Docker. The other order would ignore the image and run the checks with other tools.
 - The container runs with `--user root`. The devtools image runs as root already, and the job gets only
   `contents: read`.
-- The rule `unpinned-images` of zizmor reports each expression that it cannot read. The line has an inline ignore.
+- The rule `unpinned-images` of zizmor reports each expression that it cannot read. The line has an inline ignore,
+  which the owner approved on 2026-12-23 for that rule on that line only (#311).
   In its place, the expression selects the image of the caller only when the value holds `@sha256:`, and the first
   step fails the job for a value that does not end with a digest. `tests/test-container-input.sh` enforces the
   digest of the devtools image on the same line.

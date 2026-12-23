@@ -206,7 +206,10 @@ jobs:
     # the workspace of the runner, and the checkout could then not write its files. The container thus
     # runs as root, as the devtools image does. A value with no digest never starts: the
     # expression then selects the devtools image or no container, and the first step fails the job.
-    # zizmor cannot read the value of a caller, so it reports each expression with that input.
+    #
+    # Ignore of the zizmor rule unpinned-images, on the line image: below only. Reason: zizmor cannot
+    # read the value of a caller, so it reports each expression with that input. Tracking issue: #311.
+    # Owner decision: 2026-12-23. Expiry date: the decision names none.
     container:
       # yamllint disable-line rule:line-length
       image: ${{ contains(inputs.check-image, '@sha256:') && inputs.check-image || inputs.container && 'ghcr.io/dan-petty/devtools:1.17.1@sha256:4ac5bc4d12180c4e07d92e8fd876ed6a45b4f5e339ec0aa4e457c507c6e17886' || '' }} # zizmor: ignore[unpinned-images]
