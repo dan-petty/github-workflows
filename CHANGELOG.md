@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.23.0](https://github.com/dan-petty/github-workflows/compare/v0.22.16...v0.23.0) (2026-12-23)
+
+
+### Features
+
+* **k8s:** let a caller select the image of its repository checks ([#312](https://github.com/dan-petty/github-workflows/issues/312)) ([3be99c3](https://github.com/dan-petty/github-workflows/commit/3be99c3e7ffc107aec20a907631c68f23d53b820))
+
 ## [0.22.16](https://github.com/dan-petty/github-workflows/compare/v0.22.15...v0.22.16) (2026-12-21)
 
 
