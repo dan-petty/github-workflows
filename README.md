@@ -122,7 +122,7 @@ image rebuilds do not trigger daily release cascades:
 
 | Update of Renovate | Prefix | Branch |
 | --- | --- | --- |
-| An action or the devtools image (`container: image:`, a tag with its digest) in `.github/workflows/**` | `fix(deps)` | `renovate/*` |
+| An action or the devtools image (`container:`, a tag with its digest) in `.github/workflows/**` | `fix(deps)` | `renovate/*` |
 | A pin in `templates/` or `.pre-commit-config.yaml` | `fix(deps)` | `renovate/*` |
 | Each other update and lock file maintenance | `chore(deps)` | `renovate/*` |
 
@@ -146,7 +146,7 @@ Thus it pins no release of itself, and a release opens no pull request in this r
 A repository calls a reusable workflow at the commit of a release tag ("Pin a release"). The job
 that calls it gives the permissions that the called job needs: a called workflow can only reduce
 them. Each job of `ansible.yml`, `k8s-validate.yml`, `lint.yml`, `opentofu.yml` and
-`private-data.yml` runs in the devtools image (`container: image:`, a tag with its digest), which
+`private-data.yml` runs in the devtools image (`container:`, a tag with its digest), which
 holds the tools. So a caller gets the actions and the tool versions of its tag, and needs no
 `mise.toml`, no `mise.lock` and no tool pin of its own. The check names stay the same.
 A container job needs a Linux runner with Docker, or the container hooks of the runner scale set,
@@ -175,8 +175,9 @@ The called job can use a self-hosted runner of the caller only when the caller a
 have the same owner
 ([GitHub docs](https://docs.github.com/en/actions/reference/workflows-and-actions/reusing-workflow-configurations#how-reusable-workflows-use-runners)).
 
-`ansible.yml` and `k8s-validate.yml` run each job in the devtools image, as a container on the runner. They take the
-boolean input `container`, which is `true` by default. A caller whose runner is already that image, such as
+`ansible.yml`, `k8s-validate.yml`, `opentofu.yml`, `pages.yml`, `pr-title.yml`, `pre-commit.yml` and
+`private-data.yml` take the boolean input `container`. It is `true` by default, which runs the job in the
+devtools image, as a container on the runner. A caller whose runner is already that image, such as
 the pod of a runner scale set, passes `container: false`: that runner has no container support, so the
 job runs on it directly with the tools of its image. A caller with the runner name in the variable `RUNNER`
 passes `container: ${{ vars.RUNNER == '' }}`, so the GitHub-hosted runner keeps the container.
@@ -645,6 +646,7 @@ jobs:
 | `trivy-ignorefile` | The trivy ignore file, in the YAML form of trivy (`misconfigurations` with `id`, `paths`, `statement` and `expired_at`). Empty gives no ignore file, so trivy reads its default file `.trivyignore` of the repository root. |
 | `test-script` | An executable script of the caller, which the job runs after the checks of the examples, with OpenTofu, tflint and trivy on `PATH`. Empty runs no script. |
 | `runs-on` | The runner label of the job. Empty selects `ubuntu-26.04` ("Call the reusable workflows"). |
+| `container` | `true` (default) runs the job in the devtools image as a container. `false` runs it on the runner directly, for a runner that is already that image ("Call the reusable workflows"). |
 
 Each path is relative to the root of the caller repository. With the caller above, the check has the
 name `Tofu / OpenTofu`. A ruleset cannot require the check of a call that a condition can skip: see
@@ -1217,7 +1219,7 @@ tells the questions, the files, the owner of each file and the settings baseline
 The workflows run in the devtools image, `ghcr.io/dan-petty/devtools`, which holds each tool of the
 checks: actionlint, gitleaks, helm, helm-unittest, kube-linter, kubeconform, kustomize, OpenTofu,
 promtool, shellcheck, tflint, trivy, yq, zizmor, jq, yamllint, uv, Node, ansible-core, ansible-lint,
-pre-commit, Copier, gh, git and make. Each job names the image with `container: image:` as a tag with its
+pre-commit, Copier, gh, git and make. Each job names the image with `container:` as a tag with its
 digest, and the job calls the tools from `PATH`. Renovate updates the image of a reusable workflow with
 the prefix `fix(deps)`, so a caller gets new tools with the next release of this repository
 ("Releases"). This repository holds no `mise.toml`, `mise.lock`, `pyproject.toml`, `uv.lock`,
