@@ -248,6 +248,87 @@ else
   failures=$((failures + 1))
 fi
 
+# The title of an update is "chore(deps): update <topic> to <version>", and the title check refuses a
+# title of more than 72 characters. The case takes the topic of the last rule that matches an update
+# and fills in its name, as Renovate does: replace 'PATTERN' '$N' or '' and the word of a digest. An
+# update with no rule keeps the longer topic of Renovate ("pre-commit hook ...", "Terraform ...").
+# title_case MANAGER DATASOURCE DEP_TYPE UPDATE_TYPE NAME VERSION: the title of that update fits.
+# shellcheck disable=SC2016  # jq variables, not shell variables
+title_of='
+  def any_of($list; $value): $list == null or any($list[];
+    . as $p | if startswith("/") then ($value | test($p[1:-1])) else . == $value or . == "*" end);
+  def fill($name; $type):
+    (if contains("{{{replace ") then
+      capture("^(?<head>.*)\\{\\{\\{replace \u0027(?<from>[^\u0027]*)\u0027 \u0027(?<to>[^\u0027]*)\u0027 depName\\}\\}\\}(?<tail>.*)$") as $r
+      | $r.head
+        + (if $r.to == "" then ($name | sub($r.from; ""))
+          else ($name | [match($r.from).captures[].string][($r.to[1:] | tonumber) - 1]) end)
+        + $r.tail
+    else sub("\\{\\{\\{depName\\}\\}\\}"; $name) end)
+    | if contains("{{#if ") then
+      capture("^(?<head>.*)\\{\\{#if \\(equals updateType \u0027digest\u0027\\)\\}\\}(?<digest>.*)\\{\\{else\\}\\}(?<tag>.*)\\{\\{/if\\}\\}$") as $r
+      | $r.head + (if $type == "digest" then $r.digest else $r.tag end)
+    else . end;
+  [.packageRules[] | select(.commitMessageTopic != null)
+    | select(any_of(.matchManagers; $manager) and any_of(.matchDatasources; $source)
+      and any_of(.matchDepTypes; $kind) and any_of(.matchPackageNames; $name) and any_of(.matchDepNames; $name))]
+  | if length == 0 then "no rule gives a topic"
+    else (last.commitMessageTopic | fill($name; $type)) as $topic | "chore(deps): update \($topic) to \($version)" end
+'
+title_case() {
+  cases=$((cases + 1))
+  local title
+  title="$(jq -r --arg manager "$1" --arg source "$2" --arg kind "$3" --arg type "$4" --arg name "$5" \
+    --arg version "$6" "$title_of" "$root/renovate/base.json")" || title="no title"
+  if [[ "$title" == "chore(deps): update "* && "${#title}" -le 72 ]]; then
+    echo "ok   renovate/base.json: the title of $5 fits the title check: $title"
+  else
+    echo "FAIL renovate/base.json: the title of $5 does not fit the title check: $title"
+    failures=$((failures + 1))
+  fi
+}
+title_case kustomize docker "" digest ghcr.io/example/my-web-site.com/event-stream 1234567
+title_case kustomize docker "" minor ghcr.io/example/my-web-site.com/event-stream v1.24.3
+title_case pre-commit github-tags repository minor commitizen-tools/commitizen v4.21.1
+title_case github-actions github-tags action minor suzuki-shunsuke/github-action-renovate-config-validator v2.10.0
+title_case github-actions docker container digest ghcr.io/example-organization-with-a-long-name/my-web-site.com/app 1234567
+title_case terraform terraform-module module major terraform-google-modules/kubernetes-engine/google v48
+title_case terraform terraform-module module minor Azure/avm-res-containerservice-managedcluster/azurerm v0.10.0
+
+# A devcontainer.json holds an image and features. Only a feature has the word feature in its title.
+cases=$((cases + 1))
+image_title="$(jq -r --arg manager devcontainer --arg source docker --arg kind image --arg type major \
+  --arg name mcr.microsoft.com/devcontainers/python --arg version v3 "$title_of" "$root/renovate/base.json")"
+feature_title="$(jq -r --arg manager devcontainer --arg source docker --arg kind feature --arg type major \
+  --arg name ghcr.io/devcontainers/features/docker-in-docker --arg version v4 "$title_of" "$root/renovate/base.json")"
+if [[ "$image_title" != *" feature "* && "$feature_title" == *" feature docker-in-docker "* ]]; then
+  echo "ok   renovate/base.json: only a feature of a dev container has the word feature in its title"
+else
+  echo "FAIL renovate/base.json: the image of a dev container has the title: $image_title"
+  failures=$((failures + 1))
+fi
+
+# A repository can pin one release of dan-petty/github-workflows two times: in a caller of a workflow
+# and as the source of a pre-commit hook. Both updates have the same title, so they come in one pull
+# request: the last rule that sets a group and matches is the same for both managers.
+cases=$((cases + 1))
+if jq -e '
+  .packageRules as $rules
+  | [("github-actions", "pre-commit") as $manager
+    | [range(0; $rules | length)
+      | select($rules[.].groupName != null)
+      | select(($rules[.].matchManagers // [$manager]) | index($manager) != null)
+      | select(($rules[.].matchDatasources // ["github-tags"]) | index("github-tags") != null)
+      | select(($rules[.].matchPackageNames // ["dan-petty/github-workflows"]) | index("dan-petty/github-workflows") != null)]
+    | max] as $groups
+  | $groups[0] != null and $groups[0] == $groups[1]
+' "$root/renovate/base.json" >/dev/null 2>&1; then
+  echo "ok   renovate/base.json: the callers and the hooks of one github-workflows release move in one pull request"
+else
+  echo "FAIL renovate/base.json: the callers and the hooks of one github-workflows release move in two pull requests"
+  failures=$((failures + 1))
+fi
+
 # The terraform manager reads the versions of hashicorp/terraform for required_version, but the
 # repositories run OpenTofu (#373). So a rule of base.json turns off the terraform manager for the
 # dependency type required_version, in each file, with no other condition. The root

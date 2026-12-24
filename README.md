@@ -109,9 +109,9 @@ reusable workflow `pr-title.yml` of the same commit, which checks the title of e
 | `build`, `chore`, `ci`, `docs`, `refactor`, `style` or `test` | No release of its own |
 
 A change of a workflow input or of a template question that a caller must follow is a breaking
-change. Before `v1.0.0`, Renovate reads its release as a minor update, so it can come in a group
-with other updates, and the caller must follow the change in that pull request. A change of a
-document or of a test only is not a release: its type is `docs` or `test`.
+change. Before `v1.0.0`, Renovate reads its release as a minor update, so it comes in the same pull
+request as any other release, and the caller must follow the change in that pull request. A change
+of a document or of a test only is not a release: its type is `docs` or `test`.
 
 The shared Renovate preset (`renovate/base.json`) gives an update the prefix `chore(deps)`, which makes
 no release. A caller runs the actions and the devtools image of its release tag, so
