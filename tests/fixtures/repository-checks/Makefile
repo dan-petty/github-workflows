@@ -12,10 +12,10 @@ install-fixture:
 check-setup:
 	@test -f .fixture-installed || { echo "the target install-fixture did not run before this check"; exit 1; }
 
-# ci.yml calls this target with the input check-image. The image of the caller holds the command
-# devops, and the devtools image and the runner hold none.
+# ci.yml calls this target with the input check-image. The image of the caller has the user coder, and
+# the devtools image and the runner have none.
 check-image:
-	devops --version
+	id coder
 	test "$$(id -u)" = 0
 
 # ci.yml calls this target with container: false. The user of the GitHub-hosted runner is not root.
