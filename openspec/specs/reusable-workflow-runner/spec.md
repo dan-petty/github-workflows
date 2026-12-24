@@ -41,7 +41,7 @@ The title caller that the repository template renders SHALL pass the repository 
 
 ### Requirement: A caller runs the job of a reusable workflow without a container
 
-The reusable workflows `ansible.yml`, `k8s-validate.yml`, `pr-title.yml`, `pre-commit.yml` and `private-data.yml` SHALL declare `container` (`boolean`, default `true`), running in the pinned devtools container when true or directly on the runner when false. Renovate's `custom.regex` manager under `fix(deps):` SHALL parse each `container:` expression, and the three template callers SHALL pass `container: ${{ vars.RUNNER == '' }}`.
+The reusable workflows `ansible.yml`, `k8s-validate.yml`, `opentofu.yml`, `pr-title.yml`, `pre-commit.yml` and `private-data.yml` SHALL declare `container` (`boolean`, default `true`), running in the pinned devtools container when true or directly on the runner when false. Renovate's `custom.regex` manager under `fix(deps):` SHALL parse each `container:` expression, and the three template callers SHALL pass `container: ${{ vars.RUNNER == '' }}`.
 
 #### Scenario: The test of the input
 

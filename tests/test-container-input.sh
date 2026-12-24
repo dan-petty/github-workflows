@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
-# The check of the input `container` of .github/workflows/ansible.yml and k8s-validate.yml (#206),
-# with no runner and no network. A caller whose runner is already the devtools image passes
-# `container: false`, so the job runs on that runner and not in a second container. The default is
-# `true`, so a caller that passes no input gets the container as before. The test needs yq. Run it
-# from the repository root: `tests/test-container-input.sh`. It also needs jq.
+# The check of the input `container` of ansible.yml, k8s-validate.yml, opentofu.yml, pr-title.yml,
+# pre-commit.yml and private-data.yml in .github/workflows/ (#206, #279), with no runner and no
+# network. A caller whose runner is already the devtools image passes `container: false`, so the job
+# runs on that runner and not in a second container. The default is `true`, so a caller that passes
+# no input gets the container as before. The test needs yq. Run it from the repository root:
+# `tests/test-container-input.sh`. It also needs jq.
 #
 # The job Repository checks of k8s-validate.yml also takes the input `check-image` (#311): the image
 # of the caller comes first, and the container runs as root, because the image of the caller can have
@@ -26,7 +27,7 @@ expression="inputs\\.container && 'ghcr\\.io/dan-petty/devtools:[0-9.]+@sha256:[
 pattern="^\\$\\{\\{ $expression \\}\\}$"
 check_image_pattern="^\\$\\{\\{ contains\\(inputs\\.check-image, '@sha256:'\\) && inputs\\.check-image \\|\\| $expression \\}\\}$"
 
-for file in ansible k8s-validate pr-title pre-commit private-data; do
+for file in ansible k8s-validate opentofu pr-title pre-commit private-data; do
   workflow=".github/workflows/$file.yml"
   check "$file input type" "boolean" "$(yq -r '.on.workflow_call.inputs.container.type' "$workflow")"
   check "$file input default" "true" "$(yq -r '.on.workflow_call.inputs.container.default' "$workflow")"
@@ -87,7 +88,7 @@ done
 # Renovate reads the image of each expression through the regex manager of .github/renovate.json, and
 # the rule fix(deps) covers that manager, so a new image makes a release for the callers.
 renovate=".github/renovate.json"
-for file in ansible k8s-validate pr-title pre-commit private-data; do
+for file in ansible k8s-validate opentofu pr-title pre-commit private-data; do
   while IFS= read -r line; do
     got="$(jq -r --arg line "$line" '
       [.customManagers[] | select(.customType == "regex") | .matchStrings[]] as $patterns
