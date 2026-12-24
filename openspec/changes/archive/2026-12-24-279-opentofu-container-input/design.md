@@ -8,7 +8,9 @@
 - `tests/test-container-input.sh` tests the input with the other workflows. It fails when the input, the expression
   or the match of the regex manager is missing.
 - `ci.yml` has no call of `opentofu.yml` with `container: false`. The GitHub-hosted runner holds no OpenTofu,
-  tflint or trivy, so the call cannot pass there. The job `K8s check host` covers the same expression with `false`.
+  tflint or trivy, so the call cannot pass there. The call `K8s check host` does not cover this form: it runs only
+  the job `Repository checks`, which has the mapping `container: image:`, and it skips the job `Validate`, which has
+  the string. So a call on a runner scale set after the release is the live check of the input.
 
 ## Rejected alternatives
 

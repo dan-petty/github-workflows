@@ -35,10 +35,10 @@ None.
 ## Feasibility
 
 The premise holds. `opentofu.yml` gave its job a fixed `container: image:` and declared no input for it, while
-`ansible.yml` and `k8s-validate.yml` declare `container`. The job `K8s check host` of `ci.yml` calls `k8s-validate.yml`
-with `container: false`, and its check succeeds on the runner with no container. The steps of `opentofu.yml` need only
-`tofu`, `tflint`, `trivy`, bash and git on `PATH`: they pass on the fixture `tests/fixtures/opentofu/` for a user that
-is not root, with no container.
+`ansible.yml` and `k8s-validate.yml` declare `container`. The job `Validate` of `k8s-validate.yml` v0.24.0 has the same
+string expression. A private caller runs it with `container: false` on its runner scale set: the job succeeds and has
+no step `Initialize containers`. The steps of `opentofu.yml` need only `tofu`, `tflint`, `trivy`, bash and git on
+`PATH`: they pass on the fixture `tests/fixtures/opentofu/` for a user that is not root, with no container.
 
 ## Existing Tool Considered
 

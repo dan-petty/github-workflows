@@ -23,3 +23,6 @@ Kind: documents. Changes: `README.md`.
 
 - Pending a person: the merge of the pull request, because the merge of a pull request outside homelab stays with a
   person.
+- Pending an agent: after the release, pin `opentofu.yml` at the new tag in a caller with a runner scale set, and pass
+  `container: false` and the runner in `runs-on`. `GET /repos/<owner>/<repo>/actions/runs/<run-id>/jobs` must give the job
+  `OpenTofu` the conclusion `success` and no step `Initialize containers`.
