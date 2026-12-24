@@ -1111,6 +1111,8 @@ validate pages-number
 pages=.github/workflows/pages.yml
 expect "defaults: pages.yml is omitted" "missing" \
   "$([ -e "$work/defaults/$pages" ] && echo present || echo missing)"
+expect "pages-docs: the reusable pages workflow" "dan-petty/github-workflows/$pages" \
+  "$(uses pages-docs pages.yml | sed 's/@.*//')"
 expect "pages-docs: the trigger paths" \
   "README.md ARCHITECTURE.md CONTRIBUTING.md SECURITY.md CHANGELOG.md docs/** $pages" \
   "$(yq -r '.on.push.paths | join(" ")' "$work/pages-docs/$pages")"
