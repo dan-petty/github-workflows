@@ -28,6 +28,14 @@ name: Pages
 # `devops docs site build --renderer vue`, verifies the generated HTML, search index, and Vue UI
 # bundle with zero Markdown files remaining, and uploads and deploys the Pages artifact only when
 # `deploy` is true.
+#
+# A repository that is itself a static site gives its folder in `site-path`, and with
+# `build-command` the command that makes the folder. The build job then runs that command and
+# checks the folder, and builds no documentation (README.md, "pages.yml"):
+#
+#       with:
+#         build-command: node tools/site.mjs
+#         site-path: dist
 on:
   workflow_call:
     inputs:
@@ -51,6 +59,20 @@ on:
       site-title:
         description: >-
           Optional site title override (defaults to zensical.toml or the repository name).
+        type: string
+        default: ""
+      site-path:
+        description: >-
+          The folder of a finished static site, relative to the repository root, to publish in place
+          of the documentation site. The folder must hold an index.html. The inputs strict,
+          project-review-url, site-title and devops-cli-ref then do nothing. Empty builds the
+          documentation site.
+        type: string
+        default: ""
+      build-command:
+        description: >-
+          The command that makes the folder of site-path. It runs in bash from the repository root,
+          and the job fails when it fails. It needs site-path. Empty runs no command.
         type: string
         default: ""
       devops-cli-ref:
@@ -99,8 +121,31 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Build and check the static site of the caller
+        id: static
+        if: ${{ inputs.site-path != '' || inputs.build-command != '' }}
+        timeout-minutes: 6
+        shell: bash
+        env:
+          SITE_PATH: ${{ inputs.site-path }}
+          BUILD_COMMAND: ${{ inputs.build-command }}
+        run: |
+          set -euo pipefail
+          if [ -z "$SITE_PATH" ]; then
+            echo "::error title=No site folder::build-command needs site-path, the folder that it makes"
+            exit 1
+          fi
+          if [ -n "$BUILD_COMMAND" ]; then
+            bash -euo pipefail -c "$BUILD_COMMAND"
+          fi
+          if [ ! -f "$SITE_PATH/index.html" ]; then
+            echo "::error title=No index.html::The folder of site-path must hold an index.html"
+            exit 1
+          fi
+
       - name: Build Vue, Hummingbird, and OpenUI docs site
         id: build
+        if: ${{ inputs.site-path == '' && inputs.build-command == '' }}
         timeout-minutes: 6
         shell: bash
         env:
@@ -130,6 +175,7 @@ jobs:
 
       - name: Verify built static site output
         id: verify
+        if: ${{ inputs.site-path == '' && inputs.build-command == '' }}
         timeout-minutes: 2
         shell: bash
         run: |
@@ -158,7 +204,7 @@ jobs:
         timeout-minutes: 3
         uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         with:
-          path: .data/site-src/site
+          path: ${{ inputs.site-path || '.data/site-src/site' }}
 
   deploy:
     name: Deploy

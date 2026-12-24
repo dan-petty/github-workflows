@@ -134,7 +134,7 @@ workflow `lint.yml` runs [zizmor](https://docs.zizmor.sh/) over the workflows: e
 pin to a commit SHA, no job gets more permissions than it needs and no call passes
 `secrets: inherit`. `.github/zizmor.yml` holds its settings.
 
-`ansible.yml`, `changes.yml`, `ghcr-retention.yml`, `image.yml`, `k8s-validate.yml`, `labels.yml`, `lint.yml`, `opentofu.yml`, `pr-title.yml`, `pre-commit.yml`, `private-data.yml` and `python-dist.yml` take the input
+`ansible.yml`, `changes.yml`, `ghcr-retention.yml`, `image.yml`, `k8s-validate.yml`, `labels.yml`, `lint.yml`, `opentofu.yml`, `pages.yml`, `pr-title.yml`, `pre-commit.yml`, `private-data.yml` and `python-dist.yml` take the input
 `runs-on`, the runner label of the called job.
 Empty, the default, selects the GitHub-hosted runner `ubuntu-26.04`. A `workflow_call` input is a
 boolean, a number or a string, so the input names one label, such as the name of a runner scale set.
@@ -620,6 +620,54 @@ jobs:
 Each path is relative to the root of the caller repository. With the caller above, the check has the
 name `Tofu / OpenTofu`. A ruleset cannot require the check of a call that a condition can skip: see
 "`k8s-validate.yml`" for the gate job that a ruleset requires instead.
+
+### `pages.yml`
+
+Builds a site and publishes it on GitHub Pages. The job Build has the permission `contents: read`
+only. The job Deploy publishes the result of Build to the environment `github-pages`, and runs only
+with `deploy: true`. Pass `deploy: false` on a pull request to check the build and publish nothing.
+The repository must have a Pages site with the source GitHub Actions before the first deploy.
+
+With no `site-path` and no `build-command`, Build makes the documentation site of the repository with
+`devops docs site build --renderer vue`, and checks the page, the search index and the interface
+files. The question `pages_workflow` of [copier.yml](copier.yml) renders a caller for this site.
+
+A repository that is itself a static site gives its folder in `site-path`:
+
+```yaml
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions: {}
+concurrency:
+  group: pages-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: false
+jobs:
+  pages:
+    name: Pages
+    uses: dan-petty/github-workflows/.github/workflows/pages.yml@<sha> # vX.Y.Z
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    with:
+      deploy: ${{ github.event_name == 'push' }}
+      build-command: node tools/site.mjs
+      site-path: dist
+```
+
+| Input | Default | Effect |
+| --- | --- | --- |
+| `deploy` | `false` | Uploads the site and publishes it. |
+| `site-path` | empty | The folder of the finished static site, relative to the repository root. The job fails when the folder has no `index.html`. The upload leaves out each file and folder whose name starts with a dot. Everything else in the folder becomes public, so give a folder that holds only the site. |
+| `build-command` | empty | The command that makes the folder of `site-path`. It runs in bash from the repository root with the tools of the devtools image, and it has 6 minutes. The job fails when a line of the command fails, or when `site-path` is empty. Leave it empty when the folder is in the repository. |
+| `strict` | `true` | Documentation site only: a defect of the navigation or of the build commit fails the build. |
+| `project-review-url` | empty | Documentation site only: the address of the link "Project review" in the navigation. |
+| `site-title` | empty | Documentation site only: the title of the site. Empty takes the title of `zensical.toml` or the name of the repository. |
+| `devops-cli-ref` | `main` | Documentation site only: the version of devops-cli that builds the site when the image or the runner holds no `devops`. |
+| `runs-on` | empty | The runner label of the job Build ("Call the reusable workflows"). The job Deploy always uses the GitHub-hosted runner. |
+| `container` | `true` | Runs the job Build in the devtools image. Pass `false` when the runner is already that image. |
 
 ### `pr-title.yml`
 
