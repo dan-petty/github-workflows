@@ -1,24 +1,53 @@
 # github-workflows
 
-The reusable GitHub Actions workflows, the Copier repository template, and the shared Renovate
-presets of the repositories of dan-petty, and the checks that test them. A repository renders the
-template once, and the template writes the callers of the workflows. The workflows and the template
-have one release stream: a release tag `vX.Y.Z` of this repository is a release of both. The shared
-Renovate presets live in [`renovate/`](renovate/README.md).
+Reusable GitHub Actions workflows and a Copier template for new repositories, with versioned
+releases. They are for repositories that hold infrastructure code, container images or Python
+projects. One release tag covers the workflows and the template. The repository also holds shared
+Renovate presets ([`renovate/`](renovate/README.md)).
 
-## The repository holds no private data
+A repository renders the template once, and the template writes the callers of the common
+workflows. A repository can also call one workflow without the template.
 
-The repository is public, and the template writes files into other repositories. It holds no
-secret and no value of one environment: no real domain, no host or node name, no private address,
-no device path and no token. Templates, tests and documents use `example.com` and the RFC 5737
-addresses 192.0.2.0/24, 198.51.100.0/24 and 203.0.113.0/24. The private-data guard of CI refuses
-each of these values ("Private-data guard").
+## Workflows
+
+| Workflow | What it does |
+| --- | --- |
+| [`k8s-validate.yml`](#k8s-validateyml) | Renders Kustomize roots and Helm charts, then runs kubeconform, kube-linter, `trivy config`, helm-unittest and the Prometheus rule checks |
+| [`opentofu.yml`](#opentofuyml) | Checks OpenTofu code: format, tflint, `trivy config` and `tofu validate` |
+| [`ansible.yml`](#ansibleyml) | Runs ansible-lint or the make targets of the caller, builds a collection and runs a test script |
+| [`image.yml`](#imageyml) | Builds, smoke tests and scans container images with Trivy, and uploads the results to code scanning |
+| [`lint.yml`](#lintyml) | Lints workflows, shell scripts, YAML files and the Renovate config, with zizmor for workflow security |
+| [`private-data.yml`](#private-datayml) | Scans for secrets and private data with gitleaks |
+| [`pre-commit.yml`](#pre-commityml) | Runs the pre-commit hooks of the caller on each file |
+| [`pr-title.yml`](#pr-titleyml) | Checks that the title of a pull request is a Conventional Commit |
+| [`changes.yml`](#changesyml) | Finds which path filters a change matches, so that later jobs run only when needed |
+| [`release.yml`](#releaseyml) | Makes releases with release-please and the token of a GitHub App that the caller supplies |
+| [`python-dist.yml`](#python-distyml) | Builds a wheel and an sdist, attests them and uploads them to a release |
+| [`advisories.yml`](#advisoriesyml) | Publishes the draft security advisories that a release makes due |
+| [`pages.yml`](#pagesyml) | Builds a documentation site or a static site, and deploys it to GitHub Pages |
+| [`labels.yml`](#labelsyml) | Creates and updates the labels of a repository from a file |
+| [`ghcr-retention.yml`](#ghcr-retentionyml) | Deletes the old container package versions that the inputs select from GitHub Container Registry |
+
+A minimal call:
+
+```yaml
+permissions: {}
+
+jobs:
+  lint:
+    permissions:
+      contents: read
+    uses: dan-petty/github-workflows/.github/workflows/lint.yml@<sha> # vX.Y.Z
+```
+
+`<sha>` is the commit of a release tag ("Pin a release"). The section of each workflow gives its
+inputs and the permissions that it needs.
 
 ## Layout
 
 | Path | Content |
 | --- | --- |
-| `.github/workflows/` | The reusable workflows `advisories.yml`, `ansible.yml`, `changes.yml`, `ghcr-retention.yml`, `image.yml`, `k8s-validate.yml`, `labels.yml`, `lint.yml`, `opentofu.yml`, `pages.yml`, `pr-title.yml`, `pre-commit.yml`, `private-data.yml`, `python-dist.yml` and `release.yml`, CI (`ci.yml`), and the callers of this repository: the image check (`image-caller.yml`), the label sync (`labels-caller.yml`), the title check (`pr-title-caller.yml`) and the releases (`release-caller.yml`). |
+| `.github/workflows/` | The reusable workflows ("Workflows"), CI (`ci.yml`), and the callers of this repository: the image check (`image-caller.yml`), the label sync (`labels-caller.yml`), the documentation site (`pages-caller.yml`), the title check (`pr-title-caller.yml`) and the releases (`release-caller.yml`). |
 | `scripts/` | The scripts that the reusable workflows `advisories.yml` (`publish-advisories.sh`), `image.yml` (`image-check.sh`), `k8s-validate.yml` (`k8s-validate.sh` and `run-checks.sh`), `opentofu.yml` (`opentofu-check.sh`) and `private-data.yml` (`private-data-scan.sh`) run. |
 | `.kube-linter.yaml` | The shared kube-linter config of `k8s-validate.yml`. |
 | `.gitleaks.toml` | The shared rules of the private-data guard ("Private-data guard"). |
@@ -1167,6 +1196,14 @@ make targets passes `check-targets: syntax ansible-lint`.
 
 Each step has a timeout of 5 minutes at most, and the job has one of 15 minutes.
 
+## The repository holds no private data
+
+The repository is public, and the template writes files into other repositories. It holds no
+secret and no value of one environment: no real domain, no host or node name, no private address,
+no device path and no token. Templates, tests and documents use `example.com` and the RFC 5737
+addresses 192.0.2.0/24, 198.51.100.0/24 and 203.0.113.0/24. The private-data guard of CI refuses
+each of these values ("Private-data guard").
+
 ## Repository template
 
 `copier.yml` and `templates/repository/` are the Copier template of a new repository.
@@ -1292,3 +1329,7 @@ repos:
     hooks:
       - id: private-data-guard
 ```
+
+## License
+
+[MIT](LICENSE).
