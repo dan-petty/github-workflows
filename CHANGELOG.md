@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.24.0](https://github.com/dan-petty/github-workflows/compare/v0.23.0...v0.24.0) (2026-12-24)
+
+
+### Features
+
+* **pages:** publish a static site of the caller ([#315](https://github.com/dan-petty/github-workflows/issues/315)) ([b06811c](https://github.com/dan-petty/github-workflows/commit/b06811c9f820c48c05e4195b612d555b81db4160)), refs [#314](https://github.com/dan-petty/github-workflows/issues/314)
+
 ## [0.23.0](https://github.com/dan-petty/github-workflows/compare/v0.22.16...v0.23.0) (2026-12-23)
 
 
