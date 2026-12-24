@@ -21,7 +21,8 @@ name: OpenTofu
 # selects the GitHub-hosted runner ubuntu-26.04 (README.md, "Call the reusable workflows").
 #
 # The job runs in the devtools image, which holds OpenTofu, tflint and trivy at the versions of the
-# image tag of this workflow, so each caller runs the tools at the versions of its tag. The job checks
+# image tag of this workflow, so each caller runs the tools at the versions of its tag. With the
+# input container false, it runs on the runner directly, with the tools of that runner. The job checks
 # out the repository of the caller, and the script scripts/opentofu-check.sh of the commit of this
 # workflow (job.workflow_sha) into .workflow-source. Each check step runs one step of the script,
 # which a local run can also run (README.md, "Checks"): tofu fmt, tflint, trivy config and tofu
@@ -35,6 +36,13 @@ on:
           selects the GitHub-hosted runner ubuntu-26.04.
         type: string
         default: ""
+      container:
+        description: >-
+          Run the job in the devtools image, as a container on the runner. Pass false when the
+          runner is already that image, such as the pod of a runner scale set of the caller: that
+          runner has no container support, so the job runs on it directly.
+        type: boolean
+        default: true
       directory:
         description: >-
           The folder of the OpenTofu code, relative to the repository root, for tofu fmt and tflint.
@@ -84,8 +92,8 @@ jobs:
     name: OpenTofu
     runs-on: ${{ inputs.runs-on || 'ubuntu-26.04' }}
     timeout-minutes: 15
-    container:
-      image: ghcr.io/dan-petty/devtools:1.17.1@sha256:4ac5bc4d12180c4e07d92e8fd876ed6a45b4f5e339ec0aa4e457c507c6e17886
+    # yamllint disable-line rule:line-length
+    container: ${{ inputs.container && 'ghcr.io/dan-petty/devtools:1.17.1@sha256:4ac5bc4d12180c4e07d92e8fd876ed6a45b4f5e339ec0aa4e457c507c6e17886' || '' }}
     permissions:
       contents: read # Check out the repository.
     env:
