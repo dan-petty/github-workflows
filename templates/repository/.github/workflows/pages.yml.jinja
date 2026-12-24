@@ -1,18 +1,37 @@
+{#- The check of the answer pages_site_path. copier.yml gives the question no validator so a refused
+    stored answer stops `copier recopy` and `copier update` instead of silently dropping the value.
+    With no pattern character and no empty, `.` or `..` segment, `<folder>/**` is a trigger path
+    that GitHub matches. -#}
+{%- set site_path_refused = "The answer pages_site_path " -%}
+{%- if pages_site_path -%}
+{%- if pages_site_path is not string or not (pages_site_path | regex_search('^[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*\\Z')) or (pages_site_path | regex_search('(^|/)\\.\\.?(/|$)')) -%}
+{{- pages_site_path_refused | mandatory(site_path_refused ~ "must be a folder of the repository, relative to its root, with no leading or trailing '/', no '.' or '..' segment and no whitespace, such as site.") -}}
+{%- endif -%}
+{%- endif -%}
 name: Pages
 
+{% if pages_site_path -%}
+# Publish the static site of {{ pages_site_path }}/ on GitHub Pages on push to main and manual
+# dispatch, via dan-petty/github-workflows.
+{% else -%}
 # Build and deploy Vue 3, Hummingbird, and OpenUI documentation to GitHub Pages on push to main
 # and manual dispatch, via dan-petty/github-workflows.
+{% endif -%}
 on:
   push:
     branches:
       - main
     paths:
+{%- if pages_site_path %}
+      - "{{ pages_site_path }}/**"
+{%- else %}
       - "README.md"
       - "ARCHITECTURE.md"
       - "CONTRIBUTING.md"
       - "SECURITY.md"
       - "CHANGELOG.md"
       - "docs/**"
+{%- endif %}
       - ".github/workflows/pages.yml"
   workflow_dispatch:
 
@@ -34,6 +53,10 @@ jobs:
       id-token: write # Authenticate the Pages deployment via OIDC.
     with:
       deploy: true
+{%- if pages_site_path %}
+      {{ {'site-path': pages_site_path} | to_nice_yaml | trim }}
+{%- else %}
       project-review-url: {% raw %}${{ vars.PROJECT_REVIEW_URL }}{% endraw %}
+{%- endif %}
       runs-on: {% raw %}${{ vars.RUNNER }}{% endraw %}
       container: {% raw %}${{ vars.RUNNER == '' }}{% endraw %}

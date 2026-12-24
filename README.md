@@ -659,7 +659,8 @@ The repository must have a Pages site with the source GitHub Actions before the 
 
 With no `site-path` and no `build-command`, Build makes the documentation site of the repository with
 `devops docs site build --renderer vue`, and checks the page, the search index and the interface
-files. The question `pages_workflow` of [copier.yml](copier.yml) renders a caller for this site.
+files. The question `pages_workflow` of [copier.yml](copier.yml) renders a caller for this site, and
+with the question `pages_site_path` the caller publishes a folder of the repository in its place.
 
 A repository that is itself a static site gives its folder in `site-path`:
 
