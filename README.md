@@ -383,6 +383,15 @@ the file of one object. A chart folder `test-chart` is the test chart of the val
 values template under the name of that dependency. Both jobs run in the devtools image, so a caller
 gets the tool versions of its tag.
 
+kubeconform downloads the schemas from `raw.githubusercontent.com`, which can refuse a request for a
+time. The job `Validate` thus keeps them in the folder `KUBECONFORM_CACHE` and saves that folder with
+[actions/cache](https://github.com/actions/cache), so a run downloads only the schemas that no
+earlier run saved. A run that fails also saves its schemas, so a second attempt downloads only the
+rest. The key of the cache holds the ISO week, because the CRD schemas come from the branch `main` of the
+catalog: the first run of a week starts with no schema. The script asks for each schema at one URL
+that it selects from the API group, so a run with a full cache sends no request to the host. A
+resource with no schema fails the step. `KUBECONFORM_CACHE=<folder>` keeps the schemas of a local run.
+
 The render adds the repository of each dependency of a chart whose URL is HTTP or HTTPS with
 `helm repo add`, under the name of the dependency, because with a `Chart.lock`, `helm dependency
 build` stops at a repository that no `helm repo add` added. Then it runs `helm dependency build` of
