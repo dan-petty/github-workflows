@@ -322,10 +322,18 @@ The artifact is the limit between the package code and the token:
 | Job | What it does | What it can read |
 | --- | --- | --- |
 | `Build` | Checks out the head of the pull request, checks `path`, runs `make` with `build-target` and uploads the folder `path` as an artifact | No secret. The checkout keeps no token |
-| `Commit` | Checks out the same commit, deletes the entries of `path`, downloads the artifact into `path`, mints a token of the App with the one permission `contents: write`, commits as the bot user of the App and pushes to the branch of the pull request | The key of the App. It runs no make target and no command of a package |
+| `Commit` | Checks out the same commit, deletes the entries of `path`, downloads the artifact into `path` and stages it. For a change, it mints a token of the App with the one permission `contents: write`, commits as the bot user of the App and pushes to the branch of the pull request | The key of the App. It runs no make target and no command of a package |
 
-- **No loop.** A push with the token of an App starts the checks of the new commit, and it starts this
-  workflow again. The second run builds the same files and makes no commit.
+- **A repository in the build.** The job `Commit` fails when the artifact holds a `.git`. git would record
+  it as a submodule, and a later git command reads its config, which can name a program to run. The job
+  stages the files before the token exists.
+- **A new runner for each job.** The package code can change the runner that it runs on. A GitHub-hosted
+  runner is new for each job. A self-hosted runner must be a new machine or pod for each job also, as
+  the pods of a runner scale set are. Do not call this workflow on a runner that stays.
+- **A build that gives the same files.** A push with the token of an App starts the checks of the new
+  commit, and it starts this workflow again. The second run builds the same files and makes no commit.
+  When it gets other files for the same sources, it fails with `Build is not reproducible`, so no loop
+  starts.
 - **The branch of Renovate.** Renovate rebases its branch only when it knows the author of each commit.
   The commit has the email `<ID of the bot user>+<slug>[bot]@users.noreply.github.com`, so use the App
   that Renovate uses. A rebase drops the commit, and the workflow then makes it again.

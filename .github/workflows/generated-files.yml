@@ -33,10 +33,13 @@ name: Generated files
 # The artifact is the limit between the package code and the token. The job Build runs the make target
 # of the caller, which runs the code of the updated packages, and it reads no secret. The job Commit
 # reads the key of the App, and it runs no make target and no command of a package: it takes the
-# artifact as files only.
+# artifact as files only. It refuses a git repository in the artifact, and it stages the files before
+# the token exists. A self-hosted runner must give each job a new machine or pod, because the package
+# code can change the runner that it runs on.
 #
 # A push with the token of an App starts the pull_request workflows of the new commit, and a push with
-# GITHUB_TOKEN does not. The new run of this workflow builds the same files and commits nothing.
+# GITHUB_TOKEN does not. The new run of this workflow builds the same files and commits nothing. When
+# the build gives other files for the same sources, that run fails, so no loop starts.
 on:
   workflow_call:
     inputs:
@@ -115,13 +118,18 @@ jobs:
       # realpath gives another path for an absolute path, for a path with a part . or .., for a path
       # that ends with a slash and for a symbolic link. The upload reads the path as a pattern, so the
       # characters of a pattern are not permitted.
-      - name: Check the path
-        id: path
+      - name: Check the event and the path
+        id: check
         timeout-minutes: 1
         shell: bash
         env:
+          BRANCH: ${{ github.event.pull_request.head.ref }}
           TARGET_PATH: ${{ inputs.path }}
         run: |
+          if [ -z "$BRANCH" ]; then
+            echo "::error title=No pull request::The caller must run on the event pull_request"
+            exit 1
+          fi
           root="$(pwd -P)"
           if [[ ! "$TARGET_PATH" =~ ^[A-Za-z0-9._][A-Za-z0-9._/-]*$ ]] ||
             [[ "$TARGET_PATH/" == .git/* ]] ||
@@ -188,8 +196,32 @@ jobs:
           name: generated-files-${{ inputs.build-target }}
           path: ${{ inputs.path }}
 
+      # The package code can put a git repository into the artifact. git records it as a submodule, and
+      # a later git command reads its config, which can name a program to run. So the step ends before
+      # git reads the folder. An artifact keeps no mode of a file, so git keeps the mode that it has.
+      - name: Stage the files
+        id: stage
+        timeout-minutes: 1
+        shell: bash
+        env:
+          TARGET_PATH: ${{ inputs.path }}
+        run: |
+          repository="$(find "$TARGET_PATH" -iname .git -print -quit)"
+          if [ -n "$repository" ]; then
+            echo "::error title=Repository in the build::The folder of path must hold no .git"
+            exit 1
+          fi
+          git -c core.fileMode=false add --all -- "$TARGET_PATH"
+          if git diff --cached --quiet; then
+            echo "The files of $TARGET_PATH are the build, so the job makes no commit."
+            echo "changed=false" >>"$GITHUB_OUTPUT"
+          else
+            echo "changed=true" >>"$GITHUB_OUTPUT"
+          fi
+
       - name: Mint the token of the App
         id: app
+        if: ${{ steps.stage.outputs.changed == 'true' }}
         timeout-minutes: 1
         uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
         with:
@@ -199,10 +231,12 @@ jobs:
 
       # Renovate compares the email of each commit of its branch with its own, and it takes the branch
       # as changed by a person when they differ. Then it does not rebase the branch. So the author is
-      # the bot user of the App, with the ID of that user, which is not the ID of the App. An artifact
-      # keeps no mode of a file, so git keeps the mode that it has.
+      # the bot user of the App, with the ID of that user, which is not the ID of the App. When the
+      # head is the commit of this workflow already, the same sources gave other files, and a commit
+      # for each run would have no end.
       - name: Commit the files
         id: commit
+        if: ${{ steps.stage.outputs.changed == 'true' }}
         timeout-minutes: 2
         shell: bash
         env:
@@ -210,21 +244,16 @@ jobs:
           APP_SLUG: ${{ steps.app.outputs.app-slug }}
           BRANCH: ${{ github.event.pull_request.head.ref }}
           COMMIT_MESSAGE: ${{ inputs.commit-message }}
-          TARGET_PATH: ${{ inputs.path }}
         run: |
-          if [ -z "$BRANCH" ]; then
-            echo "::error title=No pull request::The caller must run on the event pull_request"
-            exit 1
-          fi
-          git -c core.fileMode=false add --all -- "$TARGET_PATH"
-          if git diff --cached --quiet; then
-            echo "The files of $TARGET_PATH are the build, so the job makes no commit."
-            exit 0
-          fi
           bot="${APP_SLUG}[bot]"
           id="$(gh api "/users/${APP_SLUG}%5Bbot%5D" --jq .id)"
-          git -c user.name="$bot" -c user.email="$id+$bot@users.noreply.github.com" \
-            commit --quiet --message "$COMMIT_MESSAGE"
+          email="$id+$bot@users.noreply.github.com"
+          message="$(git stripspace <<<"$COMMIT_MESSAGE")"
+          if [ "$(git log -1 --format='%ae%n%B')" = "$email"$'\n'"$message" ]; then
+            echo "::error title=Build is not reproducible::The same sources gave other files"
+            exit 1
+          fi
+          git -c user.name="$bot" -c user.email="$email" commit --quiet --message "$COMMIT_MESSAGE"
           basic="$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
           echo "::add-mask::$basic"
           git -c http.extraheader="AUTHORIZATION: basic $basic" \

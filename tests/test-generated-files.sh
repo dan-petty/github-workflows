@@ -66,15 +66,22 @@ secret_reads() { # JOB: the count of the lines that read a secret or a token
 check "secret reads of the job Build" "0" "$(secret_reads build)"
 check "steps of the job Commit that run a build tool" "" \
   "$(yq -r '.jobs.commit.steps[].run // ""' "$workflow" | grep -E '(^|[^a-z-])(make|npm|npx|node|yarn|pnpm|uv|pip)( |$)' || true)"
-check "steps that read the App key" "app" \
-  "$(yq -r '.jobs[].steps[] | select(.. | select(tag == "!!str") | test("secrets\.")) | .id' "$workflow" | sort -u | paste -sd, -)"
-check "steps that read the App token" "commit" \
-  "$(yq -r '.jobs[].steps[] | select(.. | select(tag == "!!str") | test("steps\.app\.outputs\.token")) | .id' "$workflow" | sort -u | paste -sd, -)"
+# Each value of the file counts, so a key in an `env` of the workflow or of a job is one place too many.
+places() { # PATTERN: the path of each value that holds it
+  pattern="$1" yq -r '.. | select(tag == "!!str") | select(test(strenv(pattern))) | path | join(".")' "$workflow" | paste -sd, -
+}
+check "places of the App key" "jobs.commit.steps.4.with.private-key" "$(places 'secrets\.|toJSON\(secrets')"
+check "places of the App token" "jobs.commit.steps.5.env.GH_TOKEN" "$(places 'steps\.app\.outputs\.token')"
+check "places of the job token" "" "$(places 'github\.token|GITHUB_TOKEN')"
 check "permissions of the App token" "permission-contents=write" \
   "$(step commit app '.with | to_entries[] | select(.key | test("^permission-")) | .key + "=" + .value' | paste -sd, -)"
-check "build step order" "checkout,path,build,upload" \
+check "build step order" "checkout,check,build,upload" \
   "$(yq -r '[.jobs.build.steps[].id] | join(",")' "$workflow")"
-check "commit step order" "checkout,remove,download,app,commit" \
+# Nothing of the artifact is new for git when the token exists: the step stage ran before.
+for id in app commit; do
+  check "step $id runs only for a change" "\${{ steps.stage.outputs.changed == 'true' }}" "$(step commit "$id" .if)"
+done
+check "commit step order" "checkout,remove,download,stage,app,commit" \
   "$(yq -r '[.jobs.commit.steps[].id] | join(",")' "$workflow")"
 
 # One artifact goes from one job to the other. Hidden files are in it: else the job Commit would delete
@@ -136,27 +143,33 @@ run() { # JOB STEP [NAME=VALUE]...: runs the script of a step in the clone. Sets
   shift 2
   script="$(step "$job" "$id" .run)"
   status=0
-  log="$(cd "$work/repo" && env PATH="$work/bin:$PATH" TARGET_PATH=static "$@" \
+  : >"$work/output"
+  log="$(cd "$work/repo" && env PATH="$work/bin:$PATH" GITHUB_OUTPUT="$work/output" TARGET_PATH=static "$@" \
     bash -euo pipefail -c "$script" 2>&1)" || status=$?
 }
-commit() {
+commit() { # runs the steps stage and commit as the job does. $staged holds the output of stage
+  # The message has the blank lines and spaces of a YAML block, which git removes.
+  run commit stage
+  staged="$(cat "$work/output")"
+  [ "$status" = 0 ] && [ "$staged" = "changed=true" ] || return 0
   run commit commit GH_TOKEN=app-token-value APP_SLUG=example-bot BRANCH=renovate/example \
-    COMMIT_MESSAGE="chore: build the files" "$@"
+    COMMIT_MESSAGE=$'chore: build the files\n\n\nMade by the workflow. \n'
 }
 remote() { git -C "$work/remote.git" "$@"; }
 
-for name in build commit; do check "step $name shell" "bash" "$(step "$name" "$name" .shell)"; done
+check "shell of each script" "bash" \
+  "$(yq -r '.jobs[].steps[] | select(has("run")) | .shell' "$workflow" | sort -u | paste -sd, -)"
 
 # The path. The job Commit deletes the entries of the folder, so a path that is not a folder inside the
 # repository ends the job Build before the job Commit starts.
 setup
 for path in static static/sub; do
-  run build path TARGET_PATH="$path"
+  run build check BRANCH=renovate/example TARGET_PATH="$path"
   check "path '$path'" "0" "$status"
 done
 for path in "" . .. / /tmp ../remote.git static/.. static/../outside ./static static/ static//sub \
   .git .git/hooks "static/*" "glob*" "~" link missing "static outside" -r Makefile; do
-  run build path TARGET_PATH="$path"
+  run build check BRANCH=renovate/example TARGET_PATH="$path"
   check "path '$path'" "1 title" "$status $(grep -o -m1 'title' <<<"$log" || true)"
 done
 
@@ -180,7 +193,8 @@ commit
 check "commit" "0" "$status"
 check "files of the commit" "M static/app.js,D static/sub/gone.js" \
   "$(remote show --name-status --format= renovate/example | tr '\t' ' ' | paste -sd, -)"
-check "message of the commit" "chore: build the files" "$(remote log -1 --format=%B renovate/example)"
+check "message of the commit" "chore: build the files||Made by the workflow." \
+  "$(remote log -1 --format=%B renovate/example | sed '/^$/d;1s/$/||/' | tr -d '\n')"
 bot="example-bot[bot] <424242+example-bot[bot]@users.noreply.github.com>"
 check "author and committer" "$bot,$bot" \
   "$(remote log -1 --format='%an <%ae>,%cn <%ce>' renovate/example)"
@@ -202,7 +216,14 @@ for file in app.js .nojekyll run.sh; do
   git -C "$work/repo" show "HEAD:static/$file" >"$work/repo/static/$file"
 done
 commit
-check "second run" "0 $before" "$status $(remote rev-parse renovate/example)"
+check "second run" "0 changed=false $before" "$status $staged $(remote rev-parse renovate/example)"
+
+# A build that gives other files for the same commit would make a commit in each run, with no end. The
+# run on the commit of the workflow itself stops it.
+printf 'another\n' >"$work/repo/static/app.js"
+commit
+check "a build that differs each time" "1 Build is not reproducible $before" \
+  "$status $(grep -o 'Build is not reproducible' <<<"$log" || true) $(remote rev-parse renovate/example)"
 
 # A branch that moved during the run keeps its commit: the push is no force push.
 setup
@@ -214,11 +235,32 @@ commit
 check "a branch that moved" "failure $moved" \
   "$([ "$status" -ne 0 ] && echo failure || echo "$status") $(remote rev-parse renovate/example)"
 
-# Another event than pull_request gives no branch.
+# Another event than pull_request gives no branch, and the job Build ends before the build.
 setup
-printf 'new\n' >"$work/repo/static/app.js"
-commit BRANCH=
-check "no branch" "1 title" "$status $(grep -o -m1 'title' <<<"$log" || true)"
+run build check BRANCH= TARGET_PATH=static
+check "no pull request" "1 title" "$status $(grep -o -m1 'title' <<<"$log" || true)"
+
+# The package code can put a repository into the artifact. git add would record it as a submodule, and
+# a later git command would read its config, which can name a program to run. The step ends before git
+# reads the folder, and the config of the nested repository runs nothing.
+for name in .git .GIT; do
+  setup
+  nested="$work/repo/static/nested"
+  git init -q "$nested"
+  git -C "$nested" -c user.name=x -c user.email=x@example.com commit -q --allow-empty -m nested
+  git -C "$nested" config core.fsmonitor "touch $work/ran; false"
+  [ "$name" = .git ] || mv "$nested/.git" "$nested/$name"
+  printf 'new\n' >"$work/repo/static/app.js"
+  before="$(remote rev-parse renovate/example)"
+  commit
+  check "a repository $name in the artifact" "1 title $before" \
+    "$status $(grep -o -m1 'title' <<<"$log" || true) $(remote rev-parse renovate/example)"
+  check "a repository $name runs nothing" "no" "$([ -e "$work/ran" ] && echo yes || echo no)"
+done
+setup
+printf 'gitdir: ../../.git\n' >"$work/repo/static/.git"
+commit
+check "a file .git in the artifact" "1 title" "$status $(grep -o -m1 'title' <<<"$log" || true)"
 
 if [ "$failures" -gt 0 ]; then
   echo "$failures check(s) failed"
