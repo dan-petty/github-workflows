@@ -264,7 +264,9 @@ jobs:
 
   # The same job in an image that the caller gives. The target check-image fails in the devtools image
   # and on the runner. The image has the user 1000, so the call also shows that the checkout can write.
-  # The fixture tests the input and not the image, so Renovate does not update this pin.
+  # It is a public image of another project, because a job of this repository uses no image of a higher
+  # layer (devops-cli ADR 0063). The fixture tests the input and not the image, so Renovate does not
+  # update this pin.
   k8s-check-image:
     name: K8s check image
     needs: changes
@@ -276,7 +278,7 @@ jobs:
     with:
       working-directory: tests/fixtures/repository-checks
       # yamllint disable-line rule:line-length
-      check-image: ghcr.io/dan-petty/devops-cli/runner:v0.420.3@sha256:119d318e0feeecac93a18936d419b054e35a7bf9028d411e2dad38e25ac1661f
+      check-image: docker.io/codercom/example-base:ubuntu-resolute-20261221@sha256:6c8a14d74f30945ba3b03beae42b22ac5449e16a560f94497cf8fb1579f2fe9a
       check-targets: |
         install-fixture 1
         check-image 1
