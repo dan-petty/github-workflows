@@ -133,7 +133,8 @@ code_coverage:
   default: false
 
 # The answers file leaves out the defaults below (templates/repository/{{_copier_conf.answers_file}}.jinja).
-# gitleaks_config holds no validator for the Copier 9.19.1 rule above; private-data.yml.jinja checks it.
+# gitleaks_config and pages_site_path hold no validator for the Copier 9.19.1 rule above:
+# private-data.yml.jinja and pages.yml.jinja check them.
 gitleaks_config:
   type: str
   help: >-
@@ -162,6 +163,15 @@ pages_workflow:
     Render .github/workflows/pages.yml to build and deploy Vue 3, Hummingbird, and OpenUI static
     documentation to GitHub Pages on push to main. The default is false.
   default: false
+
+pages_site_path:
+  type: str
+  help: >-
+    Optional folder of a finished static site, relative to the repository root, such as site. The
+    rendered .github/workflows/pages.yml then publishes this folder in place of the documentation
+    and starts when a file of the folder changes. Empty publishes the documentation.
+  default: ""
+  when: "{{ pages_workflow }}"
 
 # The release tag of this repository in the comment of each caller of a reusable workflow. Copier
 # gives _commit, the tag that it renders. The caller pins _copier_conf.vcs_ref_hash, the commit of

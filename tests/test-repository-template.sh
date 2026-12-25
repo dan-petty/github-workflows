@@ -48,6 +48,8 @@
 #     and an extra label that is a label of the template or that GitHub or the YAML file cannot hold,
 #   - that the render fails for publish permissions that are not a mapping of a permission to read,
 #     write or none, also for a stored answer of `copier recopy`,
+#   - the Pages caller of the answer pages_workflow: it starts on the documents and passes no
+#     site-path, and with the answer pages_site_path it passes the folder and starts on its files,
 #   - that each answer the template refuses stops `copier copy`, `copier update` and `copier recopy`
 #     with a message that names the answer, also for a stored answer of .copier-answers.yml, and that
 #     an accepted answer still renders.
@@ -1096,16 +1098,53 @@ expect "custom-guard: pre-commit.yml is omitted" "missing" \
 expect "custom-guard: .copier-answers.yml records pre_commit_workflow=false" "false" \
   "$(yq -r '.pre_commit_workflow' "$work/custom-guard/.copier-answers.yml")"
 
-# The template refuses an unsafe gitleaks_config path (absolute, parent traversal, whitespace,
-# or non-string), on copy and on a stored answer of recopy.
+# pages_workflow=true renders .github/workflows/pages.yml. With no pages_site_path, it starts on the
+# documentation and builds the documentation site. With pages_site_path, it starts on the folder and
+# publishes it, and no documentation path or input stays. A folder with the name of a YAML number
+# reaches the input as text.
+render pages-docs pages_workflow=true
+validate pages-docs
+render pages-static pages_workflow=true pages_site_path=site
+validate pages-static
+render pages-number pages_workflow=true pages_site_path=1.10
+validate pages-number
+pages=.github/workflows/pages.yml
+expect "defaults: pages.yml is omitted" "missing" \
+  "$([ -e "$work/defaults/$pages" ] && echo present || echo missing)"
+expect "pages-docs: the reusable pages workflow" "dan-petty/github-workflows/$pages" \
+  "$(uses pages-docs pages.yml | sed 's/@.*//')"
+expect "pages-docs: the trigger paths" \
+  "README.md ARCHITECTURE.md CONTRIBUTING.md SECURITY.md CHANGELOG.md docs/** $pages" \
+  "$(yq -r '.on.push.paths | join(" ")' "$work/pages-docs/$pages")"
+expect "pages-docs: the inputs" "deploy project-review-url runs-on container" \
+  "$(yq -r '.jobs.pages.with | keys | join(" ")' "$work/pages-docs/$pages")"
+expect "pages-docs: .copier-answers.yml omits pages_site_path" "false" \
+  "$(yq -r 'has("pages_site_path")' "$work/pages-docs/.copier-answers.yml")"
+expect "pages-static: the trigger paths" "site/** $pages" \
+  "$(yq -r '.on.push.paths | join(" ")' "$work/pages-static/$pages")"
+expect "pages-static: the inputs" "deploy site-path runs-on container" \
+  "$(yq -r '.jobs.pages.with | keys | join(" ")' "$work/pages-static/$pages")"
+expect "pages-static: the line of the input site-path" "      site-path: site" \
+  "$(grep site-path: "$work/pages-static/$pages")"
+expect "pages-static: .copier-answers.yml records pages_site_path" "site" \
+  "$(yq -r '.pages_site_path' "$work/pages-static/.copier-answers.yml")"
+expect "pages-number: the input site-path is text" '!!str 1.10' \
+  "$(yq -r '.jobs.pages.with."site-path" | tag + " " + .' "$work/pages-number/$pages")"
+
+# The template refuses an unsafe path of gitleaks_config and pages_site_path (absolute, parent
+# traversal or whitespace), and a folder of pages_site_path that gives no trigger path (the root, a
+# trailing slash, an empty segment or a glob), on copy and on a stored answer of recopy.
 for data in 'gitleaks_config=/etc/gitleaks.toml' 'gitleaks_config=../.gitleaks.toml' \
-  'gitleaks_config=a/../.gitleaks.toml' 'gitleaks_config=.gitleaks .toml'; do
+  'gitleaks_config=a/../.gitleaks.toml' 'gitleaks_config=.gitleaks .toml' \
+  'pages_site_path=/site' 'pages_site_path=../site' 'pages_site_path=a/../site' \
+  'pages_site_path=my site' 'pages_site_path=.' 'pages_site_path=./site' 'pages_site_path=site/' \
+  'pages_site_path=a//site' 'pages_site_path=site/**'; do
   cases=$((cases + 1))
-  if copier copy --quiet --defaults --vcs-ref HEAD --data "template_ref=$ref" --data "$data" \
-    "$root" "$work/refused" >"$work/refused.log" 2>&1; then
+  if copier copy --quiet --defaults --vcs-ref HEAD --data "template_ref=$ref" \
+    --data pages_workflow=true --data "$data" "$root" "$work/refused" >"$work/refused.log" 2>&1; then
     echo "FAIL copier refuses $data"
     failures=$((failures + 1))
-  elif ! grep -q 'The answer gitleaks_config ' "$work/refused.log"; then
+  elif ! grep -q "The answer ${data%%=*} " "$work/refused.log"; then
     echo "FAIL copier refuses $data: the message of the template is missing"
     tail -n 3 "$work/refused.log" | sed 's/^/     /'
     failures=$((failures + 1))
@@ -1115,34 +1154,28 @@ for data in 'gitleaks_config=/etc/gitleaks.toml' 'gitleaks_config=../.gitleaks.t
   rm -rf "$work/refused"
 done
 
-dir="$work/stored-gitleaks_config"
-cp -R "$work/custom-guard" "$dir"
-gitq -C "$dir" init --quiet
-gitq -C "$dir" add --all
-gitq -C "$dir" commit --quiet -m "custom guard"
-sed -i 's|^gitleaks_config: .*|gitleaks_config: "../.gitleaks.toml"|' "$dir/.copier-answers.yml"
-gitq -C "$dir" add --all
-gitq -C "$dir" commit --quiet -m "bad stored gitleaks_config"
-cases=$((cases + 1))
-if copier recopy --quiet --skip-answered --defaults --overwrite --vcs-ref HEAD "$dir" \
-  >"$work/refused-gitleaks_config.log" 2>&1; then
-  echo "FAIL refused stored gitleaks_config: copier recopy exits 0"
-  failures=$((failures + 1))
-elif ! grep -q 'The answer gitleaks_config ' "$work/refused-gitleaks_config.log"; then
-  echo "FAIL refused stored gitleaks_config: the message of the template is missing"
-  tail -n 3 "$work/refused-gitleaks_config.log" | sed 's/^/     /'
-  failures=$((failures + 1))
-else
-  echo "ok   refused stored gitleaks_config"
-fi
-
-copier copy --quiet --defaults --vcs-ref HEAD --data pages_workflow=true "$root" "$work/pages-on"
-expect "pages_workflow=true renders .github/workflows/pages.yml" "yes" \
-  "$( [ -f "$work/pages-on/.github/workflows/pages.yml" ] && echo yes || echo no )"
-expect "pages_workflow=false omits .github/workflows/pages.yml" "no" \
-  "$( [ -f "$work/defaults/.github/workflows/pages.yml" ] && echo yes || echo no )"
-expect "pages_workflow=true pins pages.yml" "dan-petty/github-workflows/.github/workflows/pages.yml" \
-  "$(yq -r '.jobs.pages.uses' "$work/pages-on/.github/workflows/pages.yml" | sed 's/@.*//')"
+for stored in custom-guard:gitleaks_config:../.gitleaks.toml pages-static:pages_site_path:../site; do
+  IFS=: read -r name answer value <<<"$stored"
+  dir="$work/stored-$answer"
+  cp -R "$work/$name" "$dir"
+  gitq -C "$dir" init --quiet
+  gitq -C "$dir" add --all
+  gitq -C "$dir" commit --quiet -m "the render of $name"
+  sed -i "s|^$answer: .*|$answer: \"$value\"|" "$dir/.copier-answers.yml"
+  gitq -C "$dir" commit --quiet --all -m "bad stored $answer"
+  cases=$((cases + 1))
+  if copier recopy --quiet --skip-answered --defaults --overwrite --vcs-ref HEAD "$dir" \
+    >"$work/refused-$answer.log" 2>&1; then
+    echo "FAIL refused stored $answer: copier recopy exits 0"
+    failures=$((failures + 1))
+  elif ! grep -q "The answer $answer " "$work/refused-$answer.log"; then
+    echo "FAIL refused stored $answer: the message of the template is missing"
+    tail -n 3 "$work/refused-$answer.log" | sed 's/^/     /'
+    failures=$((failures + 1))
+  else
+    echo "ok   refused stored $answer"
+  fi
+done
 
 # A repository that a release before the questions pre_commit_workflow and private_data_workflow
 # rendered takes a later release with `copier update`. Copier renders the old release with the
