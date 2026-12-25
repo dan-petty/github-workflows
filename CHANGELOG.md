@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.27.0](https://github.com/dan-petty/github-workflows/compare/v0.26.2...v0.27.0) (2026-12-25)
+
+
+### Features
+
+* **ci:** commit generated files to a pull request ([#338](https://github.com/dan-petty/github-workflows/issues/338)) ([848bda6](https://github.com/dan-petty/github-workflows/commit/848bda6933b35798493e0b8e9339b8068fd48a33))
+
 ## [0.26.2](https://github.com/dan-petty/github-workflows/compare/v0.26.1...v0.26.2) (2026-12-25)
 
 
