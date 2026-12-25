@@ -387,8 +387,11 @@ kubeconform downloads the schemas from `raw.githubusercontent.com`, which can re
 time. The job `Validate` thus keeps them in the folder `KUBECONFORM_CACHE` and saves that folder with
 [actions/cache](https://github.com/actions/cache), so a run downloads only the schemas that no
 earlier run saved. A run that fails also saves its schemas, so a second attempt downloads only the
-rest. The key of the cache holds the ISO week, because the CRD schemas come from the branch `main` of the
-catalog: the first run of a week starts with no schema. The script asks for each schema at one URL
+rest. GitHub gives a pull request only the caches of its own runs and of its base and default branches.
+Thus a caller that never runs the job on the default branch starts each pull request with no schema; a
+run with `workflow_dispatch` on that branch fills the cache for all of them. The key of the cache
+holds the ISO week, because the CRD schemas come from the branch `main` of the catalog: the first run
+of a week starts with no schema. The script asks for each schema at one URL
 that it selects from the API group, so a run with a full cache sends no request to the host. A
 resource with no schema fails the step. `KUBECONFORM_CACHE=<folder>` keeps the schemas of a local run.
 
