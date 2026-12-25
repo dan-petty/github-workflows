@@ -37,7 +37,8 @@ sets its own `labels` must keep `scope/deps` in them.
 Thus only a branch with no pull request stands still. A branch that `uv` could not lock stays in the list "Pending
 Status Checks" of the Dependency Dashboard. It gets its next try with a new version, with a conflict, or when a
 person deletes the branch, because Renovate then makes it again. The end of the cap alone gives no new try, and a
-tick in the dashboard gives none. `tests/test-renovate-presets.sh` checks the relations.
+tick of its own box in the dashboard gives none. A tick of a box for a whole list, such as "Create all rate-limited
+PRs at once", also makes the branch again. `tests/test-renovate-presets.sh` checks the relations.
 
 `base.json` turns off the update of `required_version` in each `.tf` file. The terraform manager reads
 the versions of hashicorp/terraform for this field, and the repositories run OpenTofu. An agent moves

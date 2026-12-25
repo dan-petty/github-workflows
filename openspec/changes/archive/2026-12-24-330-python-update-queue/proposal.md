@@ -19,7 +19,7 @@ The setting needs no change in another repository, because each one reads the pr
 - `renovate/base.json`, `renovate/README.md`, `tests/test-renovate-presets.sh`
 - It concerns the repositories with a `pyproject.toml`: dan-petty/devops-cli and dan-petty/danielpetty.com.
 - The limits stay: `prHourlyLimit` 2 and `prConcurrentLimit` 10. So a run opens at most two of the waiting pull requests.
-- A branch that uv could not lock has no pull request, so it stands still. It gets its next try with a new version, with a conflict, or when a person deletes the branch. Today each commit on `main` gives it one, so an update can come later than its cap ends. `fastmcp`, the usual case (dan-petty/devops-cli#9587), had six stable releases of its version 4 from 2026-11-25 to 2026-12-22.
+- A branch that uv could not lock has no pull request, so it stands still. It gets its next try with a new version, with a conflict, or when a person deletes the branch. A tick of a dashboard box for a whole list also gives it one, but a tick of its own box does not. Today each commit on `main` gives it one, so an update can come later than its cap ends. `fastmcp`, the usual case (dan-petty/devops-cli#9587), had six stable releases of its version 4 from 2026-11-25 to 2026-12-22.
 - dan-petty/devops-cli says in `docs/ROUTINE_TASKS.md`, in `.github/renovate.json` and in its spec `renovate-service` that such an update opens when the cap lifts. dan-petty/infra says in its spec `renovate-rebase` that the preset leaves `rebaseWhen` at the default. Each repository corrects its own text.
 
 ## Feasibility
@@ -27,7 +27,7 @@ The setting needs no change in another repository, because each one reads the pr
 - Renovate 45.51.0, `dist/workers/repository/update/branch/index.js:373`: a run with a new commit and `prCreation` other than `immediate` returns `pending`. `reuse.js:153-170`: `automerge=true` turns `auto` into `behind-base-branch`.
 - The real Renovate 45.51.0 ran eight times against a local git repository with 12 Python pins and 6 npm pins, with a commit on `main` before each run. Only the GitHub API was a stub. With the rule of today, the runs 4 to 8 opened no pull request. With `conflicted` each run opened one or two, and 14 updates were merged after run 8.
 - A second round of ten runs had a broken `main` in the runs 3 to 5. With `conflicted` alone, one pull request was still red in run 7. With both settings none was red after run 5, and 16 updates were merged after run 10.
-- A third round used a real cap: `pydantic-ai-slim` 2.83.0 forbids `fastmcp` 4.2.11, and 2.84.0 allows it. The update of `pydantic-ai-slim` was merged in run 5. The red branch of `fastmcp` stayed as it was in the runs 6 to 11, also after a tick in the Dependency Dashboard in run 10. On a copy a person deleted the branch before run 10. That run made it again and green, and run 11 opened its pull request.
+- A third round used a real cap: `pydantic-ai-slim` 2.83.0 forbids `fastmcp` 4.2.11, and 2.84.0 allows it. The update of `pydantic-ai-slim` was merged in run 5. The red branch of `fastmcp` stayed as it was in the runs 6 to 11, also after a tick of its own box in the Dependency Dashboard in run 10. On a copy a person deleted the branch before run 10. That run made it again and green, and run 11 opened its pull request.
 - `renovate-config-validator --strict` accepts the file.
 
 ## Existing Tool Considered
