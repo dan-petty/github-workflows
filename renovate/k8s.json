@@ -71,6 +71,12 @@
       "matchManagers": ["!copier"],
       "matchPackageNames": ["/^(https://)?(github\\.com/)?dan-petty/infra(\\.git)?$/"],
       "groupName": "infra"
+    },
+    {
+      "description": "A major version of PostgreSQL is a migration. CloudNativePG runs pg_upgrade, and a backup from before the upgrade cannot restore a point in time after it. So the update waits on the Dependency Dashboard until a person or an agent approves it. An approval opens a pull request that changes only the image and merges itself. Thus the migration makes a pull request of its own, which changes the image and the serverName of the archive together, in each file that names the archive (a restore test too), and takes a base backup after it. A minor or digest update still merges itself.",
+      "matchPackageNames": ["ghcr.io/cloudnative-pg/postgresql"],
+      "matchUpdateTypes": ["major"],
+      "dependencyDashboardApproval": true
     }
   ]
 }

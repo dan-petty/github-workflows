@@ -135,6 +135,23 @@ else
   failures=$((failures + 1))
 fi
 
+# A major version of PostgreSQL needs a plan: CloudNativePG runs pg_upgrade, and a backup from before the
+# upgrade cannot restore a point in time after it. So the last rule that decides about an approval and
+# matches a major of the database image asks for one, and a minor update still merges itself.
+cases=$((cases + 1))
+if jq -e '
+  def approval($type): [.packageRules[]
+    | select(.dependencyDashboardApproval != null)
+    | select(any((.matchPackageNames // ["*"])[]; . == "*" or . == "ghcr.io/cloudnative-pg/postgresql"))
+    | select((.matchUpdateTypes // [$type]) | index($type) != null)] | last | .dependencyDashboardApproval // false;
+  approval("major") == true and approval("minor") == false and approval("digest") == false
+' "$root/renovate/k8s.json" >/dev/null 2>&1; then
+  echo "ok   renovate/k8s.json: a major of the PostgreSQL image waits for an approval"
+else
+  echo "FAIL renovate/k8s.json: a major of the PostgreSQL image merges itself"
+  failures=$((failures + 1))
+fi
+
 # The repository template of dan-petty/github-workflows renders the callers
 # .github/workflows/labels.yml (dan-petty/github-workflows#165), .github/workflows/pr-title.yml and
 # .github/workflows/pre-commit.yml, .github/workflows/private-data.yml and
@@ -291,7 +308,8 @@ fi
 
 # Every Renovate update enables GitHub native auto-merge with squash merge so pull requests merge
 # as soon as the required checks of the main ruleset pass, without waiting for a later Renovate run
-# or a Dependency Dashboard approval gate.
+# or a Dependency Dashboard approval gate. The one gate is in k8s.json: a major version of the
+# PostgreSQL image (above).
 cases=$((cases + 1))
 if jq -e '
   .automerge == true
