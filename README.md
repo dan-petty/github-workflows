@@ -25,6 +25,7 @@ workflows. A repository can also call one workflow without the template.
 | [`python-dist.yml`](#python-distyml) | Builds a wheel and an sdist, attests them and uploads them to a release |
 | [`advisories.yml`](#advisoriesyml) | Publishes the draft security advisories that a release makes due |
 | [`pages.yml`](#pagesyml) | Builds a documentation site or a static site, and deploys it to GitHub Pages |
+| [`generated-files.yml`](#generated-filesyml) | Builds the files of a folder with a make target and commits them to a pull request with the token of a GitHub App that the caller supplies |
 | [`labels.yml`](#labelsyml) | Creates and updates the labels of a repository from a file |
 | [`ghcr-retention.yml`](#ghcr-retentionyml) | Deletes the old container package versions that the inputs select from GitHub Container Registry |
 
@@ -145,14 +146,14 @@ Thus it pins no release of itself, and a release opens no pull request in this r
 
 A repository calls a reusable workflow at the commit of a release tag ("Pin a release"). The job
 that calls it gives the permissions that the called job needs: a called workflow can only reduce
-them. Each job of `ansible.yml`, `k8s-validate.yml`, `lint.yml`, `opentofu.yml` and
-`private-data.yml` runs in the devtools image (`container:`, a tag with its digest), which
+them. Each job of `ansible.yml`, `generated-files.yml`, `k8s-validate.yml`, `lint.yml`, `opentofu.yml`
+and `private-data.yml` runs in the devtools image (`container:`, a tag with its digest), which
 holds the tools. So a caller gets the actions and the tool versions of its tag, and needs no
 `mise.toml`, no `mise.lock` and no tool pin of its own. The check names stay the same.
 A container job needs a Linux runner with Docker, or the container hooks of the runner scale set,
 and a pull from `ghcr.io`.
 
-This repository calls each workflow of its own commit, except `ghcr-retention.yml` and `python-dist.yml`, so its checks test them:
+This repository calls each workflow of its own commit, except `generated-files.yml`, `ghcr-retention.yml` and `python-dist.yml`, so its checks test them:
 `ci.yml` calls `k8s-validate.yml` with the fixtures of `tests/fixtures/`, calls `private-data.yml`,
 calls `changes.yml`, calls `lint.yml`, calls `ansible.yml` with the fixture of `tests/fixtures/ansible/` and calls
 `opentofu.yml` with the fixture of `tests/fixtures/opentofu/`,
@@ -163,7 +164,7 @@ workflow `lint.yml` runs [zizmor](https://docs.zizmor.sh/) over the workflows: e
 pin to a commit SHA, no job gets more permissions than it needs and no call passes
 `secrets: inherit`. `.github/zizmor.yml` holds its settings.
 
-`ansible.yml`, `changes.yml`, `ghcr-retention.yml`, `image.yml`, `k8s-validate.yml`, `labels.yml`, `lint.yml`, `opentofu.yml`, `pages.yml`, `pr-title.yml`, `pre-commit.yml`, `private-data.yml` and `python-dist.yml` take the input
+`ansible.yml`, `changes.yml`, `generated-files.yml`, `ghcr-retention.yml`, `image.yml`, `k8s-validate.yml`, `labels.yml`, `lint.yml`, `opentofu.yml`, `pages.yml`, `pr-title.yml`, `pre-commit.yml`, `private-data.yml` and `python-dist.yml` take the input
 `runs-on`, the runner label of the called job.
 Empty, the default, selects the GitHub-hosted runner `ubuntu-26.04`. A `workflow_call` input is a
 boolean, a number or a string, so the input names one label, such as the name of a runner scale set.
@@ -175,8 +176,8 @@ The called job can use a self-hosted runner of the caller only when the caller a
 have the same owner
 ([GitHub docs](https://docs.github.com/en/actions/reference/workflows-and-actions/reusing-workflow-configurations#how-reusable-workflows-use-runners)).
 
-`ansible.yml`, `k8s-validate.yml`, `opentofu.yml`, `pages.yml`, `pr-title.yml`, `pre-commit.yml` and
-`private-data.yml` take the boolean input `container`. It is `true` by default, which runs the job in the
+`ansible.yml`, `generated-files.yml`, `k8s-validate.yml`, `opentofu.yml`, `pages.yml`, `pr-title.yml`,
+`pre-commit.yml` and `private-data.yml` take the boolean input `container`. It is `true` by default, which runs the job in the
 devtools image, as a container on the runner. A caller whose runner is already that image, such as
 the pod of a runner scale set, passes `container: false`: that runner has no container support, so the
 job runs on it directly with the tools of its image. A caller with the runner name in the variable `RUNNER`
@@ -308,6 +309,93 @@ This repository calls the workflow in the job `changes` of `ci.yml`, with the fi
 jobs. The job `changes-output` compares the output of two calls on a fixture filter with the result
 that the event must give (`tests/test-changes-output.sh`): the filter `everything` matches each file,
 and the filter `nothing` needs a file that matches its two patterns, so it matches none.
+
+### `generated-files.yml`
+
+`.github/workflows/generated-files.yml` (`on: workflow_call`) builds the files of a folder and commits
+them to a pull request. Use it when git holds the build of a package, such as the bundle of a page. A
+Renovate pull request changes the package and not the bundle, so the check that compares the two
+fails. This workflow adds the build to that pull request.
+
+The artifact is the limit between the package code and the token:
+
+| Job | What it does | What it can read |
+| --- | --- | --- |
+| `Build` | Checks out the head of the pull request, checks `path`, runs `make` with `build-target` and uploads the folder `path` as an artifact | No secret. The checkout keeps no token |
+| `Commit` | Checks out the same commit, deletes the entries of `path`, downloads the artifact into `path` and stages it. For a change, it mints a token of the App with the one permission `contents: write`, commits as the bot user of the App and pushes to the branch of the pull request | The key of the App. It runs no make target and no command of a package |
+
+- **A repository in the build.** The job `Commit` fails when the artifact holds a `.git`. git would record
+  it as a submodule, and a later git command reads its config, which can name a program to run. The job
+  stages the files before the token exists.
+- **A new runner for each job.** The package code can change the runner that it runs on. A GitHub-hosted
+  runner is new for each job. A self-hosted runner must be a new machine or pod for each job also, as
+  the pods of a runner scale set are. Do not call this workflow on a runner that stays.
+- **A build that gives the same files.** A push with the token of an App starts the checks of the new
+  commit, and it starts this workflow again. The second run builds the same files and makes no commit.
+  When it gets other files for the same sources, it fails with `Build is not reproducible`, so one
+  call makes no loop. Two calls on one pull request can start each other with no end when both builds
+  are not reproducible, also for two folders. Use this workflow only for a build that gives the same
+  files each time.
+- **The branch of Renovate.** Renovate rebases its branch only when it knows the author of each commit.
+  The commit has the email `<ID of the bot user>+<slug>[bot]@users.noreply.github.com`, so use the App
+  that Renovate uses. A rebase drops the commit, and the workflow then makes it again.
+- **A branch that moves.** The push is no force push. When the branch moves during the run, the job
+  `Commit` fails, and the run of the new head adds the files.
+- **The folder.** `path` must be a folder that exists in the repository, with letters, digits and the
+  characters `.`, `_`, `-` and `/` in its name. It must hold generated files only, because the workflow
+  deletes each entry that the build does not write. The commit holds each file of the build, also a file
+  that `.gitignore` matches. A new file is not executable. A file that git holds keeps its mode.
+
+The caller grants `contents: read` and passes the key of the App by name. The installation of the App
+needs the permission `Contents`, `Read and write`. GitHub gives no secret to the run of a fork, so the
+job `Commit` fails there. Limit the call to the author that the workflow is for:
+
+```yaml
+on:
+  pull_request:
+    paths:
+      - ui/package.json
+      - ui/package-lock.json
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  files:
+    name: Generated files
+    if: ${{ github.event.pull_request.user.login == 'example-bot[bot]' }}
+    uses: dan-petty/github-workflows/.github/workflows/generated-files.yml@<sha> # vX.Y.Z
+    permissions:
+      contents: read
+    secrets:
+      APP_PRIVATE_KEY: ${{ secrets.EXAMPLE_APP_PRIVATE_KEY }}
+    with:
+      runs-on: ${{ vars.RUNNER }}
+      container: ${{ vars.RUNNER == '' }}
+      build-target: ui-files
+      path: static
+      app-client-id: Iv23liEXAMPLE
+      commit-message: "chore(ui): build the static files"
+```
+
+| Input | Content |
+| --- | --- |
+| `build-target` | The make target that writes the folder. Required. |
+| `path` | The folder of the generated files, relative to the repository root. Required. |
+| `app-client-id` | The client ID of the App, which is public. Required. |
+| `commit-message` | The message of the commit. Required. |
+| `runs-on` | The runner label of the two jobs. Empty selects `ubuntu-26.04` ("Call the reusable workflows"). |
+| `container` | Run each job in the devtools image as a container. Pass `false` when the runner is that image. Default: `true`. |
+
+| Secret | Content |
+| --- | --- |
+| `APP_PRIVATE_KEY` | The private key of the App. Required. |
+
+`tests/test-generated-files.sh` runs the scripts of the steps in a scratch repository, and checks that
+the job `Build` reads no secret and that the job `Commit` runs no build tool.
 
 ### `ghcr-retention.yml`
 
@@ -1278,6 +1366,7 @@ To run a job locally, run its command from the repository root in the devtools i
 | Container input | `tests/test-container-input.sh` (in the job Changes output) |
 | GHCR retention input | `tests/test-ghcr-retention.sh` (in the job Changes output) |
 | Python distribution | `tests/test-python-dist.sh` (in the job Changes output) |
+| Generated files | `tests/test-generated-files.sh` (in the job Changes output) |
 | Pages | `tests/test-pages.sh` (in the job Changes output) |
 | Workflows / Lint | `actionlint`, `git ls-files -z '*.sh' \| xargs -0 -r shellcheck`, `zizmor --offline .github/` and `git ls-files -z '*.yaml' '*.yml' \| xargs -0 -r yamllint --strict`. The Renovate validator runs only in CI, as the action of `lint.yml`. |
 | Repository template | `tests/test-repository-template.sh` ([templates/README.md](templates/README.md#test)), `tests/test-release-hold.sh` and `tests/test-publish-advisories.sh` |

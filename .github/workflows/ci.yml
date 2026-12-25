@@ -168,6 +168,10 @@ jobs:
         timeout-minutes: 2
         run: tests/test-pages.sh
 
+      - name: Test the steps of the generated files workflow
+        timeout-minutes: 2
+        run: tests/test-generated-files.sh
+
       - name: Compare the output of the calls with the event
         timeout-minutes: 2
         env:
