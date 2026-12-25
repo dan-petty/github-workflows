@@ -72,10 +72,12 @@
       "groupName": "python dependencies"
     },
     {
-      "description": "A Python update that uv cannot lock opens no pull request. Renovate makes the branch and runs uv lock, which sets the status renovate/artifacts red when a package caps another one. With status-success Renovate opens the pull request only when the status is green, so the update arrives when its dependency chain resolves and no repository keeps a list of skipped releases. The CI of a repository runs on pull_request, so the branch has no other status: statusCheckWhen.artifactError always sets a green renovate/artifacts, and internalChecksAsSuccess counts it.",
+      "description": "A Python update that uv cannot lock opens no pull request. Renovate makes the branch and runs uv lock, which sets the status renovate/artifacts red when a package caps another one. With status-success Renovate opens the pull request only when the status is green, so no repository keeps a list of skipped releases. The CI of a repository runs on pull_request, so the branch has no other status: statusCheckWhen.artifactError always sets a green renovate/artifacts, and internalChecksAsSuccess counts it. Renovate opens no pull request in a run that pushes the branch, and with automerge the default of rebaseWhen pushes each branch again after each commit on main. With conflicted, a green branch stays as it is, so the next run opens its pull request. An open pull request has the label scope/deps, so Renovate rebases it when it is behind main, and its checks run again (dan-petty/infra#306). A branch that uv could not lock stays red until Renovate makes it again, for example after a new version, a conflict or the deletion of the branch.",
       "matchManagers": ["pep621"],
       "prCreation": "status-success",
-      "internalChecksAsSuccess": true
+      "internalChecksAsSuccess": true,
+      "rebaseWhen": "conflicted",
+      "keepUpdatedLabel": "scope/deps"
     },
     {
       "matchManagers": ["github-actions"],

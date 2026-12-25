@@ -344,6 +344,38 @@ else
   failures=$((failures + 1))
 fi
 
+# Renovate opens the pull request of a held branch only in a run that does not push to the branch. With
+# automerge, the default of rebaseWhen pushes each branch again after each commit on main. In a
+# repository with many commits a green update then never opens, and its branch keeps one of the slots of
+# prConcurrentLimit. So each rule with status-success sets a rebaseWhen that leaves such a branch alone.
+cases=$((cases + 1))
+if jq -e '
+  [.packageRules[] | select(.prCreation == "status-success")] as $holds
+  | ($holds | length) > 0
+    and all($holds[]; .rebaseWhen as $when | ["conflicted", "never"] | index($when) != null)
+' "$root/renovate/base.json" >/dev/null 2>&1; then
+  echo "ok   renovate/base.json: a rule that holds a pull request leaves the branch alone when main moves"
+else
+  echo "FAIL renovate/base.json: a rule that holds a pull request pushes the branch again when main moves"
+  failures=$((failures + 1))
+fi
+
+# An open pull request must follow main, so that a red one gets new checks after a fault of main ends
+# (dan-petty/infra#306). A rule that leaves a held branch alone sets keepUpdatedLabel to a label that
+# the preset gives each pull request. A held branch has no pull request, so it has no label.
+cases=$((cases + 1))
+if jq -e '
+  .labels as $labels
+  | [.packageRules[] | select(.rebaseWhen == "conflicted" or .rebaseWhen == "never")] as $still
+  | ($still | length) > 0
+    and all($still[]; .keepUpdatedLabel as $label | $labels | index($label) != null)
+' "$root/renovate/base.json" >/dev/null 2>&1; then
+  echo "ok   renovate/base.json: an open pull request follows main, also when its rule leaves a held branch alone"
+else
+  echo "FAIL renovate/base.json: an open pull request stays red after a fault of main ends"
+  failures=$((failures + 1))
+fi
+
 # A group is one branch, so one update that uv cannot lock holds each other update of its group. The
 # group of the Python minor and patch updates leaves out each manager that a rule holds with
 # status-success, so each of its updates has its own branch and opens when it locks.
