@@ -376,9 +376,25 @@ cached_step() {
 run 0 "kubeconform: a full cache needs no network" cached_step KUBECONFORM_CACHE="$schemas"
 says "kubeconform: each resource has its schema from the cache" "Valid: 3, Invalid: 0, Errors: 0, Skipped: 0"
 manifest widget example.com/v1 Widget
-run 1 "kubeconform: a resource with no schema fails" cached_step KUBECONFORM_CACHE="$schemas"
-says "kubeconform: the error names the resource with no schema" "Widget example failed validation"
+run 1 "kubeconform: a schema that the host refuses fails the step" cached_step KUBECONFORM_CACHE="$schemas"
+says "kubeconform: the error names the resource of the refused schema" "Widget example failed validation"
 says "kubeconform: the other resources stay valid" "Valid: 3, Invalid: 0, Errors: 1, Skipped: 0"
+
+# A host that answers 404 to each schema location: the resource has no schema. A refused connection is
+# another error, which also fails with -ignore-missing-schemas. This kubeconform asks the chart
+# repository of the first cases, which holds no schema, in place of the schema host.
+mkdir -p "$work/no-schema" "$work/no-schema-bin"
+mv "$work/cached/widget.yaml" "$work/no-schema/"
+cat >"$work/no-schema-bin/kubeconform" <<EOF_KUBECONFORM
+#!/usr/bin/env bash
+args=("\${@//https:\/\/raw.githubusercontent.com/$url}")
+exec "$(command -v kubeconform)" "\${args[@]/#default/$url/default.json}"
+EOF_KUBECONFORM
+chmod +x "$work/no-schema-bin/kubeconform"
+run 1 "kubeconform: a resource with no schema fails" \
+  env PATH="$work/no-schema-bin:$PATH" RENDERED="$work/no-schema" KUBECONFORM_CACHE= "$validate" kubeconform
+says "kubeconform: the error names the resource with no schema" \
+  "Widget example failed validation: could not find schema for Widget"
 
 # The folder of the cache exists before kubeconform starts, because kubeconform stops at a folder that
 # does not exist. This kubeconform prints the folder and fails when it does not exist.

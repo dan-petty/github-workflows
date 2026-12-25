@@ -22,6 +22,10 @@ The step `kubeconform` SHALL send no request to a schema host when the cache fol
 The step `kubeconform` SHALL exit with an error when it finds no schema of a rendered resource in the cache folder or at a schema location.
 
 #### Scenario: One resource has no schema
+- **WHEN** `tests/test-k8s-validate.sh` runs the step on a `Widget` of `example.com/v1`, and the host answers 404 to each schema location
+- **THEN** the step exits 1, and its output says `could not find schema for Widget`
+
+#### Scenario: The host refuses one schema
 - **WHEN** `tests/test-k8s-validate.sh` adds a `Widget` of `example.com/v1` to the resources of the full cache and runs the step with the same proxy
 - **THEN** the step exits 1, its output names the `Widget`, and the other 3 resources are valid
 
