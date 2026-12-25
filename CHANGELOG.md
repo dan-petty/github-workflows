@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.26.1](https://github.com/dan-petty/github-workflows/compare/v0.26.0...v0.26.1) (2026-12-25)
+
+
+### Bug Fixes
+
+* **deps:** open green Python updates in a busy repository ([#331](https://github.com/dan-petty/github-workflows/issues/331)) ([e3435fc](https://github.com/dan-petty/github-workflows/commit/e3435fc1080b68c5c9dad9165a77dc8c998e61a7))
+
 ## [0.26.0](https://github.com/dan-petty/github-workflows/compare/v0.25.0...v0.26.0) (2026-12-25)
 
 
