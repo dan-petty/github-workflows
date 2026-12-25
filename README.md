@@ -1036,8 +1036,9 @@ still pass the secret by name, and the job then gets the value of the environmen
 ([GitHub docs](https://docs.github.com/en/actions/how-tos/reuse-automations/reuse-workflows#using-inputs-and-secrets-in-a-reusable-workflow)).
 When the caller does not pass the secret, the run stops before the job starts. When the
 environment does not hold the variable or the secret, the first step stops the job with an error
-that names each missing credential. Keep the key only in the environment `release`: the workflows
-of each branch can read a repository secret.
+that names each missing credential and the command that writes it: `devops tf converge` for the
+variable, and `devops repos onboard <repository> --confirm --only 6` for the secret. Keep the key only
+in the environment `release`: the workflows of each branch can read a repository secret.
 
 The job turns on auto-merge on each release pull request, so GitHub merges it when its required
 checks pass. A release pull request with the label `hold-release` gets no auto-merge. The step
@@ -1369,7 +1370,7 @@ To run a job locally, run its command from the repository root in the devtools i
 | Generated files | `tests/test-generated-files.sh` (in the job Changes output) |
 | Pages | `tests/test-pages.sh` (in the job Changes output) |
 | Workflows / Lint | `actionlint`, `git ls-files -z '*.sh' \| xargs -0 -r shellcheck`, `zizmor --offline .github/` and `git ls-files -z '*.yaml' '*.yml' \| xargs -0 -r yamllint --strict`. The Renovate validator runs only in CI, as the action of `lint.yml`. |
-| Repository template | `tests/test-repository-template.sh` ([templates/README.md](templates/README.md#test)), `tests/test-release-hold.sh` and `tests/test-publish-advisories.sh` |
+| Repository template | `tests/test-repository-template.sh` ([templates/README.md](templates/README.md#test)), `tests/test-release-hold.sh`, `tests/test-release-credentials.sh` and `tests/test-publish-advisories.sh` |
 
 ## Private-data guard
 
