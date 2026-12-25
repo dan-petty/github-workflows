@@ -159,7 +159,7 @@
       "description": "An image with a registry host is named by the last two parts of its reference, and a digest update leaves out the tag, so the title stays within the 72 characters of the title check. The rule of the devcontainer features comes after this rule and replaces its name.",
       "matchDatasources": ["docker"],
       "matchPackageNames": ["/^[^/]*\\.[^/]*\\//"],
-      "commitMessageTopic": "{{{replace '^(.*/)?([^/]+/[^/]+)$' '$2' depName}}} {{#if (equals updateType 'digest')}}Docker digest{{else}}Docker tag{{/if}}"
+      "commitMessageTopic": "{{{replace '^(.*/)?([^/]+/[^/]+)$' '$2' depName}}} {{#if (equals updateType 'digest')}}digest{{else}}Docker tag{{/if}}"
     },
     {
       "description": "An image of Docker Hub has no registry host. Its title names the full image and leaves out the words Docker tag, so a long name stays within the 72 characters of the title check. The commit subject of a pull request with one commit is checked too, and the topic sets it.",
@@ -168,15 +168,28 @@
       "commitMessageTopic": "{{{depName}}}"
     },
     {
-      "description": "An action dependency names itself without the word action, so the title stays within the 72 characters of the title check.",
-      "matchManagers": ["github-actions"],
-      "matchDepTypes": ["action"],
+      "description": "An action and a pre-commit hook name themselves without the words action and pre-commit hook, so the title stays within the 72 characters of the title check.",
+      "matchManagers": ["github-actions", "pre-commit"],
+      "matchDepTypes": ["action", "repository"],
       "commitMessageTopic": "{{{depName}}}"
     },
     {
-      "description": "A feature is named by the last part of its reference, so the title stays within the 72 characters of the title check.",
+      "description": "An action or a pre-commit hook with a name of more than 40 characters leaves out its owner, so the title stays within the 72 characters of the title check.",
+      "matchManagers": ["github-actions", "pre-commit"],
+      "matchDepTypes": ["action", "repository"],
+      "matchDepNames": ["/^.{41,}$/"],
+      "commitMessageTopic": "{{{replace '^[^/]+/' '' depName}}}"
+    },
+    {
+      "description": "A module of a registry is named by the middle part of its source, so the title stays within the 72 characters of the title check.",
+      "matchDatasources": ["terraform-module"],
+      "commitMessageTopic": "{{{replace '^[^/]+/([^/]+)/[^/]+$' '$1' depName}}}"
+    },
+    {
+      "description": "A feature is named by the last part of its reference, so the title stays within the 72 characters of the title check. The image of a dev container keeps the name of an image.",
       "matchManagers": ["devcontainer"],
       "matchDatasources": ["docker"],
+      "matchDepTypes": ["feature"],
       "commitMessageTopic": "feature {{{replace '^.+/' '' depName}}}"
     },
     {
@@ -221,9 +234,10 @@
       "enabled": false
     },
     {
-      "description": "Callers of dan-petty/github-workflows outside the template-owned files stay on one branch across minor and patch releases so a newer patch does not open a second pull request while a minor is open.",
-      "matchManagers": ["github-actions"],
+      "description": "Callers of dan-petty/github-workflows outside the template-owned files and the pre-commit hooks of the same release stay on one branch across minor and patch releases, so one release opens one pull request and a newer patch does not open a second one while a minor is open.",
+      "matchManagers": ["github-actions", "pre-commit"],
       "matchPackageNames": ["dan-petty/github-workflows"],
+      "groupName": "github-workflows",
       "separateMinorPatch": false
     },
     {

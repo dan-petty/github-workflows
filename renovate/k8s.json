@@ -67,7 +67,7 @@
       "overridePackageName": "dan-petty/infra"
     },
     {
-      "description": "Each pin of dan-petty/infra (a Kustomize remote, an OpenTofu module, an Ansible collection and an Argo CD source) moves to a new release tag in one pull request. A copier update keeps its own branch: copier update runs only on a clean branch, and in this group the other managers change files first (#216). A caller of a reusable workflow names dan-petty/github-workflows and gets no group: Renovate puts each pin of one dependency at one new release into one branch.",
+      "description": "Each pin of dan-petty/infra (a Kustomize remote, an OpenTofu module, an Ansible collection and an Argo CD source) moves to a new release tag in one pull request. A copier update keeps its own branch: copier update runs only on a clean branch, and in this group the other managers change files first (#216). A caller of a reusable workflow names dan-petty/github-workflows, so it is not in this group. The base preset gives it a group of its own.",
       "matchManagers": ["!copier"],
       "matchPackageNames": ["/^(https://)?(github\\.com/)?dan-petty/infra(\\.git)?$/"],
       "groupName": "infra"

@@ -49,11 +49,16 @@ lower bound in `tf/modules` or `tf/examples` is above the pin of `tf/github/dan-
 devops-cli commit `4ff4b7c5d`.
 
 The title check allows a first line of at most 72 characters (README.md, "Releases"). With the prefix `chore(deps): `, that leaves a summary of about 60 characters, so `base.json`
-shortens a long name in the title. An action and a devcontainer feature lose the leading part of
-their reference. A container image with a registry host is named by the last two parts of its
-reference: `ghcr.io/example/app/service` is `app/service`. A digest update of such an image leaves
-out the tag. An image of Docker Hub has no host, so it keeps its full name and loses the words
-`Docker tag`: `otel/opentelemetry-collector-contrib` has the title `update
+shortens a long name in the title. An action and a pre-commit hook lose the words `action` and
+`pre-commit hook`, and a name of more than 40 characters also loses its owner. A devcontainer
+feature loses the leading part of its reference. A module of a registry is named by the middle part
+of its source: `terraform-aws-modules/eks/aws` is `eks`. A container image with a registry host is
+named by the last two parts of its reference: `ghcr.io/example/app/service` is `app/service`. A
+digest update of such an image leaves out the tag and says `digest`, and a tag update keeps the words
+`Docker tag`. So a long name or a long tag can still pass the limit: the title for the tag
+`19.1-standard-trixie` of `cloudnative-pg/postgresql` has 81 characters. An image of Docker Hub has
+no host, so it keeps its full name and loses the words `Docker tag`:
+`otel/opentelemetry-collector-contrib` has the title `update
 otel/opentelemetry-collector-contrib to v0.166.0`. The topic sets the commit subject and the title
 together, and the title check reads both. The body of the pull request holds the full name. Each
 form of the name of infra gets the topic `dan-petty/infra`, each form of the name of
@@ -93,8 +98,8 @@ request runs `copier update`. Three rules of `base.json` keep template updates c
   `.github/workflows/labels.yml`, `.github/workflows/pr-title.yml` and
   `.github/workflows/release.yml`, the callers that the template renders (`enabled: false` with
   `matchFileNames`). The copier update moves them with the other files of the template. A caller in
-  another file, such as one of `k8s-validate.yml`, gets its updates on one branch
-  (`separateMinorPatch: false`).
+  another file, such as one of `k8s-validate.yml`, and the pre-commit hook of the same release get
+  their updates on one branch (the group `github-workflows`, `separateMinorPatch: false`).
 - The copier manager has one branch: `separateMajorMinor: false` puts each new release into one
   bucket, so Renovate proposes only the newest release, and `separateMinorPatch: false` keeps the
   minor number out of the branch name of a patch update. With the split, a repository at `v0.24.1`
@@ -103,7 +108,7 @@ request runs `copier update`. Three rules of `base.json` keep template updates c
 - The copier manager keeps its own branch (never grouped with `github-actions`, because Renovate
   writes `doAutoReplace` edits to disk before `copier update` runs, which stops with `Destination
   repository is dirty`) and runs weekly on Monday (`* * * * 1`, UTC), so workflow-only releases of
-  `dan-petty/github-workflows` during the week open only one `github-actions` pull request instead
+  `dan-petty/github-workflows` during the week open only one pull request instead
   of two.
 
 ## Move to dan-petty/github-workflows
