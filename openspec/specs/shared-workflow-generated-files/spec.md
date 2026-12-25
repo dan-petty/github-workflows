@@ -18,11 +18,11 @@ The reusable workflow `generated-files.yml` builds the files of a folder with a 
 - **THEN** each command exits 0
 
 ### Requirement: The commit holds the build of the folder
-The job `commit` SHALL replace each entry of `inputs.path` with the files of the artifact, SHALL stage no other path, and SHALL push one commit to the head branch of the pull request without force. It SHALL make no commit when the folder is the build already. The author and the committer SHALL be the bot user of the App.
+The job `commit` SHALL replace each entry of `inputs.path` with the files of the artifact, also a file that `.gitignore` matches, SHALL stage no other path, and SHALL push one commit to the head branch of the pull request without force. It SHALL make no commit when the folder is the build already. The author and the committer SHALL be the bot user of the App.
 
 #### Scenario: The build changes a file and writes one file less
-- **WHEN** `tests/test-generated-files.sh` runs the scripts of the job `commit` with a changed file, a missing file and a change outside the folder
-- **THEN** the remote branch gets one commit that changes the first file and deletes the second file, with the email `<ID>+<slug>[bot]@users.noreply.github.com`
+- **WHEN** `tests/test-generated-files.sh` runs the scripts of the job `commit` with a changed file, a missing file, a new file that `.gitignore` matches and a change outside the folder
+- **THEN** the remote branch gets one commit that changes the first file, deletes the second file and adds the third file, with the email `<ID>+<slug>[bot]@users.noreply.github.com`
 
 #### Scenario: The folder is the build
 - **WHEN** `tests/test-generated-files.sh` runs the scripts again on the new head with the same files

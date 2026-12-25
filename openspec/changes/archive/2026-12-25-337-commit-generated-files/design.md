@@ -10,8 +10,9 @@
 7. **`core.fileMode=false` for the stage.** An artifact keeps no mode of a file. Git then keeps the mode of each file that it holds.
 8. **Hidden files are in the artifact.** The job Commit deletes each entry of the folder first, so a hidden file that the artifact leaves out would leave the repository.
 9. **No repository in the artifact.** `git add` records a nested repository as a submodule. In the next run, `git` reads the config of that repository, and `core.fsmonitor` of it can name a program. So the step `stage` refuses an entry `.git` before `git` reads the folder, and it runs before the token exists.
-10. **A build that is not reproducible fails.** The head is then the commit of this workflow, with its author and its message as `git stripspace` cleans it, and the same sources gave other files. A commit in each run would have no end.
+10. **A build that is not reproducible fails.** The head is then the commit of this workflow, with its author and its message as `git stripspace` cleans it, and the same sources gave other files. A commit in each run would have no end. The check covers one call: two calls that write one folder with different messages can still start each other, so the README permits one call for each folder.
 11. **Each job needs a new runner.** The package code can leave a program on a runner that stays, and the job Commit would then start it with the token. The workflow cannot check this, so the document states it.
+12. **`--force` for the stage.** Without it, git leaves out a new file that `.gitignore` matches, and the check that compares the folder fails with no reason.
 
 ## Rejected alternatives
 - **`postUpgradeTasks` of Renovate.** Rejected: the build then runs in the process that holds the token of the App (the plan of dan-petty/homelab#2256).

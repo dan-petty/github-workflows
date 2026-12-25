@@ -211,7 +211,8 @@ jobs:
             echo "::error title=Repository in the build::The folder of path must hold no .git"
             exit 1
           fi
-          git -c core.fileMode=false add --all -- "$TARGET_PATH"
+          # --force: a file of the build that .gitignore matches is in the commit too.
+          git -c core.fileMode=false add --all --force -- "$TARGET_PATH"
           if git diff --cached --quiet; then
             echo "The files of $TARGET_PATH are the build, so the job makes no commit."
             echo "changed=false" >>"$GITHUB_OUTPUT"

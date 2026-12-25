@@ -67,12 +67,13 @@ check "secret reads of the job Build" "0" "$(secret_reads build)"
 check "steps of the job Commit that run a build tool" "" \
   "$(yq -r '.jobs.commit.steps[].run // ""' "$workflow" | grep -E '(^|[^a-z-])(make|npm|npx|node|yarn|pnpm|uv|pip)( |$)' || true)"
 # Each value of the file counts, so a key in an `env` of the workflow or of a job is one place too many.
+# GitHub reads a name in an expression in each case, and with a dot or with brackets.
 places() { # PATTERN: the path of each value that holds it
   pattern="$1" yq -r '.. | select(tag == "!!str") | select(test(strenv(pattern))) | path | join(".")' "$workflow" | paste -sd, -
 }
-check "places of the App key" "jobs.commit.steps.4.with.private-key" "$(places 'secrets\.|toJSON\(secrets')"
-check "places of the App token" "jobs.commit.steps.5.env.GH_TOKEN" "$(places 'steps\.app\.outputs\.token')"
-check "places of the job token" "" "$(places 'github\.token|GITHUB_TOKEN')"
+check "places of the App key" "jobs.commit.steps.4.with.private-key" "$(places '(?i)\$\{\{[^}]*\bsecrets\b')"
+check "places of the App token" "jobs.commit.steps.5.env.GH_TOKEN" "$(places '(?i)\$\{\{[^}]*\bsteps\b[^}]*token')"
+check "places of the job token" "" "$(places "(?i)GITHUB_TOKEN|\\$\\{\\{[^}]*\\bgithub *(\\)|[.[][ '\"]*token)")"
 check "permissions of the App token" "permission-contents=write" \
   "$(step commit app '.with | to_entries[] | select(.key | test("^permission-")) | .key + "=" + .value' | paste -sd, -)"
 check "build step order" "checkout,check,build,upload" \
@@ -130,6 +131,7 @@ setup() { # makes $work/remote.git and the clone $work/repo at the head of the b
     printf '#!/bin/sh\n' >static/run.sh
     chmod +x static/run.sh
     printf 'source\n' >outside/source.js
+    printf '*.map\n' >.gitignore
     ln -s ../outside link
     printf 'files:\n\tprintf new > static/app.js\nfail:\n\texit 3\n' >Makefile
     git add -A
@@ -188,10 +190,11 @@ check "remove keeps the other folders" "source" "$(cat "$work/repo/outside/sourc
 printf 'new\n' >"$work/repo/static/app.js"
 printf 'keep\n' >"$work/repo/static/.nojekyll"
 printf '#!/bin/sh\n' >"$work/repo/static/run.sh"
+printf 'map\n' >"$work/repo/static/app.js.map" # .gitignore holds *.map
 printf 'other\n' >"$work/repo/outside/source.js"
 commit
 check "commit" "0" "$status"
-check "files of the commit" "M static/app.js,D static/sub/gone.js" \
+check "files of the commit" "M static/app.js,A static/app.js.map,D static/sub/gone.js" \
   "$(remote show --name-status --format= renovate/example | tr '\t' ' ' | paste -sd, -)"
 check "message of the commit" "chore: build the files||Made by the workflow." \
   "$(remote log -1 --format=%B renovate/example | sed '/^$/d;1s/$/||/' | tr -d '\n')"
@@ -212,7 +215,7 @@ check "mask of the encoded token" "::add-mask::$encoded" "$(grep '^::add-mask::'
 before="$(remote rev-parse renovate/example)"
 git -C "$work/repo" checkout -q -- outside
 run commit remove
-for file in app.js .nojekyll run.sh; do
+for file in app.js app.js.map .nojekyll run.sh; do
   git -C "$work/repo" show "HEAD:static/$file" >"$work/repo/static/$file"
 done
 commit

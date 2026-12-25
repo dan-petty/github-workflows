@@ -332,8 +332,9 @@ The artifact is the limit between the package code and the token:
   the pods of a runner scale set are. Do not call this workflow on a runner that stays.
 - **A build that gives the same files.** A push with the token of an App starts the checks of the new
   commit, and it starts this workflow again. The second run builds the same files and makes no commit.
-  When it gets other files for the same sources, it fails with `Build is not reproducible`, so no loop
-  starts.
+  When it gets other files for the same sources, it fails with `Build is not reproducible`, so one
+  call makes no loop. Two calls that write the same folder can start each other, so give each folder
+  one call.
 - **The branch of Renovate.** Renovate rebases its branch only when it knows the author of each commit.
   The commit has the email `<ID of the bot user>+<slug>[bot]@users.noreply.github.com`, so use the App
   that Renovate uses. A rebase drops the commit, and the workflow then makes it again.
@@ -341,8 +342,8 @@ The artifact is the limit between the package code and the token:
   `Commit` fails, and the run of the new head adds the files.
 - **The folder.** `path` must be a folder that exists in the repository, with letters, digits and the
   characters `.`, `_`, `-` and `/` in its name. It must hold generated files only, because the workflow
-  deletes each entry that the build does not write. A new file is not executable. A file that git holds
-  keeps its mode.
+  deletes each entry that the build does not write. The commit holds each file of the build, also a file
+  that `.gitignore` matches. A new file is not executable. A file that git holds keeps its mode.
 
 The caller grants `contents: read` and passes the key of the App by name. The installation of the App
 needs the permission `Contents`, `Read and write`. GitHub gives no secret to the run of a fork, so the
