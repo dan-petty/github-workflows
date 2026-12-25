@@ -333,8 +333,9 @@ The artifact is the limit between the package code and the token:
 - **A build that gives the same files.** A push with the token of an App starts the checks of the new
   commit, and it starts this workflow again. The second run builds the same files and makes no commit.
   When it gets other files for the same sources, it fails with `Build is not reproducible`, so one
-  call makes no loop. Two calls that write the same folder can start each other, so give each folder
-  one call.
+  call makes no loop. Two calls on one pull request can start each other with no end when both builds
+  are not reproducible, also for two folders. Use this workflow only for a build that gives the same
+  files each time.
 - **The branch of Renovate.** Renovate rebases its branch only when it knows the author of each commit.
   The commit has the email `<ID of the bot user>+<slug>[bot]@users.noreply.github.com`, so use the App
   that Renovate uses. A rebase drops the commit, and the workflow then makes it again.

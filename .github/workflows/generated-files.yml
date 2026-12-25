@@ -39,7 +39,7 @@ name: Generated files
 #
 # A push with the token of an App starts the pull_request workflows of the new commit, and a push with
 # GITHUB_TOKEN does not. The new run of this workflow builds the same files and commits nothing. When
-# the build gives other files for the same sources, that run fails, so no loop starts.
+# the build gives other files for the same sources, that run fails, so one call makes no loop.
 on:
   workflow_call:
     inputs:
