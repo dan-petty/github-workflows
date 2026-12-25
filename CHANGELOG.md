@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.26.0](https://github.com/dan-petty/github-workflows/compare/v0.25.0...v0.26.0) (2026-12-25)
+
+
+### Features
+
+* **copier:** ask for the folder of a static Pages site ([#323](https://github.com/dan-petty/github-workflows/issues/323)) ([a0f1250](https://github.com/dan-petty/github-workflows/commit/a0f1250e46edaca6da515f1a09ea5c0f60655931)), refs [#319](https://github.com/dan-petty/github-workflows/issues/319)
+
 ## [0.25.0](https://github.com/dan-petty/github-workflows/compare/v0.24.0...v0.25.0) (2026-12-24)
 
 
