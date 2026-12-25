@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.26.2](https://github.com/dan-petty/github-workflows/compare/v0.26.1...v0.26.2) (2026-12-25)
+
+
+### Bug Fixes
+
+* **deps:** hold a PostgreSQL major for an approval ([#333](https://github.com/dan-petty/github-workflows/issues/333)) ([7bdaade](https://github.com/dan-petty/github-workflows/commit/7bdaade2f3dd62e6e6c1307256d516b32b3cf377))
+* **deps:** shorten the Renovate titles that the check refused ([#329](https://github.com/dan-petty/github-workflows/issues/329)) ([5dc8f46](https://github.com/dan-petty/github-workflows/commit/5dc8f463856cf60a14f7b4767f77b7f0b669610b))
+
 ## [0.26.1](https://github.com/dan-petty/github-workflows/compare/v0.26.0...v0.26.1) (2026-12-25)
 
 
