@@ -24,7 +24,7 @@ No other repository needs a change, because each one reads the preset from the b
 ## Impact
 
 - `renovate/base.json`, `renovate/k8s.json` (one description), `renovate/README.md`, `README.md` (one sentence), `tests/test-renovate-presets.sh`
-- In the eight repositories that call a workflow of dan-petty/github-workflows, the branch of the callers changes from `renovate/dan-petty-github-workflows-0.x` to `renovate/github-workflows`. An open pull request on the old branch closes once, and Renovate opens it again on the new one. On 2026-12-25 two are open: dan-petty/infra#657 and dan-petty/danielpetty.com#389. The hook in dan-petty/resume moves there from the branch of the pre-commit hooks. No other update changes its branch.
+- In the eight repositories that call a workflow of dan-petty/github-workflows, the branch of the callers changes from `renovate/dan-petty-github-workflows-0.x` to `renovate/github-workflows`. An open pull request on the old branch closes once, and Renovate opens it again on the new one. The hook in dan-petty/resume moves there from the branch of the pre-commit hooks. No other update changes its branch.
 - An image with a registry host keeps the words `Docker tag`, so a title can still pass the limit when the name or the tag is long, as in `update cloudnative-pg/postgresql Docker tag to v19.1-standard-trixie`.
 - A short name such as `eks` says less in the title. The body of the pull request holds the full name.
 
