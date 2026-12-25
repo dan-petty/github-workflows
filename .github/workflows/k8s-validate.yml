@@ -25,7 +25,8 @@ name: K8s Validate
 # the CRD schemas of the datreeio CRDs-catalog), kube-linter and trivy config, and helm lint, helm
 # unittest and promtool check rules (on the listed rule files, on each rendered ConfigMap with the
 # label prometheus-rule "true" and on each rendered PrometheusRule). A test chart of a values
-# template gets the template under the name of its dependency (README.md, "k8s-validate.yml").
+# template gets the template under the name of its dependency (README.md, "k8s-validate.yml"). The
+# job keeps the schemas of kubeconform between runs with actions/cache, for one ISO week at most.
 #
 # The job Repository checks runs only when the caller gives check-targets. It runs the checks of
 # the caller repository, which are make targets or scripts, with the tools of the image
@@ -154,6 +155,8 @@ jobs:
       PROMTOOL_RULES: ${{ inputs.promtool-rules }}
       TRIVY_IGNORE_FILE: ${{ inputs.trivy-ignorefile }}
       TRIVY_SEVERITY: ${{ inputs.trivy-severity }}
+      # The folder is outside the workspace, so the checks do not see it.
+      KUBECONFORM_CACHE: /tmp/kubeconform-cache
 
     steps:
       - name: Check out the repository
@@ -177,9 +180,52 @@ jobs:
         timeout-minutes: 5
         run: '"$K8S_VALIDATE" render'
 
+      # The schema host can refuse a request for a time, so each run reads the schemas that an earlier
+      # run downloaded (#320). The CRD schemas come from the branch main of the catalog, so the ISO week
+      # in the key limits their age: a run restores no cache of an earlier week. A cache service that
+      # does not answer fails no step.
+      - name: Name the schema cache of this week
+        id: schema-week
+        run: echo "prefix=kubeconform-$(date -u +%G-W%V)-" >>"$GITHUB_OUTPUT"
+
+      - name: Restore the schema cache
+        id: schema-restore
+        continue-on-error: true
+        timeout-minutes: 2
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ env.KUBECONFORM_CACHE }}
+          key: ${{ steps.schema-week.outputs.prefix }}
+          restore-keys: ${{ steps.schema-week.outputs.prefix }}
+
       - name: Run kubeconform
         timeout-minutes: 3
         run: '"$K8S_VALIDATE" kubeconform'
+
+      # A saved cache does not change, so the key ends with a digest of the names of its schemas. A run
+      # that downloaded a schema saves a new cache, also when the host refused another schema, and the
+      # next run downloads only the rest.
+      - name: Name the schemas of the cache
+        id: schema-names
+        if: ${{ !cancelled() }}
+        env:
+          PREFIX: ${{ steps.schema-week.outputs.prefix }}
+        run: |
+          names="$(find "$KUBECONFORM_CACHE" -type f 2>/dev/null | sort)"
+          if [ -n "$names" ]; then
+            echo "key=$PREFIX$(echo "$names" | sha256sum | cut -c1-16)" >>"$GITHUB_OUTPUT"
+          fi
+
+      - name: Save the schema cache
+        if: >-
+          ${{ !cancelled() && steps.schema-names.outputs.key != ''
+          && steps.schema-names.outputs.key != steps.schema-restore.outputs.cache-matched-key }}
+        continue-on-error: true
+        timeout-minutes: 2
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ env.KUBECONFORM_CACHE }}
+          key: ${{ steps.schema-names.outputs.key }}
 
       - name: Run kube-linter
         timeout-minutes: 3

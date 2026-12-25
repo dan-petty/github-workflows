@@ -17,7 +17,9 @@
 #                  has one, then <kind>-<name>.yaml. Thus each finding names one object, and an entry
 #                  of a trivy ignore file can name one object.
 #   kubeconform    kubeconform -strict on the rendered manifests, with the CRD schemas of the
-#                  datreeio CRDs-catalog and the schema of CustomResourceDefinition.
+#                  datreeio CRDs-catalog and the schema of CustomResourceDefinition. It reads each
+#                  schema from the folder KUBECONFORM_CACHE, and downloads only the schemas that the
+#                  folder does not hold.
 #   kube-linter    kube-linter on the rendered manifests.
 #   trivy          trivy config on the rendered manifests (HIGH and CRITICAL findings in the log;
 #                  the input TRIVY_SEVERITY selects the severities that fail the step).
@@ -47,16 +49,33 @@
 #   TRIVY_SEVERITY          the severities that fail the step trivy: HIGH,CRITICAL (default) or
 #                           CRITICAL. Another value stops the step with an error. The log holds each HIGH
 #                           and CRITICAL finding with either value.
+#   KUBECONFORM_CACHE       the folder that keeps the schemas of kubeconform between runs. The step makes
+#                           it. Empty selects a folder that the end of the run deletes.
 #   RENDERED                the folder of the rendered manifests. Empty selects a new temporary folder,
 #                           which only the steps of one run share.
 set -euo pipefail
 
 source_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-crd_schemas='https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json'
-# The default location of kubeconform holds the standalone schemas of yannh/kubernetes-json-schema,
-# which have no schema of CustomResourceDefinition. The non-standalone schemas have it. The default
-# location and the CRDs-catalog give the schema of each other kind first.
-crd_schema='https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/{{.NormalizedKubernetesVersion}}/{{.ResourceKind}}{{.KindSuffix}}.json'
+schema_host='https://raw.githubusercontent.com'
+# The three sources of the schemas on that host. The standalone schemas of yannh/kubernetes-json-schema,
+# the default location of kubeconform, hold no schema of CustomResourceDefinition. The non-standalone
+# schemas have it.
+builtin_schemas='yannh/kubernetes-json-schema/master/{{.NormalizedKubernetesVersion}}-standalone{{.StrictSuffix}}/{{.ResourceKind}}{{.KindSuffix}}'
+crd_schema='yannh/kubernetes-json-schema/master/{{.NormalizedKubernetesVersion}}/{{.ResourceKind}}{{.KindSuffix}}'
+crd_schemas='datreeio/CRDs-catalog/main/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}'
+# The API groups of Kubernetes (api/discovery/apis.json of kubernetes/kubernetes) but
+# apiextensions.k8s.io. kubeconform gives the group v1 to a kind of the core group.
+builtin_groups='"v1" "admissionregistration.k8s.io" "apiregistration.k8s.io" "apps" "authentication.k8s.io"
+  "authorization.k8s.io" "autoscaling" "batch" "certificates.k8s.io" "coordination.k8s.io"
+  "discovery.k8s.io" "events.k8s.io" "flowcontrol.apiserver.k8s.io" "internal.apiserver.k8s.io"
+  "lifecycle.k8s.io" "networking.k8s.io" "node.k8s.io" "policy" "rbac.authorization.k8s.io"
+  "resource.k8s.io" "scheduling.k8s.io" "storage.k8s.io" "storagemigration.k8s.io"'
+# The one URL of the schema of a resource, from its group. The cache of kubeconform keeps no answer
+# "404 Not Found", so kubeconform asks the host again in each run for each location that comes before the
+# location of the schema. With this location first, a run with a full cache asks for nothing (#320).
+schema_location="$schema_host/{{if eq .Group \"apiextensions.k8s.io\"}}$crd_schema\
+{{else if eq .Group $builtin_groups}}$builtin_schemas\
+{{else}}$crd_schemas{{end}}.json"
 
 # lines TEXT: each line of TEXT that is not empty, with no space at its start or end.
 lines() {
@@ -251,10 +270,15 @@ render() {
   fi
 }
 
+# check_kubeconform: kubeconform on the rendered manifests. The locations after schema_location serve a
+# built-in kind that it does not find, such as a kind of a new API group. kubeconform stops at a cache
+# folder that does not exist.
 check_kubeconform() {
+  local cache="${KUBECONFORM_CACHE:-$work/kubeconform-cache}"
   if rendered; then
-    kubeconform -strict -summary -schema-location default -schema-location "$crd_schemas" \
-      -schema-location "$crd_schema" "$RENDERED"
+    mkdir -p "$cache"
+    kubeconform -strict -summary -cache "$cache" -schema-location "$schema_location" \
+      -schema-location default -schema-location "$schema_host/$crd_schema.json" "$RENDERED"
   fi
 }
 

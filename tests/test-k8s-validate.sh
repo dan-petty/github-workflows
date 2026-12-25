@@ -8,13 +8,14 @@
 # chart with two HTTP repositories renders, also a second time with one repository config; an
 # unreachable repository stops the render; the render compares each downloaded chart with the
 # digest of its repository index, stops at a chart with other bytes, and writes a note for an index
-# entry with no digest; kubeconform accepts a CustomResourceDefinition; a trivy ignore file admits
-# only the findings that it names, on the objects that it names; the kube-linter exclusion turns
-# off only the checks that it names; and the step promtool checks the rules of each rendered
-# ConfigMap with the label prometheus-rule "true" and of each rendered PrometheusRule, and the rule
-# files of PROMTOOL_RULES. The charts and the Kustomize root come from tests/fixtures/,
-# and the test writes the other files, so it needs no file of a consumer. The cases of a download
-# use python3 as chart repositories on the loopback address.
+# entry with no digest; kubeconform accepts a CustomResourceDefinition; with a full schema cache
+# kubeconform needs no network, a resource with no schema still fails, and the cache folder exists
+# before kubeconform starts; a trivy ignore file admits only the findings that it names, on the
+# objects that it names; the kube-linter exclusion turns off only the checks that it names; and the
+# step promtool checks the rules of each rendered ConfigMap with the label prometheus-rule "true" and
+# of each rendered PrometheusRule, and the rule files of PROMTOOL_RULES. The charts and the Kustomize
+# root come from tests/fixtures/, and the test writes the other files, so it needs no file of a
+# consumer. The cases of a download use python3 as chart repositories on the loopback address.
 set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -343,7 +344,78 @@ spec:
         openAPIV3Schema:
           type: object
 EOF
-run 0 "kubeconform accepts a CustomResourceDefinition" env RENDERED="$work/crd" "$validate" kubeconform
+blocked=(NO_PROXY= no_proxy= HTTP_PROXY=http://127.0.0.1:1 HTTPS_PROXY=http://127.0.0.1:1)
+run 0 "kubeconform accepts a CustomResourceDefinition" \
+  env RENDERED="$work/crd" KUBECONFORM_CACHE="$work/crd-schemas" "$validate" kubeconform
+run 0 "kubeconform: a second run with the cache of the first run needs no network" \
+  env "${blocked[@]}" RENDERED="$work/crd" KUBECONFORM_CACHE="$work/crd-schemas" "$validate" kubeconform
+
+# The schema cache of kubeconform (#320), with no network: a proxy that refuses each connection blocks
+# the schema host. kubeconform names a cached schema by the SHA-256 of its URL. The cache holds one
+# schema of each source: a built-in kind, a custom resource and CustomResourceDefinition.
+schemas="$work/schemas"
+mkdir -p "$schemas" "$work/cached" "$work/tmp"
+for path in \
+  yannh/kubernetes-json-schema/master/master-standalone-strict/configmap-v1.json \
+  datreeio/CRDs-catalog/main/longhorn.io/recurringjob_v1beta2.json \
+  yannh/kubernetes-json-schema/master/master/customresourcedefinition-apiextensions-v1.json; do
+  name="$(printf 'https://raw.githubusercontent.com/%s' "$path" | sha256sum | cut -d ' ' -f 1)"
+  printf '{"type": "object", "required": ["metadata"]}\n' >"$schemas/$name"
+done
+# manifest FILE API_VERSION KIND: write an object with the name example to the render folder.
+manifest() {
+  printf 'apiVersion: %s\nkind: %s\nmetadata:\n  name: example\n' "$2" "$3" >"$work/cached/$1.yaml"
+}
+manifest configmap v1 ConfigMap
+manifest recurringjob longhorn.io/v1beta2 RecurringJob
+cp "$work/crd/crd.yaml" "$work/cached/crd.yaml"
+# cached_step [VARIABLE...]: the step kubeconform on these objects, with the schema host blocked.
+cached_step() {
+  env "${blocked[@]}" TMPDIR="$work/tmp" RENDERED="$work/cached" "$@" "$validate" kubeconform
+}
+run 0 "kubeconform: a full cache needs no network" cached_step KUBECONFORM_CACHE="$schemas"
+says "kubeconform: each resource has its schema from the cache" "Valid: 3, Invalid: 0, Errors: 0, Skipped: 0"
+manifest widget example.com/v1 Widget
+run 1 "kubeconform: a schema that the host refuses fails the step" cached_step KUBECONFORM_CACHE="$schemas"
+says "kubeconform: the error names the resource of the refused schema" "Widget example failed validation"
+says "kubeconform: the other resources stay valid" "Valid: 3, Invalid: 0, Errors: 1, Skipped: 0"
+
+# A host that answers 404 to each schema location: the resource has no schema. A refused connection is
+# another error, which also fails with -ignore-missing-schemas. This kubeconform asks the chart
+# repository of the first cases, which holds no schema, in place of the schema host.
+mkdir -p "$work/no-schema" "$work/no-schema-bin"
+mv "$work/cached/widget.yaml" "$work/no-schema/"
+cat >"$work/no-schema-bin/kubeconform" <<EOF_KUBECONFORM
+#!/usr/bin/env bash
+args=("\${@//https:\/\/raw.githubusercontent.com/$url}")
+exec "$(command -v kubeconform)" "\${args[@]/#default/$url/default.json}"
+EOF_KUBECONFORM
+chmod +x "$work/no-schema-bin/kubeconform"
+run 1 "kubeconform: a resource with no schema fails" \
+  env PATH="$work/no-schema-bin:$PATH" RENDERED="$work/no-schema" KUBECONFORM_CACHE= "$validate" kubeconform
+says "kubeconform: the error names the resource with no schema" \
+  "Widget example failed validation: could not find schema for Widget"
+
+# The folder of the cache exists before kubeconform starts, because kubeconform stops at a folder that
+# does not exist. This kubeconform prints the folder and fails when it does not exist.
+mkdir -p "$work/bin"
+cat >"$work/bin/kubeconform" <<'EOF_KUBECONFORM'
+#!/usr/bin/env bash
+while [ "$#" -gt 1 ] && [ "$1" != -cache ]; do
+  shift
+done
+echo "cache folder: ${2-}"
+[ -d "${2-}" ]
+EOF_KUBECONFORM
+chmod +x "$work/bin/kubeconform"
+run 0 "kubeconform: the step makes the folder of KUBECONFORM_CACHE before kubeconform starts" \
+  cached_step PATH="$work/bin:$PATH" KUBECONFORM_CACHE="$work/new/schemas"
+says "kubeconform: the step gives the folder of KUBECONFORM_CACHE to kubeconform" \
+  "cache folder: $work/new/schemas"
+run 0 "kubeconform: with no KUBECONFORM_CACHE, the cache folder exists before kubeconform starts" \
+  cached_step PATH="$work/bin:$PATH" KUBECONFORM_CACHE=
+says "kubeconform: with no KUBECONFORM_CACHE, the cache folder is in the work folder of the run" \
+  "cache folder: $work/tmp/"
 
 # cluster_role FOLDER NAME RESOURCE: write a ClusterRole NAME that can update RESOURCE to the render
 # folder FOLDER, as the render step does.
