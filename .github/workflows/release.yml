@@ -99,27 +99,32 @@ jobs:
           HAS_PRIVATE_KEY: ${{ secrets.RELEASE_APP_PRIVATE_KEY != '' }}
         run: |
           missing=""
+          steps=""
+          # The OpenTofu root of the owner writes the variable and protects the environment, and the
+          # onboard command seals the key only into a protected environment. So the root is first.
           if [ "$HAS_CLIENT_ID" != true ]; then
             missing="no variable RELEASE_APP_CLIENT_ID"
+            steps="An agent runs devops tf converge on the GitHub root of the owner in homelab,"
+            steps="$steps which writes the variable."
           fi
           if [ "$HAS_PRIVATE_KEY" != true ]; then
             missing="${missing:+$missing and }no secret RELEASE_APP_PRIVATE_KEY"
+            steps="${steps:+$steps }An agent runs devops repos onboard $GITHUB_REPOSITORY --confirm"
+            steps="$steps --only 6, which seals the stored key and prints 0 characters of it. A key"
+            steps="$steps that is not stored stays with a person, because GitHub makes a new App key"
+            steps="$steps only after the login of a person."
           fi
-          credentials="the variable RELEASE_APP_CLIENT_ID and the secret RELEASE_APP_PRIVATE_KEY"
           if [ -n "$missing" ]; then
-            message="The environment release of $GITHUB_REPOSITORY has $missing. An agent runs devops"
-            message="$message repos onboard $GITHUB_REPOSITORY --confirm --only 5,6, which writes"
-            message="$message $credentials from the stored values and prints 0 characters of the key."
-            message="$message If the command fails, it runs it 1 more time, then stops. A second agent"
-            message="$message in a separate session checks in one comment that --plan --only 5,6 shows"
-            message="$message no difference. Then a person starts the release by running this job again,"
-            message="$message because a release stays with a person. A key that is not stored stays with"
-            message="$message a person, because GitHub makes a new App key only after the login of a person."
+            message="The environment release of $GITHUB_REPOSITORY has $missing. $steps If a command"
+            message="$message fails, the agent runs it 1 more time, then stops. A second agent in a"
+            message="$message separate session checks in one comment that a new plan of the command"
+            message="$message shows no difference. Then a person starts the release by running this"
+            message="$message job again, because a release stays with a person."
             echo "::error title=Release credentials missing::$message"
             printf '> [!CAUTION]\n> %s\n' "$message" >>"$GITHUB_STEP_SUMMARY"
             exit 1
           fi
-          echo "The environment release holds $credentials."
+          echo "The environment release holds the variable and the secret of the release App."
 
       - name: Mint the token of the release App
         id: app

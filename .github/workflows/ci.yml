@@ -83,6 +83,7 @@ jobs:
           - tests/test-renovate-presets.sh
           - tests/test-repository-template.sh
           - tests/test-release-hold.sh
+          - tests/test-release-credentials.sh
           - tests/test-publish-advisories.sh
           - tests/fixtures/advisories/**
         image:
@@ -493,6 +494,12 @@ jobs:
       - name: Test the auto-merge step of the release workflow
         timeout-minutes: 2
         run: tests/test-release-hold.sh
+
+      # The test runs the script of the step Check the credentials of the release App, so the message
+      # names the command that writes the missing credential (tests/test-release-credentials.sh).
+      - name: Test the credentials message of the release workflow
+        timeout-minutes: 2
+        run: tests/test-release-credentials.sh
 
       # The test runs scripts/publish-advisories.sh on saved lists of draft advisories, with a stub gh on
       # PATH for the requests (tests/test-publish-advisories.sh).
