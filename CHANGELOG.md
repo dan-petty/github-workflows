@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.27.1](https://github.com/dan-petty/github-workflows/compare/v0.27.0...v0.27.1) (2026-12-25)
+
+
+### Bug Fixes
+
+* **release:** name the present writer of each release credential ([#341](https://github.com/dan-petty/github-workflows/issues/341)) ([f345fc9](https://github.com/dan-petty/github-workflows/commit/f345fc9ac2897b80a9e41f531544920fca7989b7)), refs [#340](https://github.com/dan-petty/github-workflows/issues/340)
+
 ## [0.27.0](https://github.com/dan-petty/github-workflows/compare/v0.26.2...v0.27.0) (2026-12-25)
 
 
