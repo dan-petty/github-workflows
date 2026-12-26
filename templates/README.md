@@ -4,7 +4,10 @@ This folder holds the [Copier](https://copier.readthedocs.io/) template of a new
 dan-petty. `copier.yml` in the repository root holds the questions, and Copier renders only the
 files of `templates/repository/` (`_subdirectory`). The consumer is the command
 `devops repos onboard` of devops-cli (devops-cli#6773). It renders the template into each new
-repository, opens the template pull request, and applies the settings baseline to the repository.
+repository and opens the template pull request. The template holds no setting of the repository on
+GitHub, such as a merge method or a required check. An OpenTofu root of dan-petty/homelab holds them,
+with the module `github-repository` of dan-petty/infra, and the command sets the few that the
+provider of the module cannot hold.
 
 ## Render a repository
 
@@ -30,8 +33,6 @@ copier copy --vcs-ref vX.Y.Z --data scopes=api,worker https://github.com/dan-pet
 | `code_owner` | `@dan-petty` | The code owner of each file in `.github/CODEOWNERS`. The render fails for a value that is not a GitHub user or team, such as `@dan-petty`, with a message that names the answer `code_owner`, also when `.copier-answers.yml` holds the value. |
 | `scope_descriptions` | `{}` | The description of a `scope/<scope>` label, by scope, as a YAML mapping, such as `{api: "The HTTP API in api/"}`. A scope with no description gets "The area `<scope>` of this repository", and `ci`, `deps` and `docs` get the description of the template. The render fails for a scope that is not `ci`, `deps`, `docs` or a scope of `scopes`, and for a description that is not a text of 1 to 100 characters with no `"` or `\`, with a message that names the answer `scope_descriptions`, also when `.copier-answers.yml` holds the value. |
 | `extra_labels` | `{}` | The labels of the repository that are not scopes, such as a label that a workflow of the repository applies, by name, each with its color and description, as a YAML mapping, such as `{needs-review: {color: "D93F0B", description: "A change that waits for a review"}}`. The template writes them into `.github/labels.yml` after its own labels, in the order of the answer. The render fails for a name of a label of the template in any case (`scope/*` comes from `scopes`, `autorelease:*` from release-please), one name twice with another letter case (GitHub ignores the letter case), a name that is not a text of 1 to 50 characters with no `"` or `\`, a label with a key other than `color` and `description`, a color that is not a text of six hexadecimal digits (write `"123456"` in quotes: with no quotes YAML reads a number), and a description that is not a text of 1 to 100 characters with no `"` or `\`, with a message that names the answer `extra_labels`, also when `.copier-answers.yml` holds the value. |
-| `required_checks` | empty | The checks of the workflows of the repository that each pull request into `main` must pass, separated by commas, such as `K8s,Lint`. The ruleset `main` of `github/repository.yaml` requires each of them and the title check `PR title / Semantic PR title` of `.github/workflows/pr-title.yml`, from GitHub Actions (integration `15368`). The render fails for a name with a character other than a letter, a digit, a space or `._/()-`, with a message that names the answer `required_checks`, also when `.copier-answers.yml` holds the value. |
-| `code_coverage` | `false` | Gate pull requests with a `code_coverage` rule in the ruleset `main` of `github/repository.yaml`, with `minimum_coverage: 80`. The default is `false`. Answer `true` for a repository that reports coverage. |
 | `gitleaks_config` | empty | Optional gitleaks config file of the repository, relative to the repository root, such as `.gitleaks.toml`. With a value, `.github/workflows/private-data.yml` passes `gitleaks-config` to the reusable workflow. With empty, `.copier-answers.yml` holds no key of the answer. The render fails for an absolute path, a `..` segment or whitespace, with a message that names the answer `gitleaks_config`, also when `.copier-answers.yml` holds the value. |
 | `pre_commit_workflow` | `true` | Render `.github/workflows/pre-commit.yml`. The default is `true`, and `.copier-answers.yml` holds no key of the answer at the default. Answer `false` for a repository whose own CI job already runs pre-commit in its language environment. |
 | `private_data_workflow` | `true` | Render `.github/workflows/private-data.yml`. The default is `true`, and `.copier-answers.yml` holds no key of the answer at the default. Answer `false` for a private repository that intentionally holds private addresses, local hostnames or device paths. |
@@ -57,7 +58,6 @@ copier copy --vcs-ref vX.Y.Z --data scopes=api,worker https://github.com/dan-pet
 | `version.txt` | With the release type `simple`: the version that release-please writes. |
 | `.gitignore` | The folders that the tools of a repository write: `.data/` for the files of agents and `.venv/` for the Python environment, each on a line of its own, so `git status --short` lists no path under `.data/`. The repository owns it after the first copy ("Owners"): it adds its own entries, and `copier update` keeps them. |
 | `.pre-commit-config.yaml` | The hooks of `pre-commit-hooks`: no commit on `main`, the syntax of the YAML, JSON and TOML files, no private key, no large file, no conflict marker, no file name that differs only in letter case, no broken symlink, a shebang in each executable script and an executable bit on each script with a shebang, and LF line endings with no trailing whitespace. It adds the hook `private-data-guard` of this repository, at the commit that Copier renders (`rev: <sha> # frozen: <template_ref>`), as the secret scan with the shared rules, and the hooks `commitizen` (`commit-msg`) and `commitizen-branch` (`pre-push`), which refuse a message that is not a Conventional Commit of at most 72 characters in the first line. `minimum_pre_commit_version` is `4.4.0`, which `private-data-guard` needs, and `default_install_hook_types` lists `pre-commit`, `commit-msg` and `pre-push`, so one `pre-commit install` writes each hook. The template renders no commitizen configuration: `cz` reads the configuration file of the repository, such as `[tool.commitizen]` in `pyproject.toml`, or uses its defaults. The repository owns the file after the first copy ("Owners"), so `copier update` keeps its own hooks. Renovate updates `rev` in the file. |
-| `github/repository.yaml` | The settings baseline ("Settings baseline"). |
 | `openspec/config.yaml` | The OpenSpec config, with the schema `spec-driven`. The file tells devops-cli that the repository plans each roadmap item as an OpenSpec change. Its rules are those of the jobs of devops-cli, and its context holds no fact of the repository. An agent writes the first line, which tells what the repository makes, from README.md in at most 300 characters. A second agent in a separate session compares the line with README.md in one comment; after 1 failed retry the first agent stops and comments the evidence. |
 | `openspec/specs/.gitkeep`, `openspec/changes/archive/.gitkeep` | Empty files that keep the folders of the specs and of the archived changes, as `openspec init` writes them. Git keeps no empty folder, and the OpenSpec row of `devops repos onboard` reads `openspec/specs/` on the default branch. |
 | `.devops/project.toml` | The project profile of devops-cli, with no key: a new repository has no fact that the detection of devops-cli does not find. devops-cli owns its keys. |
@@ -156,8 +156,8 @@ Each file has one owner (#225), so `copier update` has no second change to merge
   update` and `copier recopy` write it again from the answers of `.copier-answers.yml`. Change such
   a file in the template, or change an answer with `copier update --data <question>=<answer>`:
   a scope in `scopes`, its label description in `scope_descriptions`, a label that is not a scope
-  in `extra_labels`, a required check in `required_checks`. Renovate leaves the pins of the
-  callers `.github/workflows/labels.yml`, `.github/workflows/pages.yml`, `.github/workflows/pre-commit.yml`,
+  in `extra_labels`. Renovate leaves the pins of the callers `.github/workflows/labels.yml`,
+  `.github/workflows/pages.yml`, `.github/workflows/pre-commit.yml`,
   `.github/workflows/pr-title.yml`, `.github/workflows/private-data.yml` and
   `.github/workflows/release.yml` to the copier update
   (a package rule of [renovate/base.json](../renovate/base.json)).
@@ -175,11 +175,11 @@ its content:
 copier recopy --skip-answered --defaults --overwrite --vcs-ref vX.Y.Z --data-file answers.yml .
 ```
 
-`answers.yml` holds `scopes`, `scope_descriptions`, `extra_labels` and `required_checks` with the
-values of the labels and the required checks of the repository. When a repository has a publish
-workflow and its `.copier-answers.yml` holds no `release_publish_permissions`, `answers.yml` gives
-it too, else the recopy renders no call of the workflow ("Publish workflow"). For example, a
-repository with the label `needs-review` of its own workflow keeps it with:
+`answers.yml` holds `scopes`, `scope_descriptions` and `extra_labels` with the values of the labels
+of the repository. When a repository has a publish workflow and its `.copier-answers.yml` holds no
+`release_publish_permissions`, `answers.yml` gives it too, else the recopy renders no call of the
+workflow ("Publish workflow"). For example, a repository with the label `needs-review` of its own
+workflow keeps it with:
 
 ```yaml
 extra_labels:
@@ -193,30 +193,11 @@ conflict. It keeps each file of `_skip_if_exists`. Then Renovate gives each new 
 `copier update`.
 
 This repository is the template source, not a render of it: it has no `.copier-answers.yml`. An
-agent keeps its own copies of the template files by pull request, not Copier: `openspec/config.yaml`,
-`.github/labels.yml` and `github/repository.yaml`. The pull request that changes a rule of a template
-file changes the same rule in its copy. A second agent in a separate session compares the 2 files in
-one comment; after 1 failed retry the first agent stops and comments the evidence. The callers of
-this repository call the workflows of the same commit (README.md, "Releases").
-
-## Settings baseline
-
-`github/repository.yaml` holds the settings of the repository on GitHub. `devops repos onboard`
-applies it, and `devops repos onboard --all --plan` shows each difference. Each key is the request
-body of one endpoint of the GitHub REST API, with the field names of that body:
-
-| Key | Endpoint | Baseline |
-| --- | --- | --- |
-| `private_vulnerability_reporting` | `PUT` or `DELETE /repos/{owner}/{repo}/private-vulnerability-reporting` | On. |
-| `immutable_releases` | `PUT` or `DELETE /repos/{owner}/{repo}/immutable-releases` | On: nobody can move or delete the tag of a published release. |
-| `code_scanning_default_setup` | `PATCH /repos/{owner}/{repo}/code-scanning/default-setup` | CodeQL default setup, with the languages that GitHub finds. |
-| `rulesets` | `POST /repos/{owner}/{repo}/rulesets`, or `PUT` on the ruleset of the same name | The ruleset `main` on the default branch: no delete, no force push, a pull request with squash only, the CodeQL and Code Quality results, with `code_coverage=true` the `code_coverage` rule (`minimum_coverage: 80`), and the required checks: each check of `required_checks` and the title check `PR title / Semantic PR title`, from GitHub Actions (integration `15368`). The command also adds each check that reported on the template pull request (devops-cli#6773, decision D3). |
-
-The OpenTofu module of dan-petty/infra owns the other settings of the repository: the merge methods,
-secret scanning, the alerts of a vulnerable dependency, the permissions of the job token and the
-environments. Its provider resources and the variable types of the module hold their field names
-and validate their values, so the file holds no copy of those bodies and has no schema. The file
-holds only the settings that the provider has no resource for, and the rulesets.
+agent keeps its own copies of the template files by pull request, not Copier: `openspec/config.yaml`
+and `.github/labels.yml`. The pull request that changes a rule of a template file changes the same
+rule in its copy. A second agent in a separate session compares the 2 files in one comment; after 1
+failed retry the first agent stops and comments the evidence. The callers of this repository call the
+workflows of the same commit (README.md, "Releases").
 
 ## Releases and updates
 
@@ -266,12 +247,10 @@ checks the rendered files:
   release type. The schema URL of the config is its `$schema` key, and the URL of the manifest is
   that URL with `manifest.json` for `config.json`. A `release-type` of `5` must fail
   the check with a schema error for that key (a schema that the check cannot fetch does not count),
-- the answers in the files: the scope labels, the release type, the keys of the settings baseline, the
-  secret that the release caller passes by name, the code owner, the description of each scope
-  label, each label of `extra_labels` with its color and description after the labels of the
-  template (also in `.copier-answers.yml`), and the required checks: each check of
-  `required_checks` and the title check, which is the name of the job of the caller and the name
-  of the job of `pr-title.yml` of this repository,
+- the answers in the files: the scope labels, the release type, the secret that the release caller
+  passes by name, the code owner, the description of each scope label, each label of `extra_labels`
+  with its color and description after the labels of the template (also in `.copier-answers.yml`), and
+  the exact questions that `.copier-answers.yml` records for the default answers,
 - the publish call: with no answer `release_publish_permissions`, the release caller has no job
   `publish` and `.copier-answers.yml` no key of the answer. With the answer, the whole job, with its
   condition, permissions and inputs and with no secret, and the answer in `.copier-answers.yml`.
@@ -285,7 +264,9 @@ checks the rendered files:
 - that `copier update --vcs-ref=:current:` with a new scope writes the scope label and keeps the
   pin of each caller,
 - the title check: the step of `pr-title.yml` accepts `feat(api)!: add the endpoint` and refuses a
-  title with no type and a title of 73 characters, and the title caller passes no scopes,
+  title with no type and a title of 73 characters, and the title caller passes no scopes. The name
+  of its job and the name of the job of `pr-title.yml` give the check `PR title / Semantic PR title`,
+  which the ruleset `main` of a repository requires,
 - a render of a lightweight tag of a git repository that holds the template: each caller pins
   `git rev-parse <tag>^{commit}`. Then the repository writes its own content into each file of
   `_skip_if_exists`, and the next tag changes each file of the template. `copier update
@@ -298,16 +279,15 @@ checks the rendered files:
   (`on: workflow_call`), with each secret that the release caller passes. A release tag then holds
   each workflow that the repositories rendered at that tag call,
 - that `copier copy` fails at the render for a scope that is not a lowercase name, the scope `main`,
-  a code owner that is not a GitHub user or team, a check name that is not plain YAML text, a
-  description of an unknown scope, a description that is not a text of 1 to 100 characters with no
-  `"` or `\`, and each extra label of the rules of `extra_labels` ("Render a repository"), with the
-  message of the template, which names the answer,
+  a code owner that is not a GitHub user or team, a description of an unknown scope, a description
+  that is not a text of 1 to 100 characters with no `"` or `\`, and each extra label of the rules of
+  `extra_labels` ("Render a repository"), with the message of the template, which names the answer,
 - that `copier recopy --skip-answered --defaults --overwrite` stops for a stored answer of each of
-  `scopes`, `code_owner`, `scope_descriptions`, `extra_labels` and `required_checks` that the render
-  refuses, with the message of the template, which names the answer, and keeps the content of the
-  render, and that the accepted answers still render,
-- that `copier update --skip-answered --defaults` stops for a stored answer `required_checks` that
-  the release refuses, with the message of the template, which names the answer, and keeps the
+  `scopes`, `code_owner`, `scope_descriptions` and `extra_labels` that the render refuses, with the
+  message of the template, which names the answer, and keeps the content of the render, and that the
+  accepted answers still render,
+- that `copier update --skip-answered --defaults` stops for a stored answer `scopes` that the
+  release refuses, with the message of the template, which names the answer, and keeps the
   content of the render,
 - that the render fails with the message of the release caller for publish permissions that are not
   a mapping, a name that is not a permission name, and an access other than `read`, `write` or

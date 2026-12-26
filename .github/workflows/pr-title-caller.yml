@@ -5,7 +5,7 @@ name: PR Title
 # at a release tag. Thus each pull request also tests the workflow, and this repository pins no
 # release of itself. The workflow runs `cz check`, which accepts any scope, so the call passes no
 # list of scopes. The check has the name PR title / Semantic PR title, which the ruleset main
-# requires (github/repository.yaml).
+# requires (README.md, "Checks").
 on:
   pull_request:
     types: [opened, edited, synchronize, reopened]

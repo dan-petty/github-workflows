@@ -78,13 +78,12 @@ release_publish_permissions:
   default: {}
   when: "{{ release_flow }}"
 
-# The five answers below hold no validator, for the same rule: Copier 9.19.1 discards a stored
+# The four answers below hold no validator, for the same rule: Copier 9.19.1 discards a stored
 # answer that a validator refuses and takes the default, so `copier update` or `copier recopy` then
-# removes a scope label, a scope description, an extra label, the code owner or a required check with
-# no error. The template file that uses the answer checks it, and the render fails:
-# templates/repository/.github/labels.yml.jinja for scopes, scope_descriptions and extra_labels,
-# templates/repository/.github/CODEOWNERS.jinja for code_owner, and
-# templates/repository/github/repository.yaml.jinja for required_checks.
+# removes a scope label, a scope description, an extra label or the code owner with no error. The
+# template file that uses the answer checks it, and the render fails:
+# templates/repository/.github/labels.yml.jinja for scopes, scope_descriptions and extra_labels, and
+# templates/repository/.github/CODEOWNERS.jinja for code_owner.
 scopes:
   type: str
   help: >-
@@ -116,21 +115,6 @@ extra_labels:
     autorelease: labels from release-please. GitHub allows 50 characters in a name and 100 in a
     description.
   default: {}
-
-required_checks:
-  type: str
-  help: >-
-    The checks of the workflows of the repository that each pull request into main must pass, with
-    the title check of the template, separated by commas, such as K8s,Lint. The ruleset main of
-    github/repository.yaml requires each of them from GitHub Actions.
-  default: ""
-
-code_coverage:
-  type: bool
-  help: >-
-    Gate pull requests with a code_coverage rule in the ruleset main of github/repository.yaml. The
-    default is false. Answer true for a repository that reports coverage.
-  default: false
 
 # The answers file leaves out the defaults below (templates/repository/{{_copier_conf.answers_file}}.jinja).
 # gitleaks_config and pages_site_path hold no validator for the Copier 9.19.1 rule above:

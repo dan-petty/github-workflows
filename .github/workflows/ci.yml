@@ -513,7 +513,7 @@ jobs:
         timeout-minutes: 2
         run: tests/test-renovate-presets.sh
 
-  # The one check of this workflow that the ruleset of github/repository.yaml requires. It always
+  # The one check of this workflow that the ruleset main requires (README.md, "Checks"). It always
   # reports, and it fails when a needed job failed or was cancelled. Add each new check job to
   # needs, and to allowed-skips when the job has a condition. The jobs private-data and workflows
   # have no condition, so they must succeed.

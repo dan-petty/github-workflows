@@ -16,13 +16,11 @@
 #     each release type, with the schema URL of the $schema key of the config render, and that a
 #     release-type of 5 fails that check,
 #   - the answers in the files: the scope labels and their descriptions, the extra labels of
-#     extra_labels after the labels of the template, the release type, the keys of the settings
-#     baseline github/repository.yaml (no key that the OpenTofu provider owns, no schema file),
-#     the secret that the release caller passes by name, the code owner, and the required checks:
-#     the title check of the template and each check of the answer required_checks,
+#     extra_labels after the labels of the template, the release type, the secret that the release
+#     caller passes by name, the code owner, and the questions that .copier-answers.yml records,
 #   - the title check: the command of the reusable workflow pr-title.yml (`cz check`) accepts a scoped
 #     breaking change and refuses a title with no type and a title of 73 characters, and the title
-#     caller passes no scopes,
+#     caller passes no scopes and has the check name that the ruleset main of a repository requires,
 #   - the hooks of the rendered .pre-commit-config.yaml (#70): they run on the render, one
 #     `pre-commit install` writes the hook of each type, and a commit message and a push that
 #     commitizen refuses fail,
@@ -43,8 +41,8 @@
 #   - that a render of a template folder with no git fails with a message, and writes no `@None`,
 #   - that this repository holds each workflow that a caller calls as a reusable workflow, with
 #     each secret that the release caller passes,
-#   - that Copier refuses a scope that is not a lowercase name, a check name that is not plain, a
-#     scope description of an unknown scope, or that is not a plain text of 1 to 100 characters,
+#   - that Copier refuses a scope that is not a lowercase name, a scope description of an unknown
+#     scope, or that is not a plain text of 1 to 100 characters,
 #     and an extra label that is a label of the template or that GitHub or the YAML file cannot hold,
 #   - that the render fails for publish permissions that are not a mapping of a permission to read,
 #     write or none, also for a stored answer of `copier recopy`,
@@ -161,12 +159,6 @@ header() {
   sed -n '/^[^#]/q; s/^# \{0,1\}//; p' "$root/templates/repository/$1" | tr '\n' ' '
 }
 
-# required NAME: the required checks of the ruleset main of $work/NAME, separated by commas.
-required() {
-  yq -r '[.rulesets[0].rules[] | select(.type == "required_status_checks")
-    | .parameters.required_status_checks[].context] | join(",")' "$work/$1/github/repository.yaml"
-}
-
 # jobs_of NAME WORKFLOW: the id of each job of the workflow WORKFLOW of $work/NAME, on one line.
 jobs_of() {
   yq -r '[.jobs | keys | .[]] | join(" ")' "$work/$1/.github/workflows/$2"
@@ -188,7 +180,6 @@ common='.copier-answers.yml
 .github/workflows/private-data.yml
 .gitignore
 .pre-commit-config.yaml
-github/repository.yaml
 openspec/changes/archive/.gitkeep
 openspec/config.yaml
 openspec/specs/.gitkeep'
@@ -203,6 +194,11 @@ render defaults
 validate defaults
 expect "defaults: files" "$(printf '%s\n' "$common" | LC_ALL=C sort)" "$(files "$work/defaults")"
 expect "defaults: labels" "scope/ci scope/deps scope/docs" "$(labels defaults)"
+# An OpenTofu root and `devops repos onboard` hold the settings of the repository on GitHub, so the
+# template renders no file of them (the list above) and asks no question for them (#11).
+expect "defaults: the keys of .copier-answers.yml" \
+  "_commit _src_path code_owner extra_labels release_flow scope_descriptions scopes" \
+  "$(yq -r 'keys | sort | join(" ")' "$work/defaults/.copier-answers.yml")"
 # The .gitignore lists the folders that the tools of the repository write: .data/ for the agent
 # files of devops roadmap intake, and .venv/ (#54). Each entry stands on a line of its own.
 expect "defaults: .gitignore" ".data/ .venv/" \
@@ -225,30 +221,6 @@ for text in "answer \`scopes\`" 'scope/*' 'no labels file'; do
 done
 expect "labels template header: no sentence that the check accepts the scope of a label of the file" "" \
   "$(header .github/labels.yml.jinja | grep -o -F 'PR title check accepts the scope of' || true)"
-expect "defaults: no environment" "0" \
-  "$(yq -r '.environments // [] | length' "$work/defaults/github/repository.yaml")"
-
-# The settings baseline holds only the settings that the OpenTofu provider has no resource for, and
-# the rulesets. The provider owns the keys repository, vulnerability_alerts,
-# actions_workflow_permissions and environments (#213).
-expect "defaults: the keys of the settings baseline" \
-  "code_scanning_default_setup,immutable_releases,private_vulnerability_reporting,rulesets" \
-  "$(yq -r 'keys | sort | join(",")' "$work/defaults/github/repository.yaml")"
-expect "defaults: one ruleset main with one code_quality rule" "main errors" \
-  "$(yq -r '.rulesets | select(length == 1) | .[0] | select(.name == "main") | [.rules[]
-    | select(.type == "code_quality") | .parameters.severity] | select(length == 1) | join(" ")
-    | "main " + .' "$work/defaults/github/repository.yaml")"
-expect "the hand-written schema of the settings baseline is removed" "absent" \
-  "$([[ -e "$root/templates/github-repository.schema.json" ]] && echo present || echo absent)"
-expect "repository.yaml template header: no schema" "0" \
-  "$(header github/repository.yaml.jinja | grep -c -F -- 'github-repository.schema.json' || true)"
-expect "github/repository.yaml: no schema" "0" \
-  "$(grep -c -F -- 'github-repository.schema.json' "$root/github/repository.yaml" || true)"
-expect "templates/README.md: no schema" "0" \
-  "$(grep -c -F -- 'github-repository.schema.json' "$root/templates/README.md" || true)"
-expect "github/repository.yaml: the keys of the settings baseline" \
-  "code_scanning_default_setup,immutable_releases,private_vulnerability_reporting,rulesets" \
-  "$(yq -r 'keys | sort | join(",")' "$root/github/repository.yaml")"
 expect "defaults: the reusable PR title workflow" \
   "dan-petty/github-workflows/.github/workflows/pr-title.yml" "$(uses defaults pr-title.yml | sed 's/@.*//')"
 # The caller of the labels workflow (#165): it syncs the labels of the file on a push to main that
@@ -273,24 +245,12 @@ expect "labels template header: the workflow Labels creates and updates each lab
 expect "defaults: code owner" "* @dan-petty" "$(grep -v '^#' "$work/defaults/.github/CODEOWNERS")"
 expect "defaults: template_ref is not in .copier-answers.yml" "null" \
   "$(yq -r '.template_ref' "$work/defaults/.copier-answers.yml")"
-expect "defaults: code_coverage is false in .copier-answers.yml" "false" \
-  "$(yq -r '.code_coverage' "$work/defaults/.copier-answers.yml")"
-expect "defaults: no code_coverage rule" "0" \
-  "$(yq -r '[.rulesets[0].rules[] | select(.type == "code_coverage")] | length' "$work/defaults/github/repository.yaml")"
 
-# The ruleset main requires the check of the title caller, which GitHub names "<job of the caller> /
-# <job of the reusable workflow>", and each check of the answer required_checks, once. Integration
-# 15368 is GitHub Actions: only a job of a workflow can report a required check.
-title_check="$(yq -r '.jobs[].name' "$work/defaults/.github/workflows/pr-title.yml") / $(
-  yq -r '.jobs[].name' "$root/.github/workflows/pr-title.yml")"
-expect "defaults: the required checks" "$title_check" "$(required defaults)"
-render checks "required_checks=K8s, Lint / yamllint,K8s"
-validate checks
-expect "checks: the required checks" "K8s,Lint / yamllint,$title_check" "$(required checks)"
-expect "checks: each required check comes from GitHub Actions" "15368" \
-  "$(yq -r '[.rulesets[0].rules[] | select(.type == "required_status_checks")
-    | .parameters.required_status_checks[].integration_id] | unique | join(",")' \
-    "$work/checks/github/repository.yaml")"
+# The ruleset main of each repository requires the check of the title caller, which GitHub names
+# "<job of the caller> / <job of the reusable workflow>".
+expect "defaults: the name of the title check" "PR title / Semantic PR title" \
+  "$(yq -r '.jobs[].name' "$work/defaults/.github/workflows/pr-title.yml") / $(
+    yq -r '.jobs[].name' "$root/.github/workflows/pr-title.yml")"
 
 # gitq ARGS...: git with a test identity, no signing and no hooks, for the repositories of the test.
 gitq() {
@@ -475,14 +435,6 @@ expect "pre-commit.yml: the job runs in the devtools image" "1" \
 expect "pre-commit.yml: the job asks for contents: read only" '{"contents":"read"}' \
   "$(yq -o=json -I=0 '.jobs[].permissions' "$root/.github/workflows/pre-commit.yml")"
 
-# With code_coverage=true, the rendered ruleset holds the code_coverage rule with minimum_coverage: 80.
-render coverage code_coverage=true
-validate coverage
-expect "coverage: code_coverage is true in .copier-answers.yml" "true" \
-  "$(yq -r '.code_coverage' "$work/coverage/.copier-answers.yml")"
-expect "coverage: minimum_coverage is 80" "80" \
-  "$(yq -r '.rulesets[0].rules[] | select(.type == "code_coverage") | .parameters.minimum_coverage' "$work/coverage/github/repository.yaml")"
-
 # A long release tag keeps each caller lint-clean: yamllint --strict (validate) refuses a `uses:`
 # line over 120 characters that has no disable comment (#299).
 render longtag template_ref=v100.100.100 release_flow=true pages_workflow=true
@@ -591,10 +543,6 @@ for name in update recopy; do
     "$(git -C "$dir" status --porcelain --untracked-files=all -- $kept)"
   expect "$name: each file of the template is the render of v1.1.0" "" "$(owned "$dir")"
   expect "$name: _commit" "v1.1.0" "$(yq -r '._commit' "$dir/.copier-answers.yml")"
-  expect "$name: the settings baseline holds no key of the provider" "0" \
-    "$(yq -r '[keys[] | select(. == "repository" or . == "vulnerability_alerts"
-      or . == "actions_workflow_permissions" or . == "environments")] | length' \
-      "$dir/github/repository.yaml")"
   expect "$name: each caller pins the commit of the next tag" \
     "uses: dan-petty/github-workflows/.github/workflows/advisories.yml@$next # v1.1.0
 uses: dan-petty/github-workflows/.github/workflows/labels.yml@$next # v1.1.0
@@ -656,7 +604,7 @@ fi
 # message that names the answer.
 accepted="$work/accepted"
 check "accepted answers still render: copier copy" copier copy --quiet --defaults --vcs-ref v1.1.0 \
-  --data required_checks=K8s,Lint --data scopes=api \
+  --data scopes=api \
   --data 'extra_labels={certified-by-sentinel: {color: 0E8A16, description: "The sentinel workflow found no violation"}}' \
   "$src" "$accepted"
 gitq -C "$accepted" init --quiet
@@ -686,12 +634,10 @@ refused_stored() {
 # Each refused stored answer: the render of the accepted answers, one refused value of the answer,
 # and a commit, as a person or an older template writes it. The value of each case is the default of
 # the question, or a value that the template cannot render.
-for answer in required_checks code_owner scopes scope_descriptions extra_labels; do
+for answer in code_owner scopes scope_descriptions extra_labels; do
   dir="$work/stored-$answer"
   cp -R "$accepted" "$dir"
   case "$answer" in
-    required_checks)
-      sed -i 's|^required_checks: .*|required_checks: "K8s,Lint,Build: x"|' "$dir/.copier-answers.yml" ;;
     code_owner)
       sed -i 's|^code_owner: .*|code_owner: dan-petty|' "$dir/.copier-answers.yml" ;;
     scopes)
@@ -705,8 +651,6 @@ for answer in required_checks code_owner scopes scope_descriptions extra_labels;
   gitq -C "$dir" commit --quiet -m "a stored answer that the template refuses"
   refused_stored "$answer" "$dir"
 done
-expect "refused stored required_checks: the ruleset keeps the checks" "K8s,Lint,$title_check" \
-  "$(required stored-required_checks)"
 expect "refused stored code_owner: the code owner file keeps its content" "* @dan-petty" \
   "$(grep -v '^#' "$work/stored-code_owner/.github/CODEOWNERS")"
 for answer in scopes scope_descriptions extra_labels; do
@@ -719,14 +663,10 @@ done
 cp -R "$accepted" "$work/accepted-recopied"
 check "accepted answers still render: copier recopy" copier recopy --quiet --skip-answered \
   --defaults --overwrite --vcs-ref v1.1.0 "$work/accepted-recopied"
-expect "accepted answers still render: the checks of the ruleset" "K8s,Lint,$title_check" \
-  "$(required accepted-recopied)"
 expect "accepted answers still render: the code owner" "* @dan-petty" \
   "$(grep -v '^#' "$work/accepted-recopied/.github/CODEOWNERS")"
 expect "accepted answers still render: the labels" \
   "scope/ci scope/deps scope/docs scope/api certified-by-sentinel" "$(labels accepted-recopied)"
-expect "accepted answers still render: required_checks in .copier-answers.yml" "K8s,Lint" \
-  "$(yq -r '.required_checks' "$work/accepted-recopied/.copier-answers.yml")"
 expect "accepted answers still render: scopes in .copier-answers.yml" "api" \
   "$(yq -r '.scopes' "$work/accepted-recopied/.copier-answers.yml")"
 expect "accepted answers still render: extra_labels in .copier-answers.yml" "certified-by-sentinel" \
@@ -734,30 +674,29 @@ expect "accepted answers still render: extra_labels in .copier-answers.yml" "cer
 
 # A release that refuses the stored answer stops `copier update`, as the copier manager of Renovate
 # runs it.
-check "refused stored required_checks at update: copier copy at the first tag" \
-  copier copy --quiet --defaults --vcs-ref v1.0.0 --data required_checks=K8s,Lint \
+check "refused stored scopes at update: copier copy at the first tag" \
+  copier copy --quiet --defaults --vcs-ref v1.0.0 --data scopes=api \
   "$src" "$work/stored-update"
 gitq -C "$work/stored-update" init --quiet
 gitq -C "$work/stored-update" add --all
 gitq -C "$work/stored-update" commit --quiet -m "the render of v1.0.0"
-sed -i 's|^required_checks: .*|required_checks: "K8s,Lint,Build: x"|' \
-  "$work/stored-update/.copier-answers.yml"
+sed -i 's|^scopes: .*|scopes: "Bad Scope"|' "$work/stored-update/.copier-answers.yml"
 gitq -C "$work/stored-update" add --all
 gitq -C "$work/stored-update" commit --quiet -m "a stored answer that the template refuses"
 cases=$((cases + 1))
 if copier update --quiet --skip-answered --defaults --vcs-ref v1.1.0 "$work/stored-update" \
   >"$work/stored-update.log" 2>&1; then
-  echo "FAIL refused stored required_checks at update: copier update exits 0"
+  echo "FAIL refused stored scopes at update: copier update exits 0"
   failures=$((failures + 1))
-elif ! grep -q 'The answer required_checks ' "$work/stored-update.log"; then
-  echo "FAIL refused stored required_checks at update: the message of the template is missing"
+elif ! grep -q 'The answer scopes ' "$work/stored-update.log"; then
+  echo "FAIL refused stored scopes at update: the message of the template is missing"
   tail -n 3 "$work/stored-update.log" | sed 's/^/     /'
   failures=$((failures + 1))
 else
-  echo "ok   refused stored required_checks at update"
+  echo "ok   refused stored scopes at update"
 fi
-expect "refused stored required_checks at update: the ruleset keeps the checks" \
-  "K8s,Lint,$title_check" "$(required stored-update)"
+expect "refused stored scopes at update: the labels keep the accepted answers" \
+  "scope/ci scope/deps scope/docs scope/api" "$(labels stored-update)"
 
 # A template folder that is not a git repository gives Copier no commit (_copier_conf.vcs_ref_hash
 # is None). The render fails with a message, and writes no caller with `@None`.
@@ -852,8 +791,6 @@ check "simple: check-jsonschema refuses a release-type of 5" \
 # The release caller calls the reusable release workflow of this repository, gives the job token no
 # permission, and passes the secret of the release App by name, never with `secrets: inherit`. The
 # job of the reusable workflow gets the value of the secret of the environment release.
-expect "simple: no environment in the settings baseline" "0" \
-  "$(yq -r '.environments // [] | length' "$work/simple/github/repository.yaml")"
 expect "simple: the release workflow names no commitizen" "0" \
   "$(grep -c -E 'commitizen|cz ' "$work/simple/.github/workflows/release.yml" || true)"
 expect "simple: the reusable release workflow" \
@@ -984,12 +921,12 @@ check "release workflow requests review on the release pull request" \
   yq -e '.jobs.release-please.steps[] | select(.name == "Request review on the release pull request")' \
   "$root/.github/workflows/release.yml"
 
-# The case `refused value at copy`: one refused value of each of the five answers stops `copier copy`
+# The case `refused value at copy`: one refused value of each of the four answers stops `copier copy`
 # with the message of the template, which names the answer. The template refuses a scope that is not a
-# lowercase name, the scope main of the release pull request, the code owner of a GitHub user or team,
-# a check name that is not a plain YAML text, a description of a scope that the repository does not
-# have, and a description that is not a text of 1 to 100 characters with no quote or backslash.
-for data in "scopes=Bad Scope" "scopes=api,main" "code_owner=dan-petty" "required_checks=K8s: lint" \
+# lowercase name, the scope main of the release pull request, a code owner that is not a GitHub user
+# or team, a description of a scope that the repository does not have, and a description that is not a
+# text of 1 to 100 characters with no quote or backslash.
+for data in "scopes=Bad Scope" "scopes=api,main" "code_owner=dan-petty" \
   "scope_descriptions={api: The API}" 'scope_descriptions={docs: "The \"docs\""}' \
   "scope_descriptions={docs: ''}" "scope_descriptions=[docs]"; do
   cases=$((cases + 1))
