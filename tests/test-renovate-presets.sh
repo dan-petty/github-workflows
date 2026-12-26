@@ -152,24 +152,25 @@ else
   failures=$((failures + 1))
 fi
 
-# The repository template of dan-petty/github-workflows renders the callers
-# .github/workflows/labels.yml (dan-petty/github-workflows#165), .github/workflows/pr-title.yml and
-# .github/workflows/pre-commit.yml, .github/workflows/private-data.yml and
-# .github/workflows/release.yml (templates/repository/ of its tag v0.1.0), and the copier update
-# moves their pins with the other files of the template. So a rule of base.json turns off the
-# github-actions manager for the pin of dan-petty/github-workflows in each of these files: each pin
-# has one owner. Two owners make the copier update conflict (#225, #447).
-callers='[".github/workflows/labels.yml", ".github/workflows/pr-title.yml", ".github/workflows/pre-commit.yml", ".github/workflows/private-data.yml", ".github/workflows/release.yml"]'
+# The repository template of dan-petty/github-workflows renders callers of the workflows of this
+# repository, and the copier update moves their pins with the other files of the template. So a rule
+# of base.json turns off the github-actions manager for the pin of dan-petty/github-workflows in each
+# of these files: each pin has one owner. Two owners make the copier update conflict (#225, #344). The
+# rule names no other file, because nobody would then move the pin of that file. The list comes from
+# the template: each workflow file that calls a workflow of this repository.
+callers="$(cd "$root/templates/repository" &&
+  grep -lE '^ *uses: dan-petty/github-workflows/' .github/workflows/* |
+  sed 's/\.jinja$//' | jq -Rnc '[inputs] | sort')"
 cases=$((cases + 1))
 if jq -e --argjson callers "$callers" '
   any(.packageRules[]; .enabled == false
     and ((.matchManagers // []) | index("github-actions") != null)
     and ((.matchPackageNames // []) | index("dan-petty/github-workflows") != null)
-    and ($callers - (.matchFileNames // []) == []))
+    and ($callers | length) > 0 and ((.matchFileNames // []) | sort) == $callers)
 ' "$root/renovate/base.json" >/dev/null 2>&1; then
   echo "ok   renovate/base.json: Renovate leaves each caller of the template to the copier update"
 else
-  echo "FAIL renovate/base.json: Renovate moves a caller of the template: $callers"
+  echo "FAIL renovate/base.json: no rule leaves exactly the callers of the template to the copier update: $callers"
   failures=$((failures + 1))
 fi
 

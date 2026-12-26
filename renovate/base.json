@@ -227,9 +227,9 @@
       "commitMessageTopic": "dan-petty/github-workflows template"
     },
     {
-      "description": "Each file has one owner (#225). The repository template of dan-petty/github-workflows renders the callers .github/workflows/labels.yml (dan-petty/github-workflows#165), .github/workflows/pr-title.yml, .github/workflows/pre-commit.yml, .github/workflows/private-data.yml and .github/workflows/release.yml with the commit of its release tag, and the copier update moves these pins with the other files of the template. So the github-actions manager leaves them alone: when Renovate also moves them, the copier update conflicts. A caller in another file, such as one of k8s-validate.yml, still gets its updates, on one branch across minor and patch releases.",
+      "description": "Each file has one owner (#225). The repository template of dan-petty/github-workflows renders the callers .github/workflows/labels.yml (dan-petty/github-workflows#165), .github/workflows/pages.yml, .github/workflows/pr-title.yml, .github/workflows/pre-commit.yml, .github/workflows/private-data.yml and .github/workflows/release.yml with the commit of its release tag, and the copier update moves these pins with the other files of the template. So the github-actions manager leaves them alone: when Renovate also moves them, the copier update conflicts. A repository with its own file of one of these names turns the manager on again for that file in its .github/renovate.json (renovate/README.md, \"Copier update\"). A caller in another file, such as one of k8s-validate.yml, still gets its updates, on one branch across minor and patch releases.",
       "matchManagers": ["github-actions"],
-      "matchFileNames": [".github/workflows/labels.yml", ".github/workflows/pr-title.yml", ".github/workflows/pre-commit.yml", ".github/workflows/private-data.yml", ".github/workflows/release.yml"],
+      "matchFileNames": [".github/workflows/labels.yml", ".github/workflows/pages.yml", ".github/workflows/pr-title.yml", ".github/workflows/pre-commit.yml", ".github/workflows/private-data.yml", ".github/workflows/release.yml"],
       "matchPackageNames": ["dan-petty/github-workflows"],
       "enabled": false
     },

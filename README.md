@@ -72,11 +72,11 @@ Renovate reads, also for an annotated tag.
 | Copier template | `copier copy --vcs-ref vX.Y.Z https://github.com/dan-petty/github-workflows.git <dir>`, which writes `_commit: vX.Y.Z` into `.copier-answers.yml` ([templates/README.md](templates/README.md)) |
 
 Each pin has one owner. The template renders the callers `.github/workflows/labels.yml`,
-`.github/workflows/pr-title.yml`, `.github/workflows/pre-commit.yml`,
-`.github/workflows/private-data.yml` and `.github/workflows/release.yml` of a repository at the commit of the tag that it renders, so the
-copier update of the template moves these pins, and Renovate leaves them alone (a package rule of
-the `renovate/base.json` preset of this repository). Renovate moves each other pin, such as a
-caller of `k8s-validate.yml`.
+`.github/workflows/pages.yml`, `.github/workflows/pr-title.yml`, `.github/workflows/pre-commit.yml`,
+`.github/workflows/private-data.yml` and `.github/workflows/release.yml` of a repository at the commit
+of the tag that it renders, so the copier update of the template moves these pins, and Renovate leaves
+them alone (a package rule of the `renovate/base.json` preset of this repository). Renovate moves each
+other pin, such as a caller of `k8s-validate.yml`.
 
 ## Releases
 
