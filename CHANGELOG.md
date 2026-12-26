@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.27.2](https://github.com/dan-petty/github-workflows/compare/v0.27.1...v0.27.2) (2026-12-26)
+
+
+### Bug Fixes
+
+* **renovate:** leave the pin of pages.yml to the copier update ([#346](https://github.com/dan-petty/github-workflows/issues/346)) ([670454a](https://github.com/dan-petty/github-workflows/commit/670454a8088f1d4c24d0dc0499f74ce798e6c41c)), refs [#344](https://github.com/dan-petty/github-workflows/issues/344)
+
 ## [0.27.1](https://github.com/dan-petty/github-workflows/compare/v0.27.0...v0.27.1) (2026-12-25)
 
 
