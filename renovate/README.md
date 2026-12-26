@@ -95,7 +95,8 @@ The copier manager reads `.copier-answers.yml` of a repository that the template
 request runs `copier update`. Three rules of `base.json` keep template updates clean (#225, #343):
 
 - The github-actions manager leaves the pin of dan-petty/github-workflows in
-  `.github/workflows/labels.yml`, `.github/workflows/pr-title.yml` and
+  `.github/workflows/labels.yml`, `.github/workflows/pages.yml`, `.github/workflows/pr-title.yml`,
+  `.github/workflows/pre-commit.yml`, `.github/workflows/private-data.yml` and
   `.github/workflows/release.yml`, the callers that the template renders (`enabled: false` with
   `matchFileNames`). The copier update moves them with the other files of the template. A caller in
   another file, such as one of `k8s-validate.yml`, and the pre-commit hook of the same release get
@@ -110,6 +111,20 @@ request runs `copier update`. Three rules of `base.json` keep template updates c
   repository is dirty`) and runs weekly on Monday (`* * * * 1`, UTC), so workflow-only releases of
   `dan-petty/github-workflows` during the week open only one pull request instead
   of two.
+
+A repository can hold its own file with the name of one of these callers, which the template does not
+render: for example, a `pages.yml` with other paths, with no answer `pages_workflow: true`. No copier
+update moves the pin of that file. The repository takes the file of the template with its answer, or
+turns the manager on again for the file in `packageRules` of its `.github/renovate.json`:
+
+```json
+{
+  "matchManagers": ["github-actions"],
+  "matchFileNames": [".github/workflows/pages.yml"],
+  "matchPackageNames": ["dan-petty/github-workflows"],
+  "enabled": true
+}
+```
 
 ## Move to dan-petty/github-workflows
 

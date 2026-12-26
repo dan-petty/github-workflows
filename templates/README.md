@@ -157,7 +157,7 @@ Each file has one owner (#225), so `copier update` has no second change to merge
   a file in the template, or change an answer with `copier update --data <question>=<answer>`:
   a scope in `scopes`, its label description in `scope_descriptions`, a label that is not a scope
   in `extra_labels`, a required check in `required_checks`. Renovate leaves the pins of the
-  callers `.github/workflows/labels.yml`, `.github/workflows/pre-commit.yml`,
+  callers `.github/workflows/labels.yml`, `.github/workflows/pages.yml`, `.github/workflows/pre-commit.yml`,
   `.github/workflows/pr-title.yml`, `.github/workflows/private-data.yml` and
   `.github/workflows/release.yml` to the copier update
   (a package rule of [renovate/base.json](../renovate/base.json)).
