@@ -4,7 +4,7 @@ name: PR Title
 # title of each commit on main as a Conventional Commit, and drops a title that it cannot parse with
 # no warning (README.md, "Releases"). So this workflow checks the title of each pull request into
 # main. It checks the title only, not the subject of a commit: the caller sets
-# squash_merge_commit_title PR_TITLE, as the settings baseline of the repository template does, so
+# squash_merge_commit_title PR_TITLE, as the module github-repository of dan-petty/infra does, so
 # each squash commit gets the title of its pull request.
 #
 # The job runs `cz check` of commitizen in the devtools image, with the title of the pull request.

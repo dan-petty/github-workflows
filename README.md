@@ -54,7 +54,7 @@ inputs and the permissions that it needs.
 | `.gitleaks.toml` | The shared rules of the private-data guard ("Private-data guard"). |
 | `.pre-commit-hooks.yaml` | The pre-commit hook of the private-data guard ("Pre-commit hooks"). |
 | `renovate/` | The shared Renovate presets (`base.json`, `k8s.json`) that other repositories extend ([renovate/README.md](renovate/README.md)). |
-| `copier.yml`, `templates/` | The Copier template of a new repository (`templates/repository/`) and the schema of its settings baseline ([templates/README.md](templates/README.md)). |
+| `copier.yml`, `templates/` | The Copier template of a new repository (`templates/repository/`, [templates/README.md](templates/README.md)). |
 | `tests/` | The test of each script, of the steps and the output of `changes.yml` and of the template. `tests/fixtures/` holds the lists of draft advisories of `tests/test-publish-advisories.sh`, the Kustomize root, the Helm chart and the repository checks that CI gives to `k8s-validate.yml`, the Ansible collection that CI gives to `ansible.yml`, the OpenTofu module that CI gives to `opentofu.yml`, and the two image targets that `image-caller.yml` gives to `image.yml`. |
 | `openspec/` | The specs of the workflows and of the template, and the archived changes. |
 
@@ -815,9 +815,9 @@ the limit, because `cz check` ignores `message_length_limit` of a configuration 
 Conventional Commits and any scope. The workflow takes no list of scopes.
 
 The workflow checks the title only, not the subject of a commit. So a repository that calls it sets
-`squash_merge_commit_title` to `PR_TITLE`, as the settings baseline of the template does
-([templates/README.md](templates/README.md#settings-baseline)). The squash commit then gets the
-title of the pull request, also when the pull request has one commit.
+`squash_merge_commit_title` to `PR_TITLE`, the default of the OpenTofu module `github-repository` of
+dan-petty/infra. The squash commit then gets the title of the pull request, also when the pull
+request has one commit.
 
 The scope of a title is free: the titles of the repository template and of Renovate, such as
 `chore(deps)`, the release pull request of release-please (`chore(main)`) and the plan pull request
@@ -1313,7 +1313,7 @@ each of these values ("Private-data guard").
 `copier.yml` and `templates/repository/` are the Copier template of a new repository.
 `devops repos onboard` of devops-cli renders it into each new repository, and the copier manager of
 Renovate brings each new release with `copier update`. [templates/README.md](templates/README.md)
-tells the questions, the files, the owner of each file and the settings baseline.
+tells the questions, the files and the owner of each file.
 
 ## Tools
 
@@ -1345,9 +1345,9 @@ Private-data guard, Workflows and Changes output run on each event. A manual run
 The check `CI gate` always reports. Its job needs the job Changes and each job that runs or calls a
 check. [re-actors/alls-green](https://github.com/re-actors/alls-green) fails it when one of these
 jobs fails or is cancelled. It accepts a skip only of a job that has a condition, so Changes, Changes output,
-Private-data guard and Workflows must succeed. The ruleset `main` of `github/repository.yaml` requires `CI gate`
-and the title check `PR title / Semantic PR title`. Add each new check job to the `needs` of
-`CI gate`, and to its `allowed-skips` when the job has a condition.
+Private-data guard and Workflows must succeed. The ruleset `main` requires `CI gate` and the title
+check `PR title / Semantic PR title`. The OpenTofu root `tf/github/dan-petty` of dan-petty/homelab
+holds that ruleset. Add each new check job to the `needs` of `CI gate`, and to its `allowed-skips` when the job has a condition.
 
 To run a job locally, run its command from the repository root in the devtools image ("Tools"):
 
