@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.28.0](https://github.com/dan-petty/github-workflows/compare/v0.27.2...v0.28.0) (2026-12-26)
+
+
+### ⚠ BREAKING CHANGES
+
+* the template renders no `github/repository.yaml` and asks no question `required_checks` or `code_coverage`. `devops repos onboard` needs devops-cli 0.430.0 or later for a release with this change. Set the required checks of a repository in its OpenTofu root.
+
+### Code Refactoring
+
+* delete the GitHub settings files and their questions ([#343](https://github.com/dan-petty/github-workflows/issues/343)) ([9ac25d1](https://github.com/dan-petty/github-workflows/commit/9ac25d1ce10cb7ddfc0173a51d6a2956de3aa628)), refs [#11](https://github.com/dan-petty/github-workflows/issues/11)
+
 ## [0.27.2](https://github.com/dan-petty/github-workflows/compare/v0.27.1...v0.27.2) (2026-12-26)
 
 
