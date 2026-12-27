@@ -29,7 +29,10 @@ name: Ansible
 # the image tag of this workflow, so each caller runs the tools at the versions of its tag. The job
 # checks out the repository of the caller only. Each input path is relative to working-directory,
 # and the job runs each command in it. The one install of the job is the step of requirements-file:
-# the collections that the project needs are project dependencies, and the image holds none.
+# the collections that the project needs are project dependencies, and the image holds none. The job
+# keeps the installed collections with actions/cache under the digest of that file, so a run with an
+# unchanged file needs no answer of Ansible Galaxy. The file must name exact versions: a file with a
+# floating version keeps the version of the first install.
 on:
   workflow_call:
     inputs:
@@ -55,8 +58,9 @@ on:
       requirements-file:
         description: >-
           The requirements file of the Ansible collections that the project needs, such as
-          collections/requirements.yml. Before the checks, the job installs them with
-          ansible-galaxy into the default collections path. Empty installs nothing.
+          collections/requirements.yml, each one at an exact version. Before the checks, the job
+          installs them with ansible-galaxy into the default collections path, or restores the
+          install of an earlier run with the same file from the cache. Empty installs nothing.
         type: string
         default: ""
       check-targets:
@@ -114,13 +118,47 @@ jobs:
         with:
           persist-credentials: false
 
-      # The collections go to ~/.ansible/collections, which each later step of the job reads.
-      - name: Install the collections
+      # The collections go to ~/.ansible/collections, which each later step of the job reads. The home
+      # folder of the container and the one of a runner with no container are at different places
+      # relative to the workspace, and a cache keeps relative paths, so the key names the kind of run.
+      - name: Name the cache of the collections
+        id: collections
         if: inputs.requirements-file != ''
+        timeout-minutes: 1
+        env:
+          REQUIREMENTS_FILE: ${{ inputs.requirements-file }}
+          CONTAINER: ${{ inputs.container }}
+        run: |
+          digest="$(sha256sum "$REQUIREMENTS_FILE")"
+          echo "key=ansible-collections-container-$CONTAINER-${digest%% *}" >>"$GITHUB_OUTPUT"
+
+      # A cache service that does not answer fails no step: the job then installs the collections.
+      - name: Restore the collections
+        id: collections-restore
+        if: inputs.requirements-file != ''
+        continue-on-error: true
+        timeout-minutes: 2
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.ansible/collections
+          key: ${{ steps.collections.outputs.key }}
+
+      - name: Install the collections
+        if: inputs.requirements-file != '' && steps.collections-restore.outputs.cache-hit != 'true'
         timeout-minutes: 5
         env:
           REQUIREMENTS_FILE: ${{ inputs.requirements-file }}
         run: ansible-galaxy collection install -r "$REQUIREMENTS_FILE"
+
+      # Before the checks: a check that fails says nothing about the install.
+      - name: Save the collections
+        if: inputs.requirements-file != '' && steps.collections-restore.outputs.cache-hit != 'true'
+        continue-on-error: true
+        timeout-minutes: 2
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.ansible/collections
+          key: ${{ steps.collections.outputs.key }}
 
       - name: Run ansible-lint
         if: inputs.check-targets == ''
