@@ -1254,7 +1254,7 @@ each one only when its input asks for it:
 
 | Step | Command | Input |
 | --- | --- | --- |
-| Install the collections | `ansible-galaxy collection install -r <requirements-file>`, or the cache of an earlier run with the same file | `requirements-file` |
+| Install the collections | `ansible-galaxy collection install --force -r <requirements-file>`, or the cache of an earlier run with the same file | `requirements-file` |
 | Check | `make <check-targets>`, else `ansible-lint` in `lint-directory` | `check-targets`, `lint-directory` |
 | Build the collection | `ansible-galaxy collection build`, and a check that it wrote an archive | `collection-directory` |
 | Test | the script, run from `working-directory` | `test-script` |
@@ -1268,8 +1268,9 @@ step, because it needs `wget` and installs its own ansible-lint, so it cannot ru
 job installs no other package.
 
 The job keeps the installed collections with [actions/cache](https://github.com/actions/cache) under
-the digest of the requirements file. A run with an unchanged file restores them and skips the step
-`Install the collections`, so it also passes while Ansible Galaxy does not answer. Two rules follow:
+the digest of the requirements file and the places of the home folder and of the workspace. A run with
+an unchanged file restores them and skips the step `Install the collections`, so it also passes while
+Ansible Galaxy does not answer. Two rules follow:
 
 - The requirements file names exact versions. A file with a floating version keeps the version of the
   first install, until the file changes or GitHub deletes the cache after 7 days with no read.

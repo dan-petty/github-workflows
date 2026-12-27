@@ -12,6 +12,5 @@ Kind: workflows. Changes: `.github/workflows/ansible.yml`, `tests/fixtures/ansib
 - [x] 1.3 Name the cache and its two rules in the README
   - Verification: `$ git grep -c "actions/cache" -- README.md` prints `README.md:2`
 
-## 2. After the merge
-
-- Pending an agent: run the pull request checks of this change a second time with `devops gh api -X POST repos/dan-petty/github-workflows/actions/runs/<run>/rerun`. In the second run, `Ansible targets / Ansible` shows `Restore the collections` with `Cache restored` and skips `Install the collections`. The result goes to #349.
+- [x] 1.4 Run the checks of the pull request a second time. `Ansible targets / Ansible` restores the collections and skips `Install the collections` and `Save the collections`
+  - Verification: `$ devops gh api -X POST repos/dan-petty/github-workflows/actions/runs/<run>/rerun`, then read the steps of the job in the second attempt

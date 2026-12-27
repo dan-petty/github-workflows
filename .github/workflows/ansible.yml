@@ -118,19 +118,19 @@ jobs:
         with:
           persist-credentials: false
 
-      # The collections go to ~/.ansible/collections, which each later step of the job reads. The home
-      # folder of the container and the one of a runner with no container are at different places
-      # relative to the workspace, and a cache keeps relative paths, so the key names the kind of run.
+      # The collections go to ~/.ansible/collections, which each later step of the job reads. A cache
+      # keeps paths relative to the workspace, and the place of the home folder relative to it differs
+      # between a container, a runner with no container and another runner. So the key names both.
       - name: Name the cache of the collections
         id: collections
         if: inputs.requirements-file != ''
         timeout-minutes: 1
         env:
           REQUIREMENTS_FILE: ${{ inputs.requirements-file }}
-          CONTAINER: ${{ inputs.container }}
         run: |
           digest="$(sha256sum "$REQUIREMENTS_FILE")"
-          echo "key=ansible-collections-container-$CONTAINER-${digest%% *}" >>"$GITHUB_OUTPUT"
+          place="$(echo "$HOME $GITHUB_WORKSPACE" | sha256sum)"
+          echo "key=ansible-collections-${place%% *}-${digest%% *}" >>"$GITHUB_OUTPUT"
 
       # A cache service that does not answer fails no step: the job then installs the collections.
       - name: Restore the collections
@@ -143,12 +143,14 @@ jobs:
           path: ~/.ansible/collections
           key: ${{ steps.collections.outputs.key }}
 
+      # A restore that breaks off counts as no cache and can leave a part of a collection in place.
+      # `--force` installs each collection again, so the save never keeps such a part.
       - name: Install the collections
         if: inputs.requirements-file != '' && steps.collections-restore.outputs.cache-hit != 'true'
         timeout-minutes: 5
         env:
           REQUIREMENTS_FILE: ${{ inputs.requirements-file }}
-        run: ansible-galaxy collection install -r "$REQUIREMENTS_FILE"
+        run: ansible-galaxy collection install --force -r "$REQUIREMENTS_FILE"
 
       # Before the checks: a check that fails says nothing about the install.
       - name: Save the collections
