@@ -1254,7 +1254,7 @@ each one only when its input asks for it:
 
 | Step | Command | Input |
 | --- | --- | --- |
-| Install the collections | `ansible-galaxy collection install -r <requirements-file>` | `requirements-file` |
+| Install the collections | `ansible-galaxy collection install --force-with-deps -r <requirements-file>`, or the cache of an earlier run with the same file | `requirements-file` |
 | Check | `make <check-targets>`, else `ansible-lint` in `lint-directory` | `check-targets`, `lint-directory` |
 | Build the collection | `ansible-galaxy collection build`, and a check that it wrote an archive | `collection-directory` |
 | Test | the script, run from `working-directory` | `test-script` |
@@ -1265,9 +1265,21 @@ of the caller. The workflow copies no caller logic. The one install of the job i
 are project dependencies that the image does not hold, and the step puts them in the default
 collections path, which each later step reads. The official ansible-lint action does not replace the
 step, because it needs `wget` and installs its own ansible-lint, so it cannot run in the image. The
-job installs no other package. It runs shellcheck on no script, because `lint.yml` checks each `*.sh`
-file that git tracks: a caller of both calls `lint.yml` for the scripts and this workflow for the
-Ansible content.
+job installs no other package.
+
+The job keeps the installed collections with [actions/cache](https://github.com/actions/cache) under
+the digest of the requirements file and the places of the home folder and of the workspace. A run with
+an unchanged file restores them and skips the step `Install the collections`, so it also passes while
+Ansible Galaxy does not answer. Two rules follow:
+
+- The requirements file names exact versions. A file with a floating version keeps the version of the
+  first install, until the file changes or GitHub deletes the cache after 7 days with no read.
+- A run on the default branch fills the cache for each pull request, because GitHub gives a pull
+  request only the caches of its own runs and of its base and default branches. A caller that runs the
+  job on that branch at least one time in 7 days keeps its cache.
+
+The job runs shellcheck on no script, because `lint.yml` checks each `*.sh` file that git tracks: a
+caller of both calls `lint.yml` for the scripts and this workflow for the Ansible content.
 
 ```yaml
 permissions: {}
@@ -1292,7 +1304,7 @@ make targets passes `check-targets: syntax ansible-lint`.
 | `runs-on` | The runner label of the job. Empty selects `ubuntu-26.04` ("Call the reusable workflows"). |
 | `container` | `true` (default) runs the job in the devtools image as a container. `false` runs it on the runner directly, for a runner that is already that image ("Call the reusable workflows"). |
 | `working-directory` | The folder of the Ansible project, in which each command runs. Default `.`. |
-| `requirements-file` | The requirements file of the collections, relative to `working-directory`, such as `collections/requirements.yml`. Empty installs nothing. |
+| `requirements-file` | The requirements file of the collections, relative to `working-directory`, such as `collections/requirements.yml`, with exact versions. Empty installs nothing. |
 | `check-targets` | The make targets of the checks, separated by spaces. Empty runs ansible-lint. |
 | `lint-directory` | The folder, relative to `working-directory`, in which ansible-lint runs when `check-targets` is empty. Default `.`. |
 | `collection-directory` | The folder of the collection (`galaxy.yml`) to build. Empty builds nothing. |
