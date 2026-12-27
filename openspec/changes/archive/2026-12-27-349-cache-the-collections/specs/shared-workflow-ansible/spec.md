@@ -1,7 +1,7 @@
 ## MODIFIED Requirements
 
 ### Requirement: A requirements file installs the collections of the project
-`ansible.yml` SHALL declare the `string` input `requirements-file`, a path relative to `working-directory`. When it is not empty, the job SHALL have the collections of that file in the default collections path before ansible-lint and the check targets: from the cache of an earlier run with the same file, or else from `ansible-galaxy collection install --force -r` on that file, with the value passed through `env`. When it is empty, the job SHALL skip the install and each cache step.
+`ansible.yml` SHALL declare the `string` input `requirements-file`, a path relative to `working-directory`. When it is not empty, the job SHALL have the collections of that file in the default collections path before ansible-lint and the check targets: from the cache of an earlier run with the same file, or else from `ansible-galaxy collection install --force-with-deps -r` on that file, with the value passed through `env`. When it is empty, the job SHALL skip the install and each cache step.
 
 #### Scenario: A playbook that needs a collection
 - **WHEN** `ansible-galaxy collection install -r requirements.yml` runs in `tests/fixtures/ansible`, then `ansible-playbook --syntax-check needs-collection.yml`

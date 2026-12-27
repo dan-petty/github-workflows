@@ -47,7 +47,7 @@ The job `Ansible` SHALL run in a container with the devtools image when the inpu
 - **THEN** the live check of the check runs of the head commit gives `Ansible / Ansible` and `Ansible targets / Ansible` with the conclusion `success`
 
 ### Requirement: A requirements file installs the collections of the project
-`ansible.yml` SHALL declare the `string` input `requirements-file`, a path relative to `working-directory`. When it is not empty, the job SHALL have the collections of that file in the default collections path before ansible-lint and the check targets: from the cache of an earlier run with the same file, or else from `ansible-galaxy collection install --force -r` on that file, with the value passed through `env`. When it is empty, the job SHALL skip the install and each cache step.
+`ansible.yml` SHALL declare the `string` input `requirements-file`, a path relative to `working-directory`. When it is not empty, the job SHALL have the collections of that file in the default collections path before ansible-lint and the check targets: from the cache of an earlier run with the same file, or else from `ansible-galaxy collection install --force-with-deps -r` on that file, with the value passed through `env`. When it is empty, the job SHALL skip the install and each cache step.
 
 #### Scenario: A playbook that needs a collection
 - **WHEN** `ansible-galaxy collection install -r requirements.yml` runs in `tests/fixtures/ansible`, then `ansible-playbook --syntax-check needs-collection.yml`

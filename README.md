@@ -1254,7 +1254,7 @@ each one only when its input asks for it:
 
 | Step | Command | Input |
 | --- | --- | --- |
-| Install the collections | `ansible-galaxy collection install --force -r <requirements-file>`, or the cache of an earlier run with the same file | `requirements-file` |
+| Install the collections | `ansible-galaxy collection install --force-with-deps -r <requirements-file>`, or the cache of an earlier run with the same file | `requirements-file` |
 | Check | `make <check-targets>`, else `ansible-lint` in `lint-directory` | `check-targets`, `lint-directory` |
 | Build the collection | `ansible-galaxy collection build`, and a check that it wrote an archive | `collection-directory` |
 | Test | the script, run from `working-directory` | `test-script` |

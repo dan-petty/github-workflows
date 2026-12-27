@@ -144,13 +144,13 @@ jobs:
           key: ${{ steps.collections.outputs.key }}
 
       # A restore that breaks off counts as no cache and can leave a part of a collection in place.
-      # `--force` installs each collection again, so the save never keeps such a part.
+      # `--force-with-deps` installs each collection again, so the save never keeps such a part.
       - name: Install the collections
         if: inputs.requirements-file != '' && steps.collections-restore.outputs.cache-hit != 'true'
         timeout-minutes: 5
         env:
           REQUIREMENTS_FILE: ${{ inputs.requirements-file }}
-        run: ansible-galaxy collection install --force -r "$REQUIREMENTS_FILE"
+        run: ansible-galaxy collection install --force-with-deps -r "$REQUIREMENTS_FILE"
 
       # Before the checks: a check that fails says nothing about the install.
       - name: Save the collections
