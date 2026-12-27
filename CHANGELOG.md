@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.28.1](https://github.com/dan-petty/github-workflows/compare/v0.28.0...v0.28.1) (2026-12-27)
+
+
+### Bug Fixes
+
+* **ci:** keep the Ansible collections between runs ([#350](https://github.com/dan-petty/github-workflows/issues/350)) ([29c2937](https://github.com/dan-petty/github-workflows/commit/29c2937bc1e2b85c097b1cc1cf8a27264776f49a)), refs [#349](https://github.com/dan-petty/github-workflows/issues/349)
+
 ## [0.28.0](https://github.com/dan-petty/github-workflows/compare/v0.27.2...v0.28.0) (2026-12-26)
 
 
