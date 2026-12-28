@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.28.5](https://github.com/dan-petty/github-workflows/compare/v0.28.4...v0.28.5) (2026-12-28)
+
+
+### Bug Fixes
+
+* **deps:** update dan-petty/devtools Docker tag to v1.20.1 ([#359](https://github.com/dan-petty/github-workflows/issues/359)) ([a553670](https://github.com/dan-petty/github-workflows/commit/a553670c157ae5c95b9bc1f495567dfbdbf6c24d))
+
 ## [0.28.4](https://github.com/dan-petty/github-workflows/compare/v0.28.3...v0.28.4) (2026-12-28)
 
 
