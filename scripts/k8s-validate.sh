@@ -16,10 +16,8 @@
 #                  <n>-kustomize-<root>/ or <n>-helm-<release>/, then <namespace>/ when the object
 #                  has one, then <kind>-<name>.yaml. Thus each finding names one object, and an entry
 #                  of a trivy ignore file can name one object.
-#   kubeconform    kubeconform -strict on the rendered manifests, with the CRD schemas of the
-#                  datreeio CRDs-catalog and the schema of CustomResourceDefinition. It reads each
-#                  schema from the folder KUBECONFORM_CACHE, and downloads only the schemas that the
-#                  folder does not hold.
+#   kubeconform    kubeconform -strict on the rendered manifests, with the schemas of the folder
+#                  KUBECONFORM_SCHEMAS. It uses no network.
 #   kube-linter    kube-linter on the rendered manifests.
 #   trivy          trivy config on the rendered manifests (HIGH and CRITICAL findings in the log;
 #                  the input TRIVY_SEVERITY selects the severities that fail the step).
@@ -49,33 +47,13 @@
 #   TRIVY_SEVERITY          the severities that fail the step trivy: HIGH,CRITICAL (default) or
 #                           CRITICAL. Another value stops the step with an error. The log holds each HIGH
 #                           and CRITICAL finding with either value.
-#   KUBECONFORM_CACHE       the folder that keeps the schemas of kubeconform between runs. The step makes
-#                           it. Empty selects a folder that the end of the run deletes.
+#   KUBECONFORM_SCHEMAS     the folder of the kubeconform schemas. Empty selects the folder of the
+#                           devtools image, /usr/local/share/kubeconform.
 #   RENDERED                the folder of the rendered manifests. Empty selects a new temporary folder,
 #                           which only the steps of one run share.
 set -euo pipefail
 
 source_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-schema_host='https://raw.githubusercontent.com'
-# The three sources of the schemas on that host. The standalone schemas of yannh/kubernetes-json-schema,
-# the default location of kubeconform, hold no schema of CustomResourceDefinition. The non-standalone
-# schemas have it.
-builtin_schemas='yannh/kubernetes-json-schema/master/{{.NormalizedKubernetesVersion}}-standalone{{.StrictSuffix}}/{{.ResourceKind}}{{.KindSuffix}}'
-crd_schema='yannh/kubernetes-json-schema/master/{{.NormalizedKubernetesVersion}}/{{.ResourceKind}}{{.KindSuffix}}'
-crd_schemas='datreeio/CRDs-catalog/main/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}'
-# The API groups of Kubernetes (api/discovery/apis.json of kubernetes/kubernetes) but
-# apiextensions.k8s.io. kubeconform gives the group v1 to a kind of the core group.
-builtin_groups='"v1" "admissionregistration.k8s.io" "apiregistration.k8s.io" "apps" "authentication.k8s.io"
-  "authorization.k8s.io" "autoscaling" "batch" "certificates.k8s.io" "coordination.k8s.io"
-  "discovery.k8s.io" "events.k8s.io" "flowcontrol.apiserver.k8s.io" "internal.apiserver.k8s.io"
-  "lifecycle.k8s.io" "networking.k8s.io" "node.k8s.io" "policy" "rbac.authorization.k8s.io"
-  "resource.k8s.io" "scheduling.k8s.io" "storage.k8s.io" "storagemigration.k8s.io"'
-# The one URL of the schema of a resource, from its group. The cache of kubeconform keeps no answer
-# "404 Not Found", so kubeconform asks the host again in each run for each location that comes before the
-# location of the schema. With this location first, a run with a full cache asks for nothing (#320).
-schema_location="$schema_host/{{if eq .Group \"apiextensions.k8s.io\"}}$crd_schema\
-{{else if eq .Group $builtin_groups}}$builtin_schemas\
-{{else}}$crd_schemas{{end}}.json"
 
 # lines TEXT: each line of TEXT that is not empty, with no space at its start or end.
 lines() {
@@ -101,6 +79,7 @@ note() {
 mapfile -t roots < <(lines "${KUSTOMIZE_ROOTS-}")
 mapfile -t charts < <(lines "${HELM_CHARTS-}")
 mapfile -t rules < <(lines "${PROMTOOL_RULES-}")
+schemas="${KUBECONFORM_SCHEMAS:-/usr/local/share/kubeconform}"
 kube_linter_config="${KUBE_LINTER_CONFIG:-$source_root/.kube-linter.yaml}"
 mapfile -t kube_linter_exclude < <(lines "${KUBE_LINTER_EXCLUDE-}")
 trivy_ignore_file="${TRIVY_IGNORE_FILE-}"
@@ -270,15 +249,17 @@ render() {
   fi
 }
 
-# check_kubeconform: kubeconform on the rendered manifests. The locations after schema_location serve a
-# built-in kind that it does not find, such as a kind of a new API group. kubeconform stops at a cache
-# folder that does not exist.
+# check_kubeconform: kubeconform on the rendered manifests, with no network. With no folder, kubeconform
+# says of each resource that it has no schema, which hides the cause.
 check_kubeconform() {
-  local cache="${KUBECONFORM_CACHE:-$work/kubeconform-cache}"
   if rendered; then
-    mkdir -p "$cache"
-    kubeconform -strict -summary -cache "$cache" -schema-location "$schema_location" \
-      -schema-location default -schema-location "$schema_host/$crd_schema.json" "$RENDERED"
+    if [ ! -d "$schemas" ]; then
+      echo "The schema folder $schemas does not exist. A newer devtools image holds it." >&2
+      exit 1
+    fi
+    kubeconform -strict -summary \
+      -schema-location "$schemas/kubernetes/{{.ResourceKind}}{{.KindSuffix}}.json" \
+      -schema-location "$schemas/crds/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json" "$RENDERED"
   fi
 }
 
