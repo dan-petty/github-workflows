@@ -457,9 +457,8 @@ because a call deletes package versions of this repository.
 
 `.github/workflows/k8s-validate.yml` (`on: workflow_call`) checks Kubernetes manifests, Helm charts
 and Prometheus rules. It runs `kustomize build` and `helm template` into `kubeconform -strict` (with
-the CRD schemas of the [datreeio CRDs-catalog](https://github.com/datreeio/CRDs-catalog), and the
-non-standalone schema of `CustomResourceDefinition` of
-[yannh/kubernetes-json-schema](https://github.com/yannh/kubernetes-json-schema)), kube-linter and
+the schemas of [yannh/kubernetes-json-schema](https://github.com/yannh/kubernetes-json-schema) and of
+the [datreeio CRDs-catalog](https://github.com/datreeio/CRDs-catalog)), kube-linter and
 `trivy config` (each HIGH and CRITICAL finding in the log; the input `trivy-severity` selects the
 severities that fail), and `helm lint --strict`, `helm unittest` and
 `promtool check rules` (on the listed rule files, on each rendered ConfigMap with the label
@@ -471,17 +470,12 @@ the file of one object. A chart folder `test-chart` is the test chart of the val
 values template under the name of that dependency. Both jobs run in the devtools image, so a caller
 gets the tool versions of its tag.
 
-kubeconform downloads the schemas from `raw.githubusercontent.com`, which can refuse a request for a
-time. The job `Validate` thus keeps them in the folder `KUBECONFORM_CACHE` and saves that folder with
-[actions/cache](https://github.com/actions/cache), so a run downloads only the schemas that no
-earlier run saved. A run that fails also saves its schemas, so a second attempt downloads only the
-rest. GitHub gives a pull request only the caches of its own runs and of its base and default branches.
-Thus a caller that never runs the job on the default branch starts each pull request with no schema; a
-run with `workflow_dispatch` on that branch fills the cache for all of them. The key of the cache
-holds the ISO week, because the CRD schemas come from the branch `main` of the catalog: the first run
-of a week starts with no schema. The script asks for each schema at one URL
-that it selects from the API group, so a run with a full cache sends no request to the host. A
-resource with no schema fails the step. `KUBECONFORM_CACHE=<folder>` keeps the schemas of a local run.
+The devtools image holds the schemas of kubeconform in `/usr/local/share/kubeconform`, each source at a
+pinned commit, so the step uses no network. A resource with no schema fails the step. The schema of a
+new custom resource comes with an update of the image. A caller with `container: false` runs the step
+on its own runner: move the runner to an image that holds the folder before the pin of this workflow,
+else the step stops with `The schema folder /usr/local/share/kubeconform does not exist`.
+`KUBECONFORM_SCHEMAS=<folder>` selects another folder in a local run.
 
 The render adds the repository of each dependency of a chart whose URL is HTTP or HTTPS with
 `helm repo add`, under the name of the dependency, because with a `Chart.lock`, `helm dependency
