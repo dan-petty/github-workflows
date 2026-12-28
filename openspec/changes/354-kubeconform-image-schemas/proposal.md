@@ -17,10 +17,11 @@ The step `Run kubeconform` of `k8s-validate.yml` downloads its schemas at check 
 
 ## Impact
 
-- The change fits one pull request. It removes more lines than it adds.
+- The change fits one pull request. Outside `openspec/` it removes more lines than it adds.
 - A caller with `container: true` gets the schemas with the pin of this workflow. Its next update needs no change.
 - A caller with `container: false` must first move its runner to an image that holds the folder. Before that, the step fails with the name of the folder.
 - The schema of a new custom resource comes with an update of the image, and not with the next empty cache.
+- A `CustomResourceDefinition` is now checked strictly: an unknown field below `metadata` or `spec` fails. Before, the step accepted it, because the only schema with no strict form was that of this kind. An unknown field at the top level still passes.
 
 ## Feasibility
 

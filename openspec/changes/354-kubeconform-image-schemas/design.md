@@ -3,7 +3,8 @@
 ## Decisions
 
 - **The folder comes with the image.** Each job of `k8s-validate.yml` already runs in the devtools image at a pinned digest, so one digest gives one result, and the check needs no download step.
-- **Two locations, one for each folder.** `kubernetes/` has one file for each kind and API version, and `crds/` one folder for each API group. kubeconform tries the locations in turn, and a local file that does not exist costs no request. So the list of API groups, which kept a full cache free of requests, has no use.
+- **Two locations, one for each folder.** `kubernetes/` has one file for each kind and API version, and `crds/` one folder for each API group. kubeconform tries the locations in turn, and a local file that does not exist costs no request.
+- **`crds/` comes first.** kubeconform puts only the first label of the API group into the name of a built-in schema. So `PodGroup` of `scheduling.volcano.sh/v1beta1` also finds `podgroup-scheduling-v1beta1.json`, the schema of `scheduling.k8s.io`, and a valid object fails. The deleted list of API groups selected the schema by the full group. The order of the locations does the same with no list: a folder of `crds/` has the name of the full group, and no folder has the name of a built-in group (693 folders and 26 groups compared).
 - **A folder that does not exist is an error of its own.** kubeconform would say `could not find schema` for each resource, and hide that the image is too old.
 - **`KUBECONFORM_SCHEMAS`** is a variable of the script and no input of the workflow. It serves a local run and the test.
 

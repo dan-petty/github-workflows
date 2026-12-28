@@ -250,7 +250,9 @@ render() {
 }
 
 # check_kubeconform: kubeconform on the rendered manifests, with no network. With no folder, kubeconform
-# says of each resource that it has no schema, which hides the cause.
+# says of each resource that it has no schema, which hides the cause. crds/ comes first: the name of a
+# built-in schema holds only the first label of the API group, so PodGroup of scheduling.volcano.sh would
+# get the schema of scheduling.k8s.io.
 check_kubeconform() {
   if rendered; then
     if [ ! -d "$schemas" ]; then
@@ -258,8 +260,8 @@ check_kubeconform() {
       exit 1
     fi
     kubeconform -strict -summary \
-      -schema-location "$schemas/kubernetes/{{.ResourceKind}}{{.KindSuffix}}.json" \
-      -schema-location "$schemas/crds/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json" "$RENDERED"
+      -schema-location "$schemas/crds/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json" \
+      -schema-location "$schemas/kubernetes/{{.ResourceKind}}{{.KindSuffix}}.json" "$RENDERED"
   fi
 }
 

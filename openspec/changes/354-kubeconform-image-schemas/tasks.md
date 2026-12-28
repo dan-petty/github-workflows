@@ -4,9 +4,9 @@
 
 Kind: behavior. Changes: `tests/test-k8s-validate.sh`, `scripts/k8s-validate.sh`.
 
-- [x] 1.1 Replace the cases of the schema cache: with a proxy that refuses each connection, a `ConfigMap`, a `RecurringJob` and a `CustomResourceDefinition` are valid. A kind with no schema, an unknown field and a folder that does not exist fail. On the present script, 6 of these cases fail.
+- [x] 1.1 Replace the cases of the schema cache: with a proxy that refuses each connection, a `ConfigMap`, a `RecurringJob` and a `CustomResourceDefinition` are valid. A custom resource whose name is also the name of a built-in schema is valid. A kind with no schema, an unknown field, a duplicate key and a folder that does not exist fail. On the script before this change, 7 of the 82 cases of the test fail.
   - Verification: `$ tests/test-k8s-validate.sh` in the image of task 3.1
-- [x] 1.2 Read the folder in the step `kubeconform`, and delete the location template, the list of API groups and `KUBECONFORM_CACHE`
+- [x] 1.2 Read the folder in the step `kubeconform`, with `crds/` before `kubernetes/`, and delete the location template, the list of API groups and `KUBECONFORM_CACHE`
   - Verification: `$ git grep -c raw.githubusercontent.com -- scripts .github/workflows` prints nothing
 
 ## 2. Delete the schema cache
@@ -26,9 +26,9 @@ Kind: workflows. Changes: each workflow that names the devtools image.
 - [ ] 3.1 Move the devtools image of each workflow to the first release that holds `/usr/local/share/kubeconform`
   - Verification: `$ tests/test-container-input.sh`
 - [ ] 3.2 Run `tests/test-k8s-validate.sh` in that image, with no `KUBECONFORM_SCHEMAS`
-  - Verification: `$ podman run --rm -v "$PWD":/w -w /w ghcr.io/dan-petty/devtools:<tag>@<digest> tests/test-k8s-validate.sh` prints `80 of 80 cases passed`
+  - Verification: `$ podman run --rm -v "$PWD":/w -w /w ghcr.io/dan-petty/devtools:<tag>@<digest> tests/test-k8s-validate.sh` prints `82 of 82 cases passed`
 
 ## Workflow follow-up
 
 - dan-petty/homelab: the runner of its scale set moves to that image before the pin of this workflow, because its calls pass `container: false`.
-- dan-petty/homelab: the comment on the schema cache of its daily run goes away.
+- dan-petty/homelab: three texts on the schema cache go away: the head comment of `.github/workflows/k8s.yml`, the sentences in `README.md:138`, and the requirement `The checks run on main each day` of `openspec/specs/pull-request-merge/spec.md:92-101`, whose two scenarios read that cache. The daily run stays.

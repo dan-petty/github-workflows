@@ -358,6 +358,12 @@ offline() {
 }
 run 0 "kubeconform: a built-in kind, a custom resource and a CustomResourceDefinition need no network" offline
 says "kubeconform: each resource has its schema" "Valid: 3, Invalid: 0, Errors: 0, Skipped: 0"
+# kubeconform puts only the first label of the API group into the name of a built-in schema, so this
+# object also has the name of the schema of PodGroup of scheduling.k8s.io.
+manifest podgroup scheduling.volcano.sh/v1beta1 PodGroup
+printf 'spec:\n  minMember: 2\n  queue: default\n' >>"$work/kubeconform/podgroup.yaml"
+run 0 "kubeconform: a custom resource with the name of a built-in schema gets its own schema" offline
+rm "$work/kubeconform/podgroup.yaml"
 manifest widget example.com/v1 Widget
 run 1 "kubeconform: a resource with no schema fails" offline
 says "kubeconform: the error names the resource with no schema" \
@@ -365,8 +371,10 @@ says "kubeconform: the error names the resource with no schema" \
 says "kubeconform: the other resources stay valid" "Valid: 3, Invalid: 0, Errors: 1, Skipped: 0"
 rm "$work/kubeconform/widget.yaml"
 echo 'dat: {}' >>"$work/kubeconform/configmap.yaml"
-run 1 "kubeconform: an unknown field fails" offline
+echo 'kind: RecurringJob' >>"$work/kubeconform/recurringjob.yaml"
+run 1 "kubeconform: an unknown field and a duplicate key fail" offline
 says "kubeconform: the error names the unknown field" "additional properties 'dat' not allowed"
+says "kubeconform: the error names the duplicate key" 'key "kind" already set in map'
 run 1 "kubeconform: a schema folder that does not exist fails" offline KUBECONFORM_SCHEMAS="$work/no-schemas"
 says "kubeconform: the error names the schema folder" "The schema folder $work/no-schemas does not exist"
 
