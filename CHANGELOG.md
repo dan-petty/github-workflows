@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.28.4](https://github.com/dan-petty/github-workflows/compare/v0.28.3...v0.28.4) (2026-12-28)
+
+
+### Bug Fixes
+
+* **k8s:** read the kubeconform schemas from the devtools image ([#357](https://github.com/dan-petty/github-workflows/issues/357)) ([85f232e](https://github.com/dan-petty/github-workflows/commit/85f232e8b1e8cd760781a39f0b38914fdad7f7d8)), refs [#354](https://github.com/dan-petty/github-workflows/issues/354)
+
 ## [0.28.3](https://github.com/dan-petty/github-workflows/compare/v0.28.2...v0.28.3) (2026-12-28)
 
 
