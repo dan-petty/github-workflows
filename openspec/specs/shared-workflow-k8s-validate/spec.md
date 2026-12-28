@@ -238,42 +238,35 @@ The step `trivy` of `scripts/k8s-validate.sh` SHALL print each HIGH and CRITICAL
 - **WHEN** `tests/test-container-input.sh` evaluates the image of the job and runs its first step with `example.com/tools:1.0`
 - **THEN** the image is the devtools image, or empty with `container: false`, and the step exits 1
 
-### Requirement: The step kubeconform keeps its schemas in a cache folder
-The step `kubeconform` of `scripts/k8s-validate.sh` SHALL make the folder `KUBECONFORM_CACHE` before it starts kubeconform, and SHALL give that folder to kubeconform with `-cache`. When `KUBECONFORM_CACHE` is empty, the step SHALL use a folder in the temporary work folder of the run.
-
-#### Scenario: KUBECONFORM_CACHE names a folder that does not exist
-- **WHEN** `tests/test-k8s-validate.sh` runs the step with `KUBECONFORM_CACHE` set to a folder that does not exist, and with a kubeconform on `PATH` that fails when the folder of `-cache` does not exist at its start
-- **THEN** the step exits 0, and that kubeconform got the folder of `KUBECONFORM_CACHE`
-
-#### Scenario: KUBECONFORM_CACHE is empty
-- **WHEN** `tests/test-k8s-validate.sh` runs the step with `KUBECONFORM_CACHE` empty, `TMPDIR` set to a folder of the test, and the same kubeconform on `PATH`
-- **THEN** the step exits 0, and that kubeconform got a folder below `TMPDIR`
-
-### Requirement: A run with a full cache downloads no schema
-The step `kubeconform` SHALL send no request to a schema host when the cache folder holds the schema of each rendered resource. This SHALL hold for a built-in kind, a custom resource and a `CustomResourceDefinition`.
-
-#### Scenario: The network is blocked and the cache is full
-- **WHEN** `tests/test-k8s-validate.sh` runs the step on a `ConfigMap`, a `RecurringJob` of `longhorn.io/v1beta2` and a `CustomResourceDefinition`, with their schemas in the cache folder and a proxy that refuses each connection
-- **THEN** the step exits 0, and its summary says `Valid: 3, Invalid: 0, Errors: 0, Skipped: 0`
-
 ### Requirement: A resource with no schema fails the step
-The step `kubeconform` SHALL exit with an error when it finds no schema of a rendered resource in the cache folder or at a schema location.
+The step `kubeconform` SHALL exit with an error when the schema folder holds no schema of a rendered resource.
 
 #### Scenario: One resource has no schema
-- **WHEN** `tests/test-k8s-validate.sh` runs the step on a `Widget` of `example.com/v1`, and the host answers 404 to each schema location
+- **WHEN** `tests/test-k8s-validate.sh` adds a `Widget` of `example.com/v1` to three resources with a schema, and runs the step
 - **THEN** the step exits 1, and its output says `could not find schema for Widget`
 
 #### Scenario: The host refuses one schema
-- **WHEN** `tests/test-k8s-validate.sh` adds a `Widget` of `example.com/v1` to the resources of the full cache and runs the step with the same proxy
-- **THEN** the step exits 1, its output names the `Widget`, and the other 3 resources are valid
+- **WHEN** the same run has a proxy that refuses each connection
+- **THEN** the output names no refused connection, and the other 3 resources are valid
 
-### Requirement: The job Validate keeps the schemas between runs for one week at most
-The job `Validate` of `k8s-validate.yml` SHALL restore the folder `KUBECONFORM_CACHE` before the step `Run kubeconform` from a cache of the same ISO week only. It SHALL save the folder after the step under a new key when the folder holds a schema that the restored cache does not hold, also when the step failed. A failure of the cache service SHALL NOT fail the job.
+### Requirement: The step kubeconform uses no network
+The step `kubeconform` of `scripts/k8s-validate.sh` SHALL read each schema from the folder `KUBECONFORM_SCHEMAS`, or from `/usr/local/share/kubeconform` when that variable is empty, and SHALL send no request. This SHALL hold for a built-in kind, a custom resource and a `CustomResourceDefinition`. It SHALL look for the schema of the full API group before a built-in schema. It SHALL refuse a field that a schema does not know, and a key that an object has two times.
 
-#### Scenario: The workflow with the cache steps
-- **WHEN** `actionlint`, `zizmor --offline .github/` and `pre-commit run check-yaml --all-files` run on the repository
-- **THEN** each command exits 0
+#### Scenario: The network is blocked
+- **WHEN** `tests/test-k8s-validate.sh` runs the step on a `ConfigMap`, a `RecurringJob` of `longhorn.io/v1beta2` and a `CustomResourceDefinition`, with a proxy that refuses each connection
+- **THEN** the step exits 0, and its summary says `Valid: 3, Invalid: 0, Errors: 0, Skipped: 0`
 
-#### Scenario: A second run of the job
-- **WHEN** the job `K8s run / Validate` of `ci.yml` runs 2 times on one branch in one week
-- **THEN** the live check `GET /repos/dan-petty/github-workflows/actions/runs/<run-id>/attempts/<n>/jobs` gives the step `Save the schema cache` the conclusion `success` in the first run and `skipped` in the second run
+#### Scenario: A custom resource with the name of a built-in schema
+- **WHEN** `tests/test-k8s-validate.sh` adds a `PodGroup` of `scheduling.volcano.sh/v1beta1` and runs the step with the same proxy
+- **THEN** the step exits 0
+
+#### Scenario: An unknown field and a duplicate key
+- **WHEN** `tests/test-k8s-validate.sh` adds the field `dat` to the `ConfigMap` and a second key `kind` to the `RecurringJob`, and runs the step with the same proxy
+- **THEN** the step exits 1, and its output says `additional properties 'dat' not allowed` and `key "kind" already set in map`
+
+### Requirement: A schema folder that does not exist stops the step
+The step `kubeconform` SHALL exit with an error that names the schema folder when the folder does not exist and the render has a manifest.
+
+#### Scenario: An image with no schemas
+- **WHEN** `tests/test-k8s-validate.sh` runs the step with `KUBECONFORM_SCHEMAS` set to a folder that does not exist
+- **THEN** the step exits 1, and its output says `The schema folder <folder> does not exist`

@@ -8,7 +8,7 @@ The step `Run kubeconform` of `k8s-validate.yml` downloads its schemas at check 
 
 - `scripts/k8s-validate.sh` reads the schemas from `/usr/local/share/kubeconform` of the devtools image, or from the folder `KUBECONFORM_SCHEMAS`. The step uses no network, and stops with a clear error when the folder does not exist.
 - The job `Validate` has no schema cache: four steps, `KUBECONFORM_CACHE`, the location template and the list of API groups go away, with their tests.
-- The devtools image moves to the first release that holds the folder.
+- The devtools image moves to 1.20.0, the first release that holds the folder.
 - No input, permission or check name changes.
 
 ## Capabilities

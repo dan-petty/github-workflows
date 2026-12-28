@@ -23,10 +23,10 @@ Kind: workflows and documents. Changes: `.github/workflows/k8s-validate.yml`, `R
 
 Kind: workflows. Changes: each workflow that names the devtools image.
 
-- [ ] 3.1 Move the devtools image of each workflow to the first release that holds `/usr/local/share/kubeconform`
+- [x] 3.1 Move the devtools image of each workflow to 1.20.0, the first release that holds `/usr/local/share/kubeconform`
   - Verification: `$ tests/test-container-input.sh`
-- [ ] 3.2 Run `tests/test-k8s-validate.sh` in that image, with no `KUBECONFORM_SCHEMAS`
-  - Verification: `$ podman run --rm -v "$PWD":/w -w /w ghcr.io/dan-petty/devtools:<tag>@<digest> tests/test-k8s-validate.sh` prints `82 of 82 cases passed`
+- [x] 3.2 Run `tests/test-k8s-validate.sh` in that image, with no `KUBECONFORM_SCHEMAS`
+  - Verification: `$ podman run --rm -v "$PWD":/w -w /w ghcr.io/dan-petty/devtools:1.20.0 tests/test-k8s-validate.sh` prints `82 of 82 cases passed`
 
 ## Workflow follow-up
 
