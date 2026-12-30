@@ -1,0 +1,88 @@
+name: Issue from file
+
+# Creates one issue from a Markdown file of the caller, as a reusable workflow. The caller holds the
+# schedule, the title and the text, so work that comes back each week or each month gets its issue
+# on time. The job runs
+# [peter-evans/create-issue-from-file](https://github.com/peter-evans/create-issue-from-file). That
+# action ends with success and creates no issue when the file is missing, so a step before it checks
+# the file.
+#
+# Another repository calls the workflow at the commit <sha> of a release tag of this repository,
+# with the tag in a comment (README.md, "Call the reusable workflows"). The caller grants the two
+# permissions of the job, because a called workflow can only reduce the permissions of its caller:
+#
+#   on:
+#     schedule:
+#       - cron: "20 5 * * 1"
+#   permissions: {}
+#   jobs:
+#     issue:
+#       uses: dan-petty/github-workflows/.github/workflows/issue-from-file.yml@<sha> # vX.Y.Z
+#       permissions:
+#         contents: read
+#         issues: write
+#       with:
+#         title: "docs: read the links of the README again"
+#         content-filepath: .github/recurring/links.md
+#         labels: type/docs
+on:
+  workflow_call:
+    inputs:
+      title:
+        description: The title of the issue.
+        type: string
+        required: true
+      content-filepath:
+        description: The path of the Markdown file with the text of the issue, from the repository root.
+        type: string
+        required: true
+      labels:
+        description: The labels of the issue, with a comma or a new line between two labels.
+        type: string
+        default: ""
+      runs-on:
+        description: >-
+          The runner label of the job, such as the name of a runner scale set of the caller. Empty
+          selects the GitHub-hosted runner ubuntu-26.04.
+        type: string
+        default: ""
+    outputs:
+      issue-number:
+        description: The number of the issue that the job created.
+        value: ${{ jobs.issue.outputs.issue-number }}
+
+permissions: {}
+
+jobs:
+  issue:
+    name: Create issue
+    runs-on: ${{ inputs.runs-on || 'ubuntu-26.04' }}
+    timeout-minutes: 10
+    permissions:
+      contents: read # Check out the caller.
+      issues: write # Create the issue and set its labels.
+    outputs:
+      issue-number: ${{ steps.issue.outputs.issue-number }}
+
+    steps:
+      - name: Check out the caller
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check that the file has text
+        env:
+          CONTENT_FILEPATH: ${{ inputs.content-filepath }}
+        run: |
+          if [ ! -s "$CONTENT_FILEPATH" ]; then
+            echo "::error::The file $CONTENT_FILEPATH is missing or empty."
+            exit 1
+          fi
+
+      - name: Create the issue
+        id: issue
+        uses: peter-evans/create-issue-from-file@5e825b443e5030d175b69ded68a4ad8c08df6a8d # v6.1.1
+        with:
+          title: ${{ inputs.title }}
+          content-filepath: ${{ inputs.content-filepath }}
+          labels: ${{ inputs.labels }}
