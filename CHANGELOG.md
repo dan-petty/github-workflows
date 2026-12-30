@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.29.0](https://github.com/dan-petty/github-workflows/compare/v0.28.7...v0.29.0) (2026-12-30)
+
+
+### Features
+
+* **ci:** add a workflow that creates an issue from a file ([#366](https://github.com/dan-petty/github-workflows/issues/366)) ([9295a79](https://github.com/dan-petty/github-workflows/commit/9295a794ee966a7fc847a75fc822c24298efdc20))
+
 ## [0.28.7](https://github.com/dan-petty/github-workflows/compare/v0.28.6...v0.28.7) (2026-12-28)
 
 
