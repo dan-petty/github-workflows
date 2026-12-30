@@ -27,6 +27,7 @@ workflows. A repository can also call one workflow without the template.
 | [`pages.yml`](#pagesyml) | Builds a documentation site or a static site, and deploys it to GitHub Pages |
 | [`generated-files.yml`](#generated-filesyml) | Builds the files of a folder with a make target and commits them to a pull request with the token of a GitHub App that the caller supplies |
 | [`labels.yml`](#labelsyml) | Creates and updates the labels of a repository from a file |
+| [`issue-from-file.yml`](#issue-from-fileyml) | Creates an issue from a Markdown file, for work that a schedule brings back |
 | [`ghcr-retention.yml`](#ghcr-retentionyml) | Deletes the old container package versions that the inputs select from GitHub Container Registry |
 
 A minimal call:
@@ -153,7 +154,7 @@ holds the tools. So a caller gets the actions and the tool versions of its tag, 
 A container job needs a Linux runner with Docker, or the container hooks of the runner scale set,
 and a pull from `ghcr.io`.
 
-This repository calls each workflow of its own commit, except `generated-files.yml`, `ghcr-retention.yml` and `python-dist.yml`, so its checks test them:
+This repository calls each workflow of its own commit, except `generated-files.yml`, `ghcr-retention.yml`, `issue-from-file.yml` and `python-dist.yml`, so its checks test them:
 `ci.yml` calls `k8s-validate.yml` with the fixtures of `tests/fixtures/`, calls `private-data.yml`,
 calls `changes.yml`, calls `lint.yml`, calls `ansible.yml` with the fixture of `tests/fixtures/ansible/` and calls
 `opentofu.yml` with the fixture of `tests/fixtures/opentofu/`,
@@ -164,7 +165,7 @@ workflow `lint.yml` runs [zizmor](https://docs.zizmor.sh/) over the workflows: e
 pin to a commit SHA, no job gets more permissions than it needs and no call passes
 `secrets: inherit`. `.github/zizmor.yml` holds its settings.
 
-`ansible.yml`, `changes.yml`, `generated-files.yml`, `ghcr-retention.yml`, `image.yml`, `k8s-validate.yml`, `labels.yml`, `lint.yml`, `opentofu.yml`, `pages.yml`, `pr-title.yml`, `pre-commit.yml`, `private-data.yml` and `python-dist.yml` take the input
+`ansible.yml`, `changes.yml`, `generated-files.yml`, `ghcr-retention.yml`, `image.yml`, `issue-from-file.yml`, `k8s-validate.yml`, `labels.yml`, `lint.yml`, `opentofu.yml`, `pages.yml`, `pr-title.yml`, `pre-commit.yml`, `private-data.yml` and `python-dist.yml` take the input
 `runs-on`, the runner label of the called job.
 Empty, the default, selects the GitHub-hosted runner `ubuntu-26.04`. A `workflow_call` input is a
 boolean, a number or a string, so the input names one label, such as the name of a runner scale set.
@@ -1171,6 +1172,47 @@ jobs:
 | Input | Content |
 | --- | --- |
 | `runs-on` | The runner label of the job. Empty selects `ubuntu-26.04` ("Call the reusable workflows"). |
+
+### `issue-from-file.yml`
+
+`.github/workflows/issue-from-file.yml` (`on: workflow_call`) creates one issue from a Markdown file
+of the caller with
+[peter-evans/create-issue-from-file](https://github.com/peter-evans/create-issue-from-file). Use it
+for work that comes back, such as a weekly evaluation. The caller holds the schedule and the text.
+Each run creates a new issue. A missing or empty file fails the job, and the job creates no issue.
+
+The job needs `contents: read` and `issues: write`. The workflow sets `permissions: {}` at the top
+level and gives the job these two permissions, and the caller grants both on the calling job.
+
+```yaml
+on:
+  schedule:
+    - cron: "20 5 * * 1"
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  issue:
+    uses: dan-petty/github-workflows/.github/workflows/issue-from-file.yml@<sha> # vX.Y.Z
+    permissions:
+      contents: read
+      issues: write
+    with:
+      title: "docs: read the links of the README again"
+      content-filepath: .github/recurring/links.md
+      labels: type/docs
+```
+
+| Input | Content |
+| --- | --- |
+| `title` | The title of the issue. Required. |
+| `content-filepath` | The path of the Markdown file, from the repository root. Required. |
+| `labels` | The labels of the issue, with a comma or a new line between two labels. |
+| `runs-on` | The runner label of the job. Empty selects `ubuntu-26.04` ("Call the reusable workflows"). |
+
+The output `issue-number` holds the number of the issue. `github-actions[bot]` is the author of the
+issue, and an event of its token starts no other workflow.
 
 ### `lint.yml`
 
