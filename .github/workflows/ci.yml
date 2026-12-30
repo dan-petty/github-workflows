@@ -173,6 +173,10 @@ jobs:
         timeout-minutes: 2
         run: tests/test-generated-files.sh
 
+      - name: Test the script of the workflow that runs a temporary failure again
+        timeout-minutes: 2
+        run: tests/test-rerun-transient.sh
+
       - name: Compare the output of the calls with the event
         timeout-minutes: 2
         env:

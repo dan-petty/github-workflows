@@ -1,0 +1,95 @@
+name: Rerun transient
+
+# Runs the failed jobs of a workflow run again, one time, when each of them failed for a temporary
+# cause, such as a registry that did not answer. It is a reusable workflow. The job runs
+# scripts/rerun-transient.sh of the commit of this workflow (job.workflow_sha), which holds the rule
+# (README.md, "rerun-transient.yml"). It uses no model.
+#
+# Another repository calls the workflow at the commit <sha> of a release tag of this repository, with
+# the tag in a comment (README.md, "Call the reusable workflows"). The caller names the workflows that
+# it covers. Name only checks: a second attempt of a release or a deploy can do a step twice.
+#
+#   on:
+#     workflow_run: # zizmor: ignore[dangerous-triggers] the job runs no code of the pull request
+#       workflows: [Checks, Pre-commit]
+#       types: [completed]
+#   permissions: {}
+#   cache-mode: none
+#   jobs:
+#     rerun:
+#       if: >-
+#         github.event.workflow_run.event == 'pull_request' &&
+#         github.event.workflow_run.run_attempt == 1 &&
+#         github.event.workflow_run.conclusion != 'success'
+#       uses: dan-petty/github-workflows/.github/workflows/rerun-transient.yml@<sha> # vX.Y.Z
+#       permissions:
+#         actions: write
+#         checks: read
+#         contents: read
+#         pull-requests: write
+#       with:
+#         run-id: ${{ github.event.workflow_run.id }}
+#         gate-jobs: CI gate
+#
+# A run of the event workflow_run uses the workflow file of the default branch and its token can write.
+# So the job checks out no commit of the pull request, runs no program of it and gives no text of a log
+# to a shell, to an output or to a comment.
+on:
+  workflow_call:
+    inputs:
+      run-id:
+        description: The id of the workflow run that failed.
+        type: string
+        required: true
+      gate-jobs:
+        description: >-
+          The names of the jobs that only join other jobs, one on each line. Their log holds no cause, so
+          the job does not judge them.
+        type: string
+        default: ""
+      dry-run:
+        description: Print the decision, start no job again and write no comment.
+        type: boolean
+        default: false
+      runs-on:
+        description: >-
+          The runner label of the job, such as the name of a runner scale set of the caller. Empty
+          selects the GitHub-hosted runner ubuntu-26.04.
+        type: string
+        default: ""
+
+permissions: {}
+
+jobs:
+  rerun:
+    name: Rerun transient
+    runs-on: ${{ inputs.runs-on || 'ubuntu-26.04' }}
+    timeout-minutes: 5
+    permissions:
+      actions: write # Read the logs of the run, and start its failed jobs again.
+      checks: read # Read the annotations of a job that has no log.
+      contents: read # Check out the script of this workflow.
+      pull-requests: write # Write the comment on the pull request.
+
+    steps:
+      - name: Check out the script of this workflow
+        timeout-minutes: 2
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .workflow-source
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /scripts/rerun-transient.sh
+
+      - name: Run the failed jobs again when the cause is temporary
+        timeout-minutes: 3
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          RUN_ID: ${{ inputs.run-id }}
+          GATE_JOBS: ${{ inputs.gate-jobs }}
+          MODE: ${{ inputs.dry-run && '--dry-run' || '--apply' }}
+        run: .workflow-source/scripts/rerun-transient.sh "$MODE" "$RUN_ID"
