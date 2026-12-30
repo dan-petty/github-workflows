@@ -37,6 +37,7 @@ and DevSecOps.
 | [`generated-files.yml`](#generated-filesyml) | Builds the files of a folder with a make target and commits them to a pull request with the token of a GitHub App that the caller supplies |
 | [`labels.yml`](#labelsyml) | Creates and updates the labels of a repository from a file |
 | [`issue-from-file.yml`](#issue-from-fileyml) | Creates an issue from a Markdown file, for work that a schedule brings back |
+| [`rerun-transient.yml`](#rerun-transientyml) | Runs the failed jobs of a pull request again, one time, when the cause is temporary, such as a registry that did not answer |
 | [`ghcr-retention.yml`](#ghcr-retentionyml) | Deletes the old container package versions that the inputs select from GitHub Container Registry |
 
 A minimal call:
@@ -58,8 +59,8 @@ inputs and the permissions that it needs.
 
 | Path | Content |
 | --- | --- |
-| `.github/workflows/` | The reusable workflows ("Workflows"), CI (`ci.yml`), and the callers of this repository: the image check (`image-caller.yml`), the label sync (`labels-caller.yml`), the documentation site (`pages-caller.yml`), the title check (`pr-title-caller.yml`) and the releases (`release-caller.yml`). |
-| `scripts/` | The scripts that the reusable workflows `advisories.yml` (`publish-advisories.sh`), `image.yml` (`image-check.sh`), `k8s-validate.yml` (`k8s-validate.sh` and `run-checks.sh`), `opentofu.yml` (`opentofu-check.sh`) and `private-data.yml` (`private-data-scan.sh`) run. |
+| `.github/workflows/` | The reusable workflows ("Workflows"), CI (`ci.yml`), and the callers of this repository: the image check (`image-caller.yml`), the label sync (`labels-caller.yml`), the documentation site (`pages-caller.yml`), the title check (`pr-title-caller.yml`), the releases (`release-caller.yml`) and the new attempt after a temporary failure (`rerun-transient-caller.yml`). |
+| `scripts/` | The scripts that the reusable workflows `advisories.yml` (`publish-advisories.sh`), `image.yml` (`image-check.sh`), `k8s-validate.yml` (`k8s-validate.sh` and `run-checks.sh`), `opentofu.yml` (`opentofu-check.sh`), `private-data.yml` (`private-data-scan.sh`) and `rerun-transient.yml` (`rerun-transient.sh`) run. |
 | `.kube-linter.yaml` | The shared kube-linter config of `k8s-validate.yml`. |
 | `.gitleaks.toml` | The shared rules of the private-data guard ("Private-data guard"). |
 | `.pre-commit-hooks.yaml` | The pre-commit hook of the private-data guard ("Pre-commit hooks"). |
@@ -168,13 +169,13 @@ This repository calls each workflow of its own commit, except `generated-files.y
 calls `changes.yml`, calls `lint.yml`, calls `ansible.yml` with the fixture of `tests/fixtures/ansible/` and calls
 `opentofu.yml` with the fixture of `tests/fixtures/opentofu/`,
 `image-caller.yml` calls `image.yml` with the fixture of `tests/fixtures/image/`,
-`labels-caller.yml` calls `labels.yml`, `pr-title-caller.yml` calls `pr-title.yml` and
-`release-caller.yml` calls `release.yml`. The
+`labels-caller.yml` calls `labels.yml`, `pr-title-caller.yml` calls `pr-title.yml`,
+`release-caller.yml` calls `release.yml` and `rerun-transient-caller.yml` calls `rerun-transient.yml`. The
 workflow `lint.yml` runs [zizmor](https://docs.zizmor.sh/) over the workflows: each action has a
 pin to a commit SHA, no job gets more permissions than it needs and no call passes
 `secrets: inherit`. `.github/zizmor.yml` holds its settings.
 
-`ansible.yml`, `changes.yml`, `generated-files.yml`, `ghcr-retention.yml`, `image.yml`, `issue-from-file.yml`, `k8s-validate.yml`, `labels.yml`, `lint.yml`, `opentofu.yml`, `pages.yml`, `pr-title.yml`, `pre-commit.yml`, `private-data.yml` and `python-dist.yml` take the input
+`ansible.yml`, `changes.yml`, `generated-files.yml`, `ghcr-retention.yml`, `image.yml`, `issue-from-file.yml`, `k8s-validate.yml`, `labels.yml`, `lint.yml`, `opentofu.yml`, `pages.yml`, `pr-title.yml`, `pre-commit.yml`, `private-data.yml`, `python-dist.yml` and `rerun-transient.yml` take the input
 `runs-on`, the runner label of the called job.
 Empty, the default, selects the GitHub-hosted runner `ubuntu-26.04`. A `workflow_call` input is a
 boolean, a number or a string, so the input names one label, such as the name of a runner scale set.
@@ -1223,6 +1224,65 @@ jobs:
 The output `issue-number` holds the number of the issue. `github-actions[bot]` is the author of the
 issue, and an event of its token starts no other workflow.
 
+### `rerun-transient.yml`
+
+`.github/workflows/rerun-transient.yml` (`on: workflow_call`) runs the failed jobs of a workflow run
+again, one time, when the log of each failed job shows a temporary cause. `scripts/rerun-transient.sh`
+holds the rule. It uses no model and stores no state: GitHub counts the attempts of a run.
+
+| The log of a failed job shows | Result |
+| --- | --- |
+| A download, a registry, a Git server or the network that failed, a server that answered 429 or 5xx, a runner that stopped, or a time limit | The failed jobs run again, and one comment on the pull request names each job and its cause |
+| A failed test or policy, also when the log holds the text of a network error | No new attempt |
+| No known cause | No new attempt |
+| GitHub started no job, such as for a spending limit | No new attempt |
+
+One failed job with no temporary cause is enough for no new attempt, because the pull request then needs
+a new commit, which runs each check again. The job also leaves a run that is not the first attempt, a run
+that is not of a pull request, a pull request of a fork, and a pull request that is closed or has a newer
+commit. It never changes the code, a check or the pull request, and it never merges.
+
+Name only checks in `workflows`. A second attempt of a release or a deploy can do a step twice.
+
+```yaml
+on:
+  workflow_run: # zizmor: ignore[dangerous-triggers] the job runs no code of the pull request
+    workflows: [Checks, Pre-commit]
+    types: [completed]
+
+permissions: {}
+
+jobs:
+  rerun:
+    if: >-
+      github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.run_attempt == 1 &&
+      github.event.workflow_run.conclusion != 'success'
+    uses: dan-petty/github-workflows/.github/workflows/rerun-transient.yml@<sha> # vX.Y.Z
+    permissions:
+      actions: write
+      checks: read
+      contents: read
+      pull-requests: write
+    with:
+      run-id: ${{ github.event.workflow_run.id }}
+      gate-jobs: CI gate
+```
+
+| Input | Content |
+| --- | --- |
+| `run-id` | The id of the workflow run that failed. Required. |
+| `gate-jobs` | The names of the jobs that only join other jobs, one on each line. The job does not judge them. |
+| `dry-run` | `true` prints the decision, starts no job again and writes no comment. The default is `false`. |
+| `runs-on` | The runner label of the job. Empty selects `ubuntu-26.04` ("Call the reusable workflows"). |
+
+GitHub starts a workflow with the event `workflow_run` from the default branch, with a token that can
+write. So the job checks out no commit of the pull request and runs no program of it, and the comment holds
+fixed words and the names of the jobs, never the text of a log.
+
+To see the decision for a run, with no change:
+`REPOSITORY=<owner>/<name> GATE_JOBS="CI gate" scripts/rerun-transient.sh --dry-run <run-id>`.
+
 ### `lint.yml`
 
 `.github/workflows/lint.yml` (`on: workflow_call`) checks the workflows, the shell scripts, the
@@ -1426,6 +1486,7 @@ To run a job locally, run its command from the repository root in the devtools i
 | Python distribution | `tests/test-python-dist.sh` (in the job Changes output) |
 | Generated files | `tests/test-generated-files.sh` (in the job Changes output) |
 | Pages | `tests/test-pages.sh` (in the job Changes output) |
+| Rerun transient | `tests/test-rerun-transient.sh` (in the job Changes output) |
 | Workflows / Lint | `actionlint`, `git ls-files -z '*.sh' \| xargs -0 -r shellcheck`, `zizmor --offline .github/` and `git ls-files -z '*.yaml' '*.yml' \| xargs -0 -r yamllint --strict`. The Renovate validator runs only in CI, as the action of `lint.yml`. |
 | Repository template | `tests/test-repository-template.sh` ([templates/README.md](templates/README.md#test)), `tests/test-release-hold.sh`, `tests/test-release-credentials.sh` and `tests/test-publish-advisories.sh` |
 

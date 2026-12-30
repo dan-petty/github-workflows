@@ -1,0 +1,33 @@
+name: Rerun transient
+
+# Covers the checks of this repository with the reusable workflow rerun-transient.yml of the same
+# commit, as each other repository calls it at a release tag. The workflow Release is not in the list: a
+# second attempt of a release can do a step twice. GitHub starts this workflow from the default branch
+# only, so the first run comes after the merge.
+on:
+  workflow_run: # zizmor: ignore[dangerous-triggers] the job runs no code of the pull request
+    workflows:
+      - CI
+      - Image check
+      - PR Title
+    types:
+      - completed
+
+permissions: {}
+
+jobs:
+  rerun:
+    name: Rerun transient
+    if: >-
+      github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.run_attempt == 1 &&
+      github.event.workflow_run.conclusion != 'success'
+    uses: $/.github/workflows/rerun-transient.yml
+    permissions:
+      actions: write # Read the logs of the run, and start its failed jobs again.
+      checks: read # Read the annotations of a job that has no log.
+      contents: read # Check out the script of the workflow.
+      pull-requests: write # Write the comment on the pull request.
+    with:
+      run-id: ${{ github.event.workflow_run.id }}
+      gate-jobs: CI gate
