@@ -1,12 +1,21 @@
 # github-workflows
 
-Reusable GitHub Actions workflows and a Copier template for new repositories, with versioned
-releases. They are for repositories that hold infrastructure code, container images or Python
-projects. One release tag covers the workflows and the template. The repository also holds shared
-Renovate presets ([`renovate/`](renovate/README.md)).
+Reusable GitHub Actions workflows, and a template that gives each new repository the same checks.
+They're for repositories with infrastructure code, container images or Python projects.
 
-A repository renders the template once, and the template writes the callers of the common
-workflows. A repository can also call one workflow without the template.
+You can use as much as you need:
+
+- **One workflow:** call it from your own repository, as the example below shows.
+- **The template:** render it once with [Copier](https://copier.readthedocs.io/), and it sets up the
+  common workflows for you.
+- **The Renovate presets:** extend the shared settings for dependency updates
+  ([`renovate/`](renovate/README.md)).
+
+Each release has a version tag that covers all of it, so you can pin one and move up when you're
+ready.
+
+Built by [Daniel Petty](https://danielpetty.com), who takes on consulting work in Kubernetes, CI/CD
+and DevSecOps.
 
 ## Workflows
 
