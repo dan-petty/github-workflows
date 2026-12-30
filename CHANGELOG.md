@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.30.0](https://github.com/dan-petty/github-workflows/compare/v0.29.0...v0.30.0) (2026-12-30)
+
+
+### Features
+
+* **ci:** run a temporary failure of a check again ([#371](https://github.com/dan-petty/github-workflows/issues/371)) ([2e56c4d](https://github.com/dan-petty/github-workflows/commit/2e56c4d26884a471b1a37ecde3c7db1710267a44))
+
 ## [0.29.0](https://github.com/dan-petty/github-workflows/compare/v0.28.7...v0.29.0) (2026-12-30)
 
 
