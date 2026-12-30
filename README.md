@@ -1251,6 +1251,7 @@ on:
     types: [completed]
 
 permissions: {}
+cache-mode: none
 
 jobs:
   rerun:

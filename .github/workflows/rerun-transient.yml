@@ -14,6 +14,7 @@ name: Rerun transient
 #       workflows: [Checks, Pre-commit]
 #       types: [completed]
 #   permissions: {}
+#   cache-mode: none
 #   jobs:
 #     rerun:
 #       if: >-

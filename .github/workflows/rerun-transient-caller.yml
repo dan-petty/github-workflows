@@ -15,6 +15,9 @@ on:
 
 permissions: {}
 
+# The job reads and writes no cache.
+cache-mode: none
+
 jobs:
   rerun:
     name: Rerun transient
