@@ -14,8 +14,9 @@ trap 'rm -rf "$work"' EXIT
 # targets with a HIGH defect only: a scan whose --severity holds that word finds it, writes a result
 # to its SARIF file and exits with the value of --exit-code, so a scan with --exit-code 0 exits 0.
 # FAKE_TRIVY_BROKEN holds the targets whose scan cannot run. The fake reads the host cache
-# directory mounted at /cache: on --download-db-only it writes the database there, and a scan whose
-# host cache holds no database fails. With FAKE_TRIVY_SLOW=1 a scan takes a lock in its host cache
+# directory mounted at /cache: on --download-db-only and --download-java-db-only it does what Trivy does.
+# It keeps a database whose NextUpdate is later than now, and writes a new one in place of each other.
+# FAKE_REGISTRY_DOWN=1 fails each download. A scan whose host cache holds no database fails. With FAKE_TRIVY_SLOW=1 a scan takes a lock in its host cache
 # directory and sleeps 6 seconds; a scan that cannot take the lock sleeps 5 seconds, writes no SARIF
 # file and exits 1 with the cache lock error of Trivy.
 mkdir -p "$work/bin"
@@ -61,10 +62,20 @@ if [ "$1" = "run" ]; then
     esac
   done
   case " $* " in
-    *" --download-db-only "*)
-      mkdir -p "$cache/db"
-      : >"$cache/db/trivy.db"
-      printf '{"Version":2}\n' >"$cache/db/metadata.json"
+    *" --download-db-only "* | *" --download-java-db-only "*)
+      kind=db name=trivy.db
+      case " $* " in *" --download-java-db-only "*) kind=java-db name=trivy-java.db ;; esac
+      next="$(jq -r '.NextUpdate // ""' "$cache/$kind/metadata.json" 2>/dev/null || true)"
+      if [ -f "$cache/$kind/$name" ] && [[ "$next" > "$(date -u +%Y-%m-%dT%H:%M:%SZ)" ]]; then exit 0; fi
+      if [ "${FAKE_REGISTRY_DOWN-}" = 1 ]; then
+        echo "FATAL failed to download the $kind" >&2
+        exit 1
+      fi
+      echo "DOWNLOAD $kind" >>"$FAKE_DOCKER_LOG"
+      mkdir -p "$cache/$kind"
+      echo new >"$cache/$kind/$name.new"
+      mv "$cache/$kind/$name.new" "$cache/$kind/$name"
+      printf '{"Version":2,"NextUpdate":"2999-01-01T00:00:00Z"}\n' >"$cache/$kind/metadata.json"
       exit 0
       ;;
   esac
@@ -137,7 +148,7 @@ new_caller() {
   : >"$FAKE_DOCKER_LOG"
   unset TARGETS SMOKE_DOCKERFILE SMOKE_COMMAND REPORT_ONLY_TARGETS TRIVY_IGNORE_FILE GATE_SEVERITY
   unset FAKE_TRIVY_FAIL FAKE_TRIVY_HIGH FAKE_TRIVY_BROKEN FAKE_TRIVY_SLOW
-  unset FAKE_DOCKER_STORE FAKE_DOCKER_INFO_BROKEN
+  unset FAKE_DOCKER_STORE FAKE_DOCKER_INFO_BROKEN FAKE_REGISTRY_DOWN TRIVY_DB_DIR
 }
 
 expect_ok() {
@@ -413,6 +424,95 @@ printf 'misconfigurations: []\n' >"$caller/.trivyignore.yaml"
 run_step tags
 run_step scan
 expect_log "scan: the ignore file of the caller" "--ignorefile /work/.trivyignore.yaml"
+
+# The copies of the databases that trivy-db.yml keeps. A valid copy gives no download, an old copy or no
+# copy gives one, and no valid database fails the step, also when an old copy is there.
+db_copy() { # KIND FILE NEXT_UPDATE
+  export TRIVY_DB_DIR="$caller/copies"
+  mkdir -p "$TRIVY_DB_DIR/$1"
+  echo copy >"$TRIVY_DB_DIR/$1/$2"
+  printf '{"Version":2,"NextUpdate":"%s"}\n' "$3" >"$TRIVY_DB_DIR/$1/metadata.json"
+}
+expect_db() { # NAME KIND/FILE TEXT
+  local target
+  for target in alpha beta-app; do
+    if [ "$(cat "$caller/.image-check/trivy-caches/$target/$2" 2>/dev/null)" = "$3" ]; then
+      pass "$1 ($target)"
+    else
+      fail "$1 ($target)"
+    fi
+  done
+}
+valid=2999-01-01T00:00:00Z
+old=2001-01-01T00:00:00Z
+
+new_caller
+export TARGETS=$'alpha\nbeta-app' FAKE_REGISTRY_DOWN=1
+db_copy db trivy.db "$valid"
+db_copy java-db trivy-java.db "$valid"
+run_step tags
+run_step scan
+expect_ok "databases: valid copies need no registry"
+expect_no_log "databases: valid copies give no download" "DOWNLOAD"
+expect_db "databases: each target reads the copy" db/trivy.db copy
+expect_db "databases: each target reads the copy of the Java database" java-db/trivy-java.db copy
+if grep -qF "image-check: the database db: {\"Version\":2,\"NextUpdate\":\"$valid\"}" "$work/out"; then
+  pass "databases: the job log names the age of the database"
+else
+  fail "databases: the job log names the age of the database"
+fi
+run_step gate
+expect_ok "databases: the gate passes with valid copies"
+
+new_caller
+export TARGETS=$'alpha\nbeta-app'
+db_copy db trivy.db "$old"
+run_step tags
+run_step scan
+expect_ok "databases: an old copy does not fail the step"
+if [ "$(grep -cF "DOWNLOAD db" "$FAKE_DOCKER_LOG")" = 1 ]; then
+  pass "databases: an old copy gives one download for all targets"
+else
+  fail "databases: an old copy gives one download for all targets"
+fi
+expect_db "databases: no target reads an old copy" db/trivy.db new
+
+new_caller
+export TARGETS=$'alpha\nbeta-app' FAKE_REGISTRY_DOWN=1
+db_copy db trivy.db "$old"
+run_step tags
+run_step scan
+expect_fail "databases: an old copy and no registry fail the step"
+expect_no_log "databases: an old copy and no registry scan nothing" "--format sarif"
+run_step gate
+expect_fail "databases: the gate then fails too"
+
+new_caller
+export TARGETS=$'alpha\nbeta-app' FAKE_REGISTRY_DOWN=1 TRIVY_DB_DIR="$work/no-such-folder"
+run_step tags
+run_step scan
+expect_fail "databases: no copy and no registry fail the step"
+
+new_caller
+export TARGETS=$'alpha\nbeta-app' TRIVY_DB_DIR="$work/no-such-folder"
+run_step tags
+run_step scan
+expect_ok "databases: no copy gives a download"
+expect_log "databases: no copy downloads the vulnerability database" "DOWNLOAD db"
+expect_no_log "databases: no copy downloads no Java database before a scan needs it" "DOWNLOAD java-db"
+
+new_caller
+export TARGETS=$'alpha\nbeta-app' FAKE_REGISTRY_DOWN=1
+db_copy db trivy.db "$valid"
+db_copy java-db trivy-java.db "$old"
+run_step tags
+run_step scan
+expect_ok "databases: an old copy of the Java database does not fail the step"
+if [ -e "$caller/.image-check/trivy-caches/alpha/java-db" ]; then
+  fail "databases: no target gets the old copy of the Java database"
+else
+  pass "databases: no target gets the old copy of the Java database"
+fi
 
 # The slow scan: the two targets of the fixture scan at the same time, each scan takes more than 5
 # seconds and holds a lock in its host cache directory. A shared cache makes one scan fail on the

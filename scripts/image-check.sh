@@ -18,8 +18,11 @@
 #   smoke-command  SMOKE_COMMAND once for each target, with TARGET and IMAGE_REF in its environment.
 #                  Empty SMOKE_COMMAND does no work.
 #   scan           Trivy (the image TRIVY_IMAGE, run with docker) on each image, all at the same time. The
-#                  step downloads the database once into STATE_DIR/trivy-cache, copies the db directory
-#                  into one cache directory per target at STATE_DIR/trivy-caches/<target>, and mounts
+#                  step moves the copies of the databases in TRIVY_DB_DIR to STATE_DIR/trivy-cache. Trivy
+#                  uses a copy that is still valid, and downloads a new one when the copy is old or
+#                  missing. The step fails when it gets no valid database, so an old copy never decides a
+#                  scan. The step links the databases into one cache directory per target at
+#                  STATE_DIR/trivy-caches/<target>, and mounts
 #                  that cache at /cache with TRIVY_CACHE_DIR=/cache, so parallel scans take no shared
 #                  cache lock. Each Trivy image invocation passes --config /dev/null, so a trivy.yaml
 #                  of the caller cannot change the scan. Each target scan passes --scanners vuln and
@@ -44,6 +47,8 @@
 #   GATE_SEVERITY        the severities that fail a gate target: HIGH,CRITICAL (default) or CRITICAL.
 #   TRIVY_IMAGE          the Trivy image reference, with a digest.
 #   TRIVY_IGNORE_FILE    the Trivy ignore file, used when it exists. Default: .trivyignore.yaml
+#   TRIVY_DB_DIR         the folder of the copies of the databases, db and java-db, that
+#                        .github/workflows/trivy-db.yml keeps. Empty or no such folder: no copy.
 #   STATE_DIR            the folder of the files of the steps. Default: .image-check
 set -euo pipefail
 
@@ -191,8 +196,33 @@ scan_one() {
   echo "$code" >"$state_dir/status/$target"
 }
 
+# databases: a valid vulnerability database in STATE_DIR/trivy-cache, one time for all targets. Trivy
+# reads NextUpdate of the copy: it makes no request for a valid copy, and it exits 1 when the copy is
+# old or missing and no registry answers.
+databases() {
+  local cache_dir="$state_dir/trivy-cache" kind
+  for kind in db java-db; do
+    if [ -n "${TRIVY_DB_DIR-}" ] && [ -f "$TRIVY_DB_DIR/$kind/metadata.json" ]; then
+      mv "$TRIVY_DB_DIR/$kind" "$cache_dir/"
+    fi
+  done
+  trivy "$cache_dir" image --config /dev/null --download-db-only
+  # Only a target with a Java archive reads the other database, and its scan downloads it then. So
+  # the step refreshes an old copy for all targets, and a failed download only removes that copy.
+  if [ -d "$cache_dir/java-db" ] &&
+    ! trivy "$cache_dir" image --config /dev/null --download-java-db-only; then
+    echo "image-check: the copy of the Java database is old, and the scan that needs it downloads its own" >&2
+    rm -rf "$cache_dir/java-db"
+  fi
+  for kind in db java-db; do
+    if [ -f "$cache_dir/$kind/metadata.json" ]; then
+      echo "image-check: the database $kind: $(cat "$cache_dir/$kind/metadata.json")"
+    fi
+  done
+}
+
 step_scan() {
-  local target tag
+  local target tag kind
   local -a pids=()
   [ -n "${TRIVY_IMAGE-}" ] || die "TRIVY_IMAGE is empty"
   # The SARIF file and the table hold HIGH and CRITICAL findings, so the gate reads no other severity.
@@ -203,11 +233,15 @@ step_scan() {
   report_only="$(words "${REPORT_ONLY_TARGETS-}")"
   rm -rf "$state_dir/sarif" "$state_dir/status" "$state_dir/trivy-cache" "$state_dir/trivy-caches"
   mkdir -p "$state_dir/sarif" "$state_dir/status" "$state_dir/trivy-cache"
-  # One download of the database, so each target cache gets a copy of it.
-  trivy "$state_dir/trivy-cache" image --config /dev/null --download-db-only
+  databases
   while IFS=$'\t' read -r target tag; do
     mkdir -p "$state_dir/trivy-caches/$target"
-    cp -R "$state_dir/trivy-cache/db" "$state_dir/trivy-caches/$target/"
+    # A link takes no disk space. A scan only reads the file, and an update of Trivy writes a new file.
+    for kind in db java-db; do
+      if [ -d "$state_dir/trivy-cache/$kind" ]; then
+        cp -Rl "$state_dir/trivy-cache/$kind" "$state_dir/trivy-caches/$target/"
+      fi
+    done
     scan_one "$target" "$tag" &
     pids+=("$!")
   done < <(tagged)

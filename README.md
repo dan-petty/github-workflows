@@ -25,6 +25,7 @@ and DevSecOps.
 | [`opentofu.yml`](#opentofuyml) | Checks OpenTofu code: format, tflint, `trivy config` and `tofu validate` |
 | [`ansible.yml`](#ansibleyml) | Runs ansible-lint or the make targets of the caller, builds a collection and runs a test script |
 | [`image.yml`](#imageyml) | Builds, smoke tests and scans container images with Trivy, and uploads the results to code scanning |
+| [`trivy-db.yml`](#trivy-dbyml) | Keeps a copy of the Trivy databases in the Actions cache, so the scans of pull requests download none |
 | [`lint.yml`](#lintyml) | Lints workflows, shell scripts, YAML files and the Renovate config, with zizmor for workflow security |
 | [`private-data.yml`](#private-datayml) | Scans for secrets and private data with gitleaks |
 | [`pre-commit.yml`](#pre-commityml) | Runs the pre-commit hooks of the caller on each file |
@@ -60,7 +61,7 @@ inputs and the permissions that it needs.
 | Path | Content |
 | --- | --- |
 | `.github/workflows/` | The reusable workflows ("Workflows"), CI (`ci.yml`), and the callers of this repository: the image check (`image-caller.yml`), the label sync (`labels-caller.yml`), the documentation site (`pages-caller.yml`), the title check (`pr-title-caller.yml`), the releases (`release-caller.yml`) and the new attempt after a temporary failure (`rerun-transient-caller.yml`). |
-| `scripts/` | The scripts that the reusable workflows `advisories.yml` (`publish-advisories.sh`), `image.yml` (`image-check.sh`), `k8s-validate.yml` (`k8s-validate.sh` and `run-checks.sh`), `opentofu.yml` (`opentofu-check.sh`), `private-data.yml` (`private-data-scan.sh`) and `rerun-transient.yml` (`rerun-transient.sh`) run. |
+| `scripts/` | The scripts that the reusable workflows `advisories.yml` (`publish-advisories.sh`), `image.yml` (`image-check.sh`), `k8s-validate.yml` (`k8s-validate.sh` and `run-checks.sh`), `opentofu.yml` (`opentofu-check.sh`), `private-data.yml` (`private-data-scan.sh`), `rerun-transient.yml` (`rerun-transient.sh`) and `trivy-db.yml` (`trivy-db.sh`) run. |
 | `.kube-linter.yaml` | The shared kube-linter config of `k8s-validate.yml`. |
 | `.gitleaks.toml` | The shared rules of the private-data guard ("Private-data guard"). |
 | `.pre-commit-hooks.yaml` | The pre-commit hook of the private-data guard ("Pre-commit hooks"). |
@@ -168,14 +169,14 @@ This repository calls each workflow of its own commit, except `generated-files.y
 `ci.yml` calls `k8s-validate.yml` with the fixtures of `tests/fixtures/`, calls `private-data.yml`,
 calls `changes.yml`, calls `lint.yml`, calls `ansible.yml` with the fixture of `tests/fixtures/ansible/` and calls
 `opentofu.yml` with the fixture of `tests/fixtures/opentofu/`,
-`image-caller.yml` calls `image.yml` with the fixture of `tests/fixtures/image/`,
+`image-caller.yml` calls `trivy-db.yml`, and then `image.yml` with the fixture of `tests/fixtures/image/`,
 `labels-caller.yml` calls `labels.yml`, `pr-title-caller.yml` calls `pr-title.yml`,
 `release-caller.yml` calls `release.yml` and `rerun-transient-caller.yml` calls `rerun-transient.yml`. The
 workflow `lint.yml` runs [zizmor](https://docs.zizmor.sh/) over the workflows: each action has a
 pin to a commit SHA, no job gets more permissions than it needs and no call passes
 `secrets: inherit`. `.github/zizmor.yml` holds its settings.
 
-`ansible.yml`, `changes.yml`, `generated-files.yml`, `ghcr-retention.yml`, `image.yml`, `issue-from-file.yml`, `k8s-validate.yml`, `labels.yml`, `lint.yml`, `opentofu.yml`, `pages.yml`, `pr-title.yml`, `pre-commit.yml`, `private-data.yml`, `python-dist.yml` and `rerun-transient.yml` take the input
+`ansible.yml`, `changes.yml`, `generated-files.yml`, `ghcr-retention.yml`, `image.yml`, `issue-from-file.yml`, `k8s-validate.yml`, `labels.yml`, `lint.yml`, `opentofu.yml`, `pages.yml`, `pr-title.yml`, `pre-commit.yml`, `private-data.yml`, `python-dist.yml`, `rerun-transient.yml` and `trivy-db.yml` take the input
 `runs-on`, the runner label of the called job.
 Empty, the default, selects the GitHub-hosted runner `ubuntu-26.04`. A `workflow_call` input is a
 boolean, a number or a string, so the input names one label, such as the name of a runner scale set.
@@ -646,16 +647,17 @@ reads each input through `env`:
 | Read the tags | `docker buildx bake --print`: the first tag of each target |
 | Build the smoke stage | When `smoke-dockerfile` is set: the stage `<target>-smoke` of that file for each target, with the build argument `<TARGET>_IMAGE` set to the tag. `<TARGET>` is the target name in upper case, with `_` in place of `-`. The build context is the repository root |
 | Run the smoke command | When `smoke-command` is set: that command in the repository root for each target, with the environment variables `TARGET` and `IMAGE_REF` |
-| Scan | [Trivy](https://trivy.dev/) of each image at the same time (`docker run` of the Trivy image, pinned by digest), for the severities `HIGH` and `CRITICAL`, with `--config /dev/null`, `--scanners vuln` and `--ignore-unfixed`. A second scan of a gate target decides the gate on the severities of `gate-severity`. The scan downloads the Trivy database once into `STATE_DIR/trivy-cache`, copies its `db` directory into a per-target cache `STATE_DIR/trivy-caches/<target>`, and mounts each target cache at `/cache` with `TRIVY_CACHE_DIR=/cache`, so parallel scans take no shared cache lock. The scan reads the file `.trivyignore.yaml` of the caller when it exists. A target of `report-only-targets` gets the exit code 0. The scan of each target writes one SARIF file with the id `trivy-image-<target>/` |
+| Scan | [Trivy](https://trivy.dev/) of each image at the same time (`docker run` of the Trivy image, pinned by digest), for the severities `HIGH` and `CRITICAL`, with `--config /dev/null`, `--scanners vuln` and `--ignore-unfixed`. A second scan of a gate target decides the gate on the severities of `gate-severity`. The scan gets one valid Trivy database for all targets in `STATE_DIR/trivy-cache` ("[`trivy-db.yml`](#trivy-dbyml)"), links it into a per-target cache `STATE_DIR/trivy-caches/<target>`, and mounts each target cache at `/cache` with `TRIVY_CACHE_DIR=/cache`, so parallel scans take no shared cache lock. The scan reads the file `.trivyignore.yaml` of the caller when it exists. A target of `report-only-targets` gets the exit code 0. The scan of each target writes one SARIF file with the id `trivy-image-<target>/` |
 | Upload | `github/codeql-action/upload-sarif` of the folder of the SARIF files, also when a scan failed. Code scanning shows one analysis for each target, with the category `trivy-image-<target>` |
 | Fail on a scan | After the upload, the job fails when a gate target holds a finding of `gate-severity`, or when a scan did not finish |
 
 The scan passes `--config /dev/null` to every Trivy image invocation, so a caller's root
 `trivy.yaml` cannot change an image scan. It passes `--scanners vuln` and `--ignore-unfixed`, so
-secret scanning is off and an unfixed finding does not fail the gate. The scan downloads the Trivy
-database once into `STATE_DIR/trivy-cache`, copies its `db` directory into a per-target cache
-`STATE_DIR/trivy-caches/<target>`, and mounts each target cache at `/cache` with
-`TRIVY_CACHE_DIR=/cache`, so parallel scans take no shared cache lock. When a target holds a
+secret scanning is off and an unfixed finding does not fail the gate. Before the scan, the job restores
+the copies of the databases that `trivy-db.yml` keeps in the cache of the caller. Trivy uses a copy that is
+still valid, and makes no request for it. When the copy is old or missing, Trivy downloads the database,
+and the scan step fails when it cannot. So an old database never decides a scan, and a caller with no
+`trivy-db.yml` gets one download for each job. The job log names the time at which the database gets old. When a target holds a
 `HIGH` or `CRITICAL` finding, also a report-only one, a Trivy scan with `--format table` and no
 output file prints the findings in the job log. So with `gate-severity: CRITICAL`, a `HIGH` finding reaches the SARIF file
 and the job log, and does not fail the job.
@@ -704,10 +706,62 @@ jobs:
 | `smoke-command` | A shell command for each target. Empty runs no command. |
 | `report-only-targets` | The targets that Trivy scans with the exit code 0, one on each line. Empty makes each target a gate target. |
 | `gate-severity` | The severities that fail the job: `HIGH,CRITICAL` (default) or `CRITICAL`. Another value fails the scan step. |
+| `java-db` | `true` also restores the copy of the Java database, about 1 GB. Set it when an image holds a Java archive. Default `false`. |
 | `runs-on` | The runner label of the job. Empty selects `ubuntu-26.04` ("Call the reusable workflows"). |
 | `timeout-minutes` | The time limit of the job. Default 30. |
 | `build-timeout-minutes` | The time limit of each of the steps that build the targets and the smoke stages, and run the smoke command. Default 20. |
 | `scan-timeout-minutes` | The time limit of the scan step. Default 10. |
+
+### `trivy-db.yml`
+
+`.github/workflows/trivy-db.yml` (`on: workflow_call`) keeps one copy of the Trivy databases in the GitHub
+Actions cache of the caller. The scans of `image.yml` read the copy, so a pull request downloads no
+database from a registry. The job `Refresh <database>` runs these steps, with the script
+`scripts/trivy-db.sh` of the commit of the workflow:
+
+| Step | Command |
+| --- | --- |
+| Find the newest copy | [`actions/cache/restore`](https://github.com/actions/cache/tree/main/restore) with `lookup-only: true`, which downloads nothing. The key of a copy ends with the time at which the copy gets old, `NextUpdate` of Trivy |
+| Read the time | `needed=false` when the copy stays valid for `min-hours` hours. The job then ends |
+| Download the database | `docker run` of the Trivy image, pinned by digest, with `--download-db-only` or `--download-java-db-only`. It fails when no registry answers, and the older copy stays |
+| Save the copy | `actions/cache/save` |
+| Delete the older copies | The two newest copies stay, because a job can still read the older one |
+
+Trivy builds the vulnerability database each 6 hours, and a build is valid for 24 hours. The Java database
+is valid for 3 days. So call the workflow two times a day. A pull request reads only the caches of its own
+ref and of the default branch, so the caller must run on the default branch:
+
+```yaml
+on:
+  schedule:
+    - cron: "23 1,13 * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  trivy-db:
+    name: Trivy databases
+    uses: dan-petty/github-workflows/.github/workflows/trivy-db.yml@<sha> # vX.Y.Z
+    permissions:
+      actions: write
+      contents: read
+    with:
+      java-db: true
+```
+
+The copies need about 2.1 GB of the 10 GB of cache that a repository gets, or about 0.2 GB with no Java
+database. Do not read a copy in the scan that gates a release: that scan downloads its own database.
+
+| Input | Content |
+| --- | --- |
+| `java-db` | `true` also keeps the Java database, which Trivy reads for an image with a Java archive. Default `false`. |
+| `min-hours` | The hours that a copy must stay valid, more than the hours between two runs. Default 13. |
+| `runs-on` | The runner label of the jobs. It needs Docker, and `gh` for the last step. Empty selects `ubuntu-26.04` ("Call the reusable workflows"). |
 
 ### `opentofu.yml`
 
