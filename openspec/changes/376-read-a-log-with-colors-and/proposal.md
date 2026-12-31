@@ -16,19 +16,23 @@ registry does not serve.
 
 - Each job log request passes `--allow-escape-sequences`. The script keeps removing the escape sequences
   in `classify` before it searches the lines.
-- When a log request fails with an error message of `gh`, the script prints the name of the job and that
-  message, and leaves the run as it is. A log request that fails with no message keeps the annotation
-  fallback for a job that never started or whose runner went away.
+- When a job log request fails with a message of `gh` that names neither `HTTP 404` nor `HTTP 410`, the
+  script prints the name of the job and that message, and leaves the run as it is. A failed request
+  with `HTTP 404` or `HTTP 410` keeps the annotation fallback for a job that never started, whose runner
+  went away, or whose log expired.
 - The cause `a container registry did not answer` also matches `BLOB_UNKNOWN: blob unknown to registry`.
 - The script waits 300 seconds before it starts the new attempt when any failed job has the cause of a
   container registry. It reads the wait from `RERUN_TRANSIENT_REGISTRY_WAIT_SECONDS` when that variable
-  is set. Another temporary cause waits no time.
+  is set. A value that is not a whole number of seconds prints the name of the variable and the value
+  and leaves the run. Another temporary cause waits no time.
+- After the wait, and before the request that writes, the script checks again that the pull request is
+  open and that the run belongs to its newest commit, and leaves the run when that check fails.
 - `.github/workflows/rerun-transient.yml` gives its job and its step time limits above the wait: the step
   `Run the failed jobs again when the cause is temporary` goes from 3 to 8 minutes and the job from 5 to
   10, because a step of 3 minutes ends the script during a wait of 5 minutes.
 - `tests/test-rerun-transient.sh` gets a stub `gh` that refuses a log with an escape sequence when the
-  call has no `--allow-escape-sequences`, a stub `sleep` that records its argument, and one case for each
-  requirement of the delta.
+  call has no `--allow-escape-sequences` and writes `gh: HTTP 404` on standard error for a job with no
+  log, a stub `sleep` that records its argument, and one case for each requirement of the delta.
 - `README.md` names the missing-layer cause and the wait in the section `### rerun-transient.yml`.
 - `tests/test-rerun-transient.sh` is a behavior test of the script; it runs no test of the text of the
   README and no test that reads the time limits of the workflow file. The proof of the workflow change is
@@ -44,7 +48,8 @@ None.
 ### Modified Capabilities
 
 - `shared-workflow-rerun-transient`: the script reads a colored log, names a log it cannot read,
-  recognizes a missing registry blob, and waits after a registry fault.
+  recognizes a missing registry blob, waits after a registry fault, and checks the pull request again
+  after the wait.
 
 ## Impact
 
@@ -61,6 +66,9 @@ None.
   `--allow-escape-sequences[=true|false]   Allow printing terminal escape sequences`, and the issue
   quotes the refusal of the same tool for the log of `Static Analysis`: `the response contains terminal
   escape sequences; pass --allow-escape-sequences to output it anyway`.
+- The issue quotes the answer of the same tool for the log of a job that has no log: it writes
+  `gh: HTTP 404` on standard error and exits 1. So the rule keys on the message, and the stub `gh`
+  writes the same message, so the offline test does not pass a rule that the real tool breaks.
 - `scripts/rerun-transient.sh` line 143 is the log request with `2>/dev/null || true`, line 62 removes
   the escape sequences in `classify`, and line 50 is the registry pattern with no `BLOB_UNKNOWN`.
 - `.github/workflows/rerun-transient.yml` sets `timeout-minutes: 5` on the job and `timeout-minutes: 3`

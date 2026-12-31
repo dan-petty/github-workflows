@@ -21,19 +21,26 @@ The temporary-cause matcher SHALL treat `BLOB_UNKNOWN: blob unknown to registry`
 - **THEN** it prints `temporary a container registry did not answer`
 
 ### Requirement: Report an unreadable job log
-The script SHALL print the name of the job and the error message of `gh`, and SHALL leave the run as it
-is, when a job log request fails with an error message. A request that fails with no message SHALL keep
-the annotation of the job as its cause.
+The script SHALL keep the annotation of the job as its cause when a job log request fails with `HTTP
+404` or `HTTP 410` in the message of `gh`, because the job has no log or its log expired. When a job
+log request fails with a different message, the script SHALL print the name of the job and the message
+of `gh`, and SHALL leave the run as it is.
 
 #### Scenario: The log request returns an error
-- **WHEN** the stub `gh` fails the log request of a failed job and writes a message on standard error,
-  and `tests/test-rerun-transient.sh` runs the script with `--apply`
-- **THEN** the output holds the name of the job and the message of `gh`, and the stub records no request
-  that writes
+- **WHEN** the stub `gh` fails the log request of a failed job with the message `gh: HTTP 500`, and
+  `tests/test-rerun-transient.sh` runs the script with `--apply`
+- **THEN** the output holds the name of the job and the message `gh: HTTP 500`, and the stub records no
+  request that writes
 
 #### Scenario: The job has no log
-- **WHEN** the stub `gh` fails the log request with no message and gives the annotation
+- **WHEN** the stub `gh` fails the log request with `gh: HTTP 404` and gives the annotation
   `The job has exceeded the maximum execution time of 6m0s`
+- **THEN** the script sends the request to `rerun-failed-jobs`, because the annotation shows a
+  temporary cause
+
+#### Scenario: The log of the job expired
+- **WHEN** the stub `gh` fails the log request with `gh: HTTP 410` and gives the annotation
+  `The self-hosted runner lost communication with the server.`
 - **THEN** the script sends the request to `rerun-failed-jobs`, because the annotation shows a
   temporary cause
 
@@ -52,11 +59,28 @@ container registry. The workflow SHALL set the time limit of its job and of its 
 
 ### Requirement: Override the registry wait
 The script SHALL read the wait from `RERUN_TRANSIENT_REGISTRY_WAIT_SECONDS` when that variable is set.
+The script SHALL print the name of the variable and its value, and SHALL leave the run as it is, when
+the value is not a whole number of seconds.
 
 #### Scenario: The test sets the wait to zero
 - **WHEN** a case with a registry cause sets `RERUN_TRANSIENT_REGISTRY_WAIT_SECONDS=0`
 - **THEN** the stub `sleep` records zero seconds or no call, and the script sends the request to
   `rerun-failed-jobs`
+
+#### Scenario: The value is not a number of seconds
+- **WHEN** a case with a registry cause sets `RERUN_TRANSIENT_REGISTRY_WAIT_SECONDS=5m`
+- **THEN** the output holds the name `RERUN_TRANSIENT_REGISTRY_WAIT_SECONDS` and the value `5m`, the stub
+  `sleep` records no call, and the stub records no request that writes
+
+### Requirement: Check the pull request again after the wait
+The script SHALL check again, after the wait and before it asks GitHub to run the failed jobs again,
+that the pull request is open and that the run belongs to its newest commit. The script SHALL leave the
+run as it is when that check fails.
+
+#### Scenario: A newer commit arrives during the wait
+- **WHEN** the stub `gh` answers the second read of the pull request with a newer commit than the head
+  of the run, and a case with a registry cause runs the script with `--apply`
+- **THEN** the stub `sleep` records one call, and the stub records no request that writes
 
 ### Requirement: Do not wait for other temporary causes
 The script SHALL start the new attempt with no wait when every failed job has a temporary cause other
