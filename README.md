@@ -38,7 +38,7 @@ and DevSecOps.
 | [`generated-files.yml`](#generated-filesyml) | Builds the files of a folder with a make target and commits them to a pull request with the token of a GitHub App that the caller supplies |
 | [`labels.yml`](#labelsyml) | Creates and updates the labels of a repository from a file |
 | [`issue-from-file.yml`](#issue-from-fileyml) | Creates an issue from a Markdown file, for work that a schedule brings back |
-| [`rerun-transient.yml`](#rerun-transientyml) | Runs the failed jobs of a pull request again, one time, when the cause is temporary, such as a registry that did not answer |
+| [`rerun-transient.yml`](#rerun-transientyml) | Runs the failed jobs of a pull request or of a push to the default branch again, one time, when the cause is temporary, such as a registry that did not answer |
 | [`ghcr-retention.yml`](#ghcr-retentionyml) | Deletes the old container package versions that the inputs select from GitHub Container Registry |
 
 A minimal call:
@@ -1286,22 +1286,28 @@ holds the rule. It uses no model and stores no state: GitHub counts the attempts
 
 | The log of a failed job shows | Result |
 | --- | --- |
-| A download, a registry (also a layer that it does not serve), a Git server or the network that failed, a server that answered 429 or 5xx, a runner that stopped, or a time limit | The failed jobs run again, and one comment on the pull request names each job and its cause |
+| A download, a registry (also a layer that it does not serve), a Git server or the network that failed, a server that answered 429 or 5xx, a runner that stopped, or a time limit | The failed jobs run again, and one comment on the pull request names each job and its cause. For a push, only the summary of the job names them |
 | A failed test or policy, also when the log holds the text of a network error | No new attempt |
 | No known cause | No new attempt |
 | GitHub started no job, such as for a spending limit | No new attempt |
 
-One failed job with no temporary cause is enough for no new attempt, because the pull request then needs
-a new commit, which runs each check again. The job also leaves a run that is not the first attempt, a run
-that is not of a pull request, a pull request of a fork, and a pull request that is closed or has a newer
-commit. It never changes the code, a check or the pull request, and it never merges.
+One failed job with no temporary cause is enough for no new attempt, because the change then needs a new
+commit, which runs each check again. The job also leaves these runs:
+
+- A run that is not the first attempt.
+- A run of a pull request that comes from a fork, is closed or has a newer commit.
+- A run of a push to another branch than the default branch, or a push with a newer commit on the default
+  branch.
+- A run of each other event, such as a schedule.
+
+It never changes the code, a check or the pull request, and it never merges.
 
 The line `BLOB_UNKNOWN: blob unknown to registry` is a registry cause. After a registry cause the script
 waits 5 minutes before it starts the new attempt, because an outage can last some minutes.
 `RERUN_TRANSIENT_REGISTRY_WAIT_SECONDS` replaces the wait; a value that is not a whole number of seconds
 prints the name of the variable and its value and leaves the run. After the wait the script reads the
-run and the pull request again. It leaves the run when the run has its new attempt, or when the pull
-request is closed or has a newer commit. The script
+run and its pull request or the default branch again. It leaves the run when the run has its new attempt,
+when the pull request is closed, or when there is a newer commit. The script
 reads a log with colors. A job whose log request fails with another message than `HTTP 404` or
 `HTTP 410` leaves the run as it is, with the name of the job and the reason in the output. For
 `HTTP 404` or `HTTP 410`, the annotation of the job gives the cause.
@@ -1332,6 +1338,19 @@ jobs:
     with:
       run-id: ${{ github.event.workflow_run.id }}
       gate-jobs: CI gate
+```
+
+This condition takes only the runs of pull requests. A caller whose checks also run on the default branch
+can take the runs of a push too. Do this only when no workflow in `workflows` publishes or deploys on a
+push:
+
+```yaml
+    if: >-
+      (github.event.workflow_run.event == 'pull_request' ||
+      (github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_branch == github.event.repository.default_branch)) &&
+      github.event.workflow_run.run_attempt == 1 &&
+      github.event.workflow_run.conclusion != 'success'
 ```
 
 | Input | Content |

@@ -9,6 +9,9 @@ name: Rerun transient
 # the tag in a comment (README.md, "Call the reusable workflows"). The caller names the workflows that
 # it covers. Name only checks: a second attempt of a release or a deploy can do a step twice.
 #
+# The condition of the example takes the runs of pull requests. A caller that also takes the runs of a
+# push to its default branch adds them to the condition (README.md, "rerun-transient.yml").
+#
 #   on:
 #     workflow_run: # zizmor: ignore[dangerous-triggers] the job runs no code of the pull request
 #       workflows: [Checks, Pre-commit]
@@ -69,7 +72,7 @@ jobs:
       actions: write # Read the logs of the run, and start its failed jobs again.
       checks: read # Read the annotations of a job that has no log.
       contents: read # Check out the script of this workflow.
-      pull-requests: write # Write the comment on the pull request.
+      pull-requests: write # Write the comment on the pull request. A push gets no comment.
 
     steps:
       - name: Check out the script of this workflow

@@ -11,8 +11,9 @@
 #
 # The script leaves a run as it is when one of these is true:
 #   - It is not the first attempt. So a run gets at most one new attempt, and no state is stored.
-#   - It is no run of a pull request, the pull request is closed or has a newer commit, or the pull
-#     request comes from a fork.
+#   - It is no run of a pull request and no run of a push to the default branch.
+#   - The pull request is closed, has a newer commit or comes from a fork.
+#   - The default branch has a newer commit than the push.
 #   - One failed job shows a fault of the change, or no known cause. A new attempt cannot fix that job.
 #   - GitHub started no job, such as for a spending limit. A new attempt ends in the same way.
 #
@@ -21,7 +22,8 @@
 #
 # With --apply the script asks GitHub to run the failed jobs again and writes one comment on the pull
 # request. The comment names each job and its cause in fixed words. It holds no text of a log, because
-# the code of the pull request writes the log. For the same reason the script only searches the log.
+# the code of the pull request writes the log. For the same reason the script only searches the log. A
+# push has no pull request, so only the summary of the job names its jobs and their causes.
 #
 # --classify prints the cause of one log file and makes no request. The first word is the verdict:
 # `temporary`, `change`, `account` or `unknown`.
@@ -119,12 +121,33 @@ case "$(field .conclusion)" in
   failure | cancelled | timed_out) ;;
   *) leave "the run did not fail." ;;
 esac
-[ "$(field .event)" = pull_request ] || leave "it is no run of a pull request."
-[ "$(field .head_repository.full_name)" = "$repository" ] || leave "the pull request comes from a fork."
-pull=$(field '.pull_requests[0].number // empty')
-[ -n "$pull" ] || leave "the pull request is closed."
-open=$(gh api "repos/$repository/pulls/$pull" --jq '.state + " " + .head.sha')
-[ "$open" = "open $(field .head_sha)" ] || leave "the pull request is closed or has a newer commit."
+pull=""
+branch=""
+case "$(field .event)" in
+  pull_request)
+    [ "$(field .head_repository.full_name)" = "$repository" ] || leave "the pull request comes from a fork."
+    pull=$(field '.pull_requests[0].number // empty')
+    [ -n "$pull" ] || leave "the pull request is closed."
+    ;;
+  push)
+    branch=$(gh api "repos/$repository" --jq .default_branch)
+    [ "$(field .head_branch)" = "$branch" ] || leave "it is a push to another branch than the default branch."
+    ;;
+  *) leave "it is no run of a pull request or of a push." ;;
+esac
+
+# Leave a run that does not belong to the newest commit of its pull request or of the default branch.
+check_newest() {
+  local newest
+  if [ -n "$pull" ]; then
+    newest=$(gh api "repos/$repository/pulls/$pull" --jq '.state + " " + .head.sha')
+    [ "$newest" = "open $(field .head_sha)" ] || leave "the pull request is closed or has a newer commit."
+  else
+    newest=$(gh api "repos/$repository/git/ref/heads/$branch" --jq .object.sha)
+    [ "$newest" = "$(field .head_sha)" ] || leave "the default branch has a newer commit."
+  fi
+}
+check_newest
 
 # A job that was cancelled says nothing about the change, but a newer run cancels a job too. So it needs
 # the evidence of a time limit, as each other job needs evidence.
@@ -189,16 +212,16 @@ if [ "$registry" = true ]; then
     leave "RERUN_TRANSIENT_REGISTRY_WAIT_SECONDS is not a whole number of seconds: $delay"
   echo "Waiting $delay seconds for the container registry."
   sleep "$delay"
-  # The wait can last minutes, and another rerun can start the new attempt in that time. The pull
-  # request can also get a new commit or close. Read both again before the request.
+  # The wait can last minutes, and another rerun can start the new attempt in that time. The branch can
+  # also get a new commit, or the pull request can close. Read both again before the request.
   run=$(gh api "repos/$repository/actions/runs/$run_id")
   [ "$(field .run_attempt)" = 1 ] || leave "the run had its new attempt."
-  open=$(gh api "repos/$repository/pulls/$pull" --jq '.state + " " + .head.sha')
-  [ "$open" = "open $(field .head_sha)" ] || leave "the pull request is closed or has a newer commit."
+  check_newest
 fi
 
 gh api --method POST "repos/$repository/actions/runs/$run_id/rerun-failed-jobs" >/dev/null
 echo "The failed jobs run again." | tee -a "$summary"
+[ -n "$pull" ] || exit 0
 {
   echo "The failed jobs of [this run]($(field .html_url)) run again, one time, because the cause looks temporary:"
   echo

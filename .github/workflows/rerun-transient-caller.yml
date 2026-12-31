@@ -1,9 +1,10 @@
 name: Rerun transient
 
 # Covers the checks of this repository with the reusable workflow rerun-transient.yml of the same
-# commit, as each other repository calls it at a release tag. The workflow Release is not in the list: a
-# second attempt of a release can do a step twice. GitHub starts this workflow from the default branch
-# only, so the first run comes after the merge.
+# commit, as each other repository calls it at a release tag. It takes the runs of pull requests and of
+# pushes to the default branch. The workflow Release is not in the list: a second attempt of a release
+# can do a step twice. GitHub starts this workflow from the default branch only, so the first run comes
+# after the merge.
 on:
   workflow_run: # zizmor: ignore[dangerous-triggers] the job runs no code of the pull request
     workflows:
@@ -22,7 +23,9 @@ jobs:
   rerun:
     name: Rerun transient
     if: >-
-      github.event.workflow_run.event == 'pull_request' &&
+      (github.event.workflow_run.event == 'pull_request' ||
+      (github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_branch == github.event.repository.default_branch)) &&
       github.event.workflow_run.run_attempt == 1 &&
       github.event.workflow_run.conclusion != 'success'
     uses: $/.github/workflows/rerun-transient.yml
