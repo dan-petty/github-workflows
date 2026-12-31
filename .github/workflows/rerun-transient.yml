@@ -64,7 +64,7 @@ jobs:
   rerun:
     name: Rerun transient
     runs-on: ${{ inputs.runs-on || 'ubuntu-26.04' }}
-    timeout-minutes: 5
+    timeout-minutes: 10
     permissions:
       actions: write # Read the logs of the run, and start its failed jobs again.
       checks: read # Read the annotations of a job that has no log.
@@ -85,7 +85,7 @@ jobs:
             /scripts/rerun-transient.sh
 
       - name: Run the failed jobs again when the cause is temporary
-        timeout-minutes: 3
+        timeout-minutes: 8
         env:
           GH_TOKEN: ${{ github.token }}
           REPOSITORY: ${{ github.repository }}

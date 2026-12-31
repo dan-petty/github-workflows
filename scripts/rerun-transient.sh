@@ -47,7 +47,7 @@ temporary_causes() {
 the runner stopped	lost communication with the server|runner has received a shutdown signal|No space left on device
 a schema download failed	failed downloading schema
 Ansible Galaxy did not answer	galaxy\.ansible\.com.*(HTTP Code: |HTTP Error )(429|5[0-9][0-9])|collection tar.*HTTP Error (429|5[0-9][0-9])
-a container registry did not answer	toomanyrequests|failed to (copy|authorize|resolve reference|do request|fetch oauth token)|error from registry|Docker login for .* failed
+a container registry did not answer	toomanyrequests|failed to (copy|authorize|resolve reference|do request|fetch oauth token)|error from registry|Docker login for .* failed|BLOB_UNKNOWN: blob unknown to registry
 a Git download failed	RPC failed|early EOF|fetch-pack: |unable to access 'https://|hit [0-9]+s timeout running '[^']*git
 a time limit ended it	^##\[error\].*timed out after [0-9.]+ minutes|exceeded the maximum execution time
 a package download failed	(npm error|npm ERR!).*(ECONNRESET|ETIMEDOUT|EAI_AGAIN|E?50[0-9])|E: Failed to fetch|Failed to (fetch|download)[: ].*(https?://|CodeQL bundle)
@@ -133,24 +133,43 @@ jobs=$(gh api --paginate "repos/$repository/actions/runs/$run_id/jobs?filter=lat
     | [.id, .name] | @tsv')
 
 rows=()
+registry=false
 while IFS=$'\t' read -r id name; do
   [ -n "$id" ] || continue
   if [ -n "${GATE_JOBS-}" ] && grep -qxF -- "$name" <<<"$GATE_JOBS"; then
     continue
   fi
+  # The pull request can name a job. In a code span with no backtick, no name is a link or a mention.
+  shown=$(tr -d '`|\n' <<<"$name")
   # A job that never started, or whose runner went away, can have no log. Its annotation has the cause.
+  # A log with colors needs --allow-escape-sequences, or gh refuses it. A failed request with HTTP 404
+  # or HTTP 410 means no log or an expired log, so its annotation has the cause. Another message leaves
+  # the run, with the name of the job and the message of gh in code spans.
+  error=$(mktemp)
+  if log=$(gh api --allow-escape-sequences "repos/$repository/actions/jobs/$id/logs" 2>"$error"); then
+    rm -f "$error"
+  else
+    message=$(tr '\n' ' ' <"$error" | tr -d '`|' | sed 's/ *$//')
+    rm -f "$error"
+    case "$message" in
+      *"HTTP 404"* | *"HTTP 410"*) log="" ;;
+      *) leave "the log of job \`$shown\` could not be read: \`$message\`" ;;
+    esac
+  fi
   verdict=$({
-    gh api "repos/$repository/actions/jobs/$id/logs" 2>/dev/null || true
-    echo
+    printf '%s\n' "$log"
     gh api "repos/$repository/check-runs/$id/annotations" --jq \
       '.[] | select(.annotation_level == "failure") | .message | gsub("\n"; " ") | "##[error]" + .' 2>/dev/null || true
   } | classify)
   echo "$name: $verdict"
-  # The pull request can name a job. In a code span with no backtick, no name is a link or a mention.
-  shown=$(tr -d '`|\n' <<<"$name")
   echo "- \`$shown\`: ${verdict#temporary }" >>"$summary"
   case "$verdict" in
-    temporary\ *) rows+=("- \`$shown\`: ${verdict#temporary }.") ;;
+    temporary\ *)
+      rows+=("- \`$shown\`: ${verdict#temporary }.")
+      if [ "$verdict" = "temporary a container registry did not answer" ]; then
+        registry=true
+      fi
+      ;;
     account) leave "GitHub started no job, because of a limit or a payment of the account." ;;
     *) leave "one job failed with no temporary cause." ;;
   esac
@@ -161,6 +180,21 @@ done <<<"$jobs"
 if [ "$apply" = false ]; then
   echo "Would run the failed jobs again."
   exit 0
+fi
+
+# A registry outage lasts some minutes. A run gets one new attempt, so wait before it starts.
+if [ "$registry" = true ]; then
+  delay="${RERUN_TRANSIENT_REGISTRY_WAIT_SECONDS:-300}"
+  [[ "$delay" =~ ^[0-9]+$ ]] ||
+    leave "RERUN_TRANSIENT_REGISTRY_WAIT_SECONDS is not a whole number of seconds: $delay"
+  echo "Waiting $delay seconds for the container registry."
+  sleep "$delay"
+  # The wait can last minutes, and another rerun can start the new attempt in that time. The pull
+  # request can also get a new commit or close. Read both again before the request.
+  run=$(gh api "repos/$repository/actions/runs/$run_id")
+  [ "$(field .run_attempt)" = 1 ] || leave "the run had its new attempt."
+  open=$(gh api "repos/$repository/pulls/$pull" --jq '.state + " " + .head.sha')
+  [ "$open" = "open $(field .head_sha)" ] || leave "the pull request is closed or has a newer commit."
 fi
 
 gh api --method POST "repos/$repository/actions/runs/$run_id/rerun-failed-jobs" >/dev/null

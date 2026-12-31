@@ -4,7 +4,7 @@
 
 Kind: behavior.
 
-- [ ] 1.1 `tests/test-rerun-transient.sh`: the stub `gh` writes the refusal of `gh` on standard error and
+- [x] 1.1 `tests/test-rerun-transient.sh`: the stub `gh` writes the refusal of `gh` on standard error and
       exits 1 when the log file holds a byte `0x1B` and the call has no `--allow-escape-sequences`; the
       stub writes `gh: HTTP 404` on standard error and exits 1 when the job has no log file; a file
       `$GH_STUB/<id>.logerror` makes the stub write its text on standard error and exit 1; add the case
@@ -15,7 +15,7 @@ Kind: behavior.
       of a job with no log keep their annotation, and now prove the rule of `HTTP 404`.
   - Verification: `$ tests/test-rerun-transient.sh` fails on the colored case and on the unreadable case
     before task 1.2, and the other cases stay as they are
-- [ ] 1.2 `scripts/rerun-transient.sh`: pass `--allow-escape-sequences` on the request for the log of each
+- [x] 1.2 `scripts/rerun-transient.sh`: pass `--allow-escape-sequences` on the request for the log of each
       job; keep the exit status and the standard error of that request. A failed request whose standard
       error holds `HTTP 404` or `HTTP 410` keeps the annotation of the job as its cause, as today. A
       failed request with another message prints the name of the job and the message and leaves the run.
@@ -25,7 +25,7 @@ Kind: behavior.
 
 Kind: behavior.
 
-- [ ] 2.1 `tests/test-rerun-transient.sh`: a `--classify` case for `BLOB_UNKNOWN: blob unknown to
+- [x] 2.1 `tests/test-rerun-transient.sh`: a `--classify` case for `BLOB_UNKNOWN: blob unknown to
       registry` with `##[error]Process completed with exit code 1.`; a stub `sleep` on `PATH` that
       appends `sleep <seconds>` to `$GH_STUB/calls`; a stub that counts the reads of the pull request in
       `$GH_STUB/pull-reads` and answers the second read from `$GH_STUB/pull.2` when that file exists;
@@ -38,7 +38,7 @@ Kind: behavior.
       `sleep` and no request that writes; and the check that the case of the schema download records no
       `sleep` in its calls.
   - Verification: `$ tests/test-rerun-transient.sh` fails on each new case before task 2.2
-- [ ] 2.2 `scripts/rerun-transient.sh`: add `BLOB_UNKNOWN: blob unknown to registry` to the cause
+- [x] 2.2 `scripts/rerun-transient.sh`: add `BLOB_UNKNOWN: blob unknown to registry` to the cause
       `a container registry did not answer`; note when a failed job has that cause, wait 300 seconds, or
       the value of `RERUN_TRANSIENT_REGISTRY_WAIT_SECONDS` when it is set, after the loop over the failed
       jobs and before the request to `rerun-failed-jobs`, and only with `--apply`. A value that is not a
@@ -51,7 +51,7 @@ Kind: behavior.
 
 Kind: workflows.
 
-- [ ] 3.1 `.github/workflows/rerun-transient.yml`: set `timeout-minutes: 10` on the job and
+- [x] 3.1 `.github/workflows/rerun-transient.yml`: set `timeout-minutes: 10` on the job and
       `timeout-minutes: 8` on the step `Run the failed jobs again when the cause is temporary`.
   - Verification: `$ actionlint && zizmor --offline .github/ && yamllint --strict .github`
 
@@ -59,7 +59,7 @@ Kind: workflows.
 
 Kind: documents.
 
-- [ ] 4.1 `README.md`, section `### rerun-transient.yml`: name the layer that a registry does not serve as
+- [x] 4.1 `README.md`, section `### rerun-transient.yml`: name the layer that a registry does not serve as
       a temporary cause, and state the wait of 5 minutes after a registry fault, the variable that
       overrides it, that a value of it that is not a number of seconds leaves the run with an error,
       that the script checks the pull request and its head commit again after the wait, and that a job
