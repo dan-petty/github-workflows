@@ -1,0 +1,130 @@
+name: Trivy databases
+
+# Keeps one copy of the Trivy databases in the GitHub Actions cache of a repository, so a scan of a pull
+# request downloads none. It is a reusable workflow. The jobs run scripts/trivy-db.sh of the commit of this
+# workflow (job.workflow_sha), which holds the rule (README.md, "trivy-db.yml").
+#
+# Another repository calls the workflow at the commit <sha> of a release tag of this repository, with
+# the tag in a comment (README.md, "Call the reusable workflows"). A pull request reads only the caches of
+# its own ref and of the default branch, so the caller runs on a schedule. The vulnerability database
+# is valid for 24 hours after its build, so call the workflow two times a day.
+#
+#   on:
+#     schedule:
+#       - cron: "23 1,13 * * *"
+#   permissions: {}
+#   concurrency:
+#     group: ${{ github.workflow }}-${{ github.ref }}
+#     cancel-in-progress: false
+#   jobs:
+#     trivy-db:
+#       uses: dan-petty/github-workflows/.github/workflows/trivy-db.yml@<sha> # vX.Y.Z
+#       permissions:
+#         actions: write
+#         contents: read
+#       with:
+#         java-db: true
+#
+# image.yml reads the copies. A copy that is old or missing never decides a scan: Trivy then downloads
+# the database, and the scan fails when it cannot.
+on:
+  workflow_call:
+    inputs:
+      java-db:
+        description: >-
+          Keep a copy of the Java database too, about 1 GB. Trivy reads it only for an image that holds a
+          Java archive.
+        type: boolean
+        default: false
+      min-hours:
+        description: >-
+          The hours that a copy must stay valid. The job downloads a new copy when the newest one gets
+          old earlier. Set it above the hours between two runs of the caller.
+        type: number
+        default: 13
+      runs-on:
+        description: >-
+          The runner label of the jobs, such as the name of a runner scale set of the caller. Empty
+          selects the GitHub-hosted runner ubuntu-26.04.
+        type: string
+        default: ""
+
+permissions: {}
+
+env:
+  # No tool the jobs run reports usage.
+  DO_NOT_TRACK: "1"
+
+jobs:
+  refresh:
+    name: Refresh ${{ matrix.kind }}
+    runs-on: ${{ inputs.runs-on || 'ubuntu-26.04' }}
+    timeout-minutes: 15
+    permissions:
+      actions: write # Delete the older copies.
+      contents: read # Check out the script of this workflow.
+    strategy:
+      fail-fast: false
+      matrix:
+        kind: ${{ fromJSON(inputs.java-db && '["db", "java-db"]' || '["db"]') }}
+    env:
+      KIND: ${{ matrix.kind }}
+      # The image of the scans of image.yml, pinned by digest.
+      # yamllint disable-line rule:line-length
+      TRIVY_IMAGE: ghcr.io/aquasecurity/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36
+
+    steps:
+      - name: Check out the script of this workflow
+        timeout-minutes: 2
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .workflow-source
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /scripts/trivy-db.sh
+
+      # The step reads the key of the newest copy and downloads no copy. No copy has the key latest, so
+      # the prefix selects the newest one.
+      - name: Find the newest copy
+        id: newest
+        timeout-minutes: 2
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/trivy-daily/${{ matrix.kind }}
+          key: trivy-${{ matrix.kind }}-latest
+          restore-keys: trivy-${{ matrix.kind }}-
+          lookup-only: true
+
+      - name: Read the time at which the copy gets old
+        id: need
+        timeout-minutes: 1
+        env:
+          MATCHED_KEY: ${{ steps.newest.outputs.cache-matched-key }}
+          MIN_HOURS: ${{ inputs.min-hours }}
+        run: .workflow-source/scripts/trivy-db.sh need >>"$GITHUB_OUTPUT"
+
+      - name: Download the database
+        if: ${{ steps.need.outputs.needed == 'true' }}
+        id: download
+        timeout-minutes: 8
+        run: .workflow-source/scripts/trivy-db.sh download >>"$GITHUB_OUTPUT"
+
+      - name: Save the copy
+        if: ${{ steps.need.outputs.needed == 'true' }}
+        timeout-minutes: 5
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/trivy-daily/${{ matrix.kind }}
+          key: ${{ steps.download.outputs.copy }}
+
+      - name: Delete the older copies
+        if: ${{ steps.need.outputs.needed == 'true' }}
+        timeout-minutes: 2
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          REF: ${{ github.ref }}
+        run: .workflow-source/scripts/trivy-db.sh prune

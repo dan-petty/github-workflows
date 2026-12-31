@@ -89,8 +89,11 @@ jobs:
         image:
           - *tools
           - .github/workflows/image.yml
+          - .github/workflows/trivy-db.yml
           - scripts/image-check.sh
+          - scripts/trivy-db.sh
           - tests/test-image-check.sh
+          - tests/test-trivy-db.sh
         private-data:
           - *tools
           - .gitleaks.toml
@@ -465,6 +468,12 @@ jobs:
       - name: Test scripts/image-check.sh
         timeout-minutes: 3
         run: tests/test-image-check.sh
+
+      # The test runs the steps of scripts/trivy-db.sh with a fake docker and a fake gh on PATH
+      # (tests/test-trivy-db.sh).
+      - name: Test scripts/trivy-db.sh
+        timeout-minutes: 2
+        run: tests/test-trivy-db.sh
 
   template:
     name: Repository template

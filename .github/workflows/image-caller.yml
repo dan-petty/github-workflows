@@ -6,6 +6,8 @@ name: Image check
 # tests the workflow. The call builds, smoke tests and scans the two targets of the fixture
 # tests/fixtures/image/. The target alpha is report-only, so the call also runs both exit codes of
 # Trivy. Code scanning gets one analysis for each target, with the category trivy-image-<target>.
+# The job trivy-db calls trivy-db.yml first, so the same run tests that the scan reads the copies of the
+# databases. The copies belong to the ref of the pull request, and no other pull request reads them.
 on:
   pull_request:
     branches:
@@ -13,14 +15,27 @@ on:
     paths:
       - .github/workflows/image.yml
       - .github/workflows/image-caller.yml
+      - .github/workflows/trivy-db.yml
       - scripts/image-check.sh
+      - scripts/trivy-db.sh
       - tests/fixtures/image/**
 
 permissions: {}
 
 jobs:
+  trivy-db:
+    name: Trivy databases
+    uses: $/.github/workflows/trivy-db.yml
+    permissions:
+      actions: write # Delete the older copies.
+      contents: read
+    with:
+      java-db: true
+
   image:
     name: Image
+    needs: trivy-db
+    if: ${{ !cancelled() }}
     uses: $/.github/workflows/image.yml
     permissions:
       contents: read
@@ -34,3 +49,4 @@ jobs:
       smoke-command: docker image inspect "$IMAGE_REF" >/dev/null && echo "smoke $TARGET $IMAGE_REF"
       report-only-targets: |
         alpha
+      java-db: true

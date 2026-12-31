@@ -23,8 +23,10 @@ name: Image
 # targets with docker/bake-action (load, no push). With the containerd image store of the runner, the
 # build runs in the Docker Engine and copies no image as a tar file. The bake file of the caller sets
 # the tag, the cache-from and the no-cache-filter of each target. The workflow adds no cache-to, so a
-# pull request writes no cache. The step Select the Buildx driver and each step after the build run one
-# step of scripts/image-check.sh, which a local run can also run (README.md, "image.yml"). The input of
+# pull request writes no cache. The scan reads the copies of the Trivy databases that trivy-db.yml
+# keeps in the cache of the caller, and downloads a database whose copy is old or missing. The step
+# Select the Buildx driver and each step after the build run one step of scripts/image-check.sh, which
+# a local run can also run (README.md, "image.yml"). The input of
 # each step goes through env, so no value of a caller lands in a shell script.
 #
 # The caller grants contents: read and security-events: write. A called workflow can only lower the
@@ -69,6 +71,12 @@ on:
           in the job log hold the HIGH and CRITICAL findings for both values.
         type: string
         default: HIGH,CRITICAL
+      java-db:
+        description: >-
+          Restore the copy of the Java database that trivy-db.yml keeps, about 1 GB. Set it when an image
+          holds a Java archive: Trivy reads this database for no other image.
+        type: boolean
+        default: false
       runs-on:
         description: >-
           The runner label of the job, such as the name of a runner scale set of the caller. It needs
@@ -179,11 +187,33 @@ jobs:
         timeout-minutes: ${{ inputs.build-timeout-minutes }}
         run: '"$RUNNER_TEMP/image-check.sh" smoke-command'
 
+      # The copies of the databases that trivy-db.yml keeps in the cache of the caller. No copy has the key
+      # latest, so the prefix selects the newest one. A step that finds no copy, or gets no answer, does
+      # not fail: the scan then downloads the database.
+      - name: Restore the vulnerability database
+        continue-on-error: true
+        timeout-minutes: 3
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/trivy-daily/db
+          key: trivy-db-latest
+          restore-keys: trivy-db-
+
+      - name: Restore the Java database
+        if: ${{ inputs.java-db }}
+        continue-on-error: true
+        timeout-minutes: 3
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/trivy-daily/java-db
+          key: trivy-java-db-latest
+          restore-keys: trivy-java-db-
+
       # The step fails only when a scan cannot run. The step Fail on a scan reports the findings after
       # the upload, so a failed gate scan reaches code scanning.
       - name: Scan the images with Trivy
         timeout-minutes: ${{ inputs.scan-timeout-minutes }}
-        run: '"$RUNNER_TEMP/image-check.sh" scan'
+        run: TRIVY_DB_DIR="$HOME/.cache/trivy-daily" "$RUNNER_TEMP/image-check.sh" scan
 
       # Each SARIF file has its own id, trivy-image-<target>/, so code scanning shows one analysis for
       # each target. The step runs after a failed scan, and it skips when no scan wrote a file.
