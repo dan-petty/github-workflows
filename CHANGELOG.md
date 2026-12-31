@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.31.0](https://github.com/dan-petty/github-workflows/compare/v0.30.0...v0.31.0) (2026-12-31)
+
+
+### Features
+
+* **ci:** keep the Trivy databases in the cache of a repository ([#374](https://github.com/dan-petty/github-workflows/issues/374)) ([4834bd7](https://github.com/dan-petty/github-workflows/commit/4834bd71dd0d7ec8bc15523d525ce27c0768d267))
+
 ## [0.30.0](https://github.com/dan-petty/github-workflows/compare/v0.29.0...v0.30.0) (2026-12-30)
 
 
