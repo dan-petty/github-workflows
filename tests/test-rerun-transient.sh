@@ -233,6 +233,13 @@ check "the output names the job and the reason of gh" "true true" \
   "$(output_has 'Validate') $(output_has 'gh: HTTP 500')"
 
 case_start
+edit jobs '.jobs[0].name = "a`b | @team"'
+echo 'gh: HTTP 500' >"$work/stub/11.logerror"
+run_case >/dev/null
+check "a job name cannot leave its code span on a log error" "true false" \
+  "$(grep -qF "the log of job \`ab  @team\` could not be read: \`gh: HTTP 500\`" "$work/stub/summary" && echo true || echo false) $(grep -qF 'a`b' "$work/stub/summary" && echo true || echo false)"
+
+case_start
 rm "$work/stub/11.log"
 echo 'gh: HTTP 410' >"$work/stub/11.logerror"
 echo '[{"annotation_level":"failure","message":"The self-hosted runner lost communication with the server."}]' >"$work/stub/11.annotations"

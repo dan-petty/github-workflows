@@ -139,19 +139,21 @@ while IFS=$'\t' read -r id name; do
   if [ -n "${GATE_JOBS-}" ] && grep -qxF -- "$name" <<<"$GATE_JOBS"; then
     continue
   fi
+  # The pull request can name a job. In a code span with no backtick, no name is a link or a mention.
+  shown=$(tr -d '`|\n' <<<"$name")
   # A job that never started, or whose runner went away, can have no log. Its annotation has the cause.
   # A log with colors needs --allow-escape-sequences, or gh refuses it. A failed request with HTTP 404
   # or HTTP 410 means no log or an expired log, so its annotation has the cause. Another message leaves
-  # the run, with the name of the job and the message of gh.
+  # the run, with the name of the job and the message of gh in code spans.
   error=$(mktemp)
   if log=$(gh api --allow-escape-sequences "repos/$repository/actions/jobs/$id/logs" 2>"$error"); then
     rm -f "$error"
   else
-    message=$(tr '\n' ' ' <"$error")
+    message=$(tr '\n' ' ' <"$error" | tr -d '`|' | sed 's/ *$//')
     rm -f "$error"
     case "$message" in
       *"HTTP 404"* | *"HTTP 410"*) log="" ;;
-      *) leave "$name: $message" ;;
+      *) leave "the log of job \`$shown\` could not be read: \`$message\`" ;;
     esac
   fi
   verdict=$({
@@ -160,8 +162,6 @@ while IFS=$'\t' read -r id name; do
       '.[] | select(.annotation_level == "failure") | .message | gsub("\n"; " ") | "##[error]" + .' 2>/dev/null || true
   } | classify)
   echo "$name: $verdict"
-  # The pull request can name a job. In a code span with no backtick, no name is a link or a mention.
-  shown=$(tr -d '`|\n' <<<"$name")
   echo "- \`$shown\`: ${verdict#temporary }" >>"$summary"
   case "$verdict" in
     temporary\ *)
