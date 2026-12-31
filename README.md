@@ -1300,7 +1300,8 @@ The line `BLOB_UNKNOWN: blob unknown to registry` is a registry cause. After a r
 waits 5 minutes before it starts the new attempt, because an outage can last some minutes.
 `RERUN_TRANSIENT_REGISTRY_WAIT_SECONDS` replaces the wait; a value that is not a whole number of seconds
 prints the name of the variable and its value and leaves the run. After the wait the script reads the
-pull request again and leaves the run when the pull request is closed or has a newer commit. The script
+run and the pull request again. It leaves the run when the run has its new attempt, or when the pull
+request is closed or has a newer commit. The script
 reads a log with colors. A job whose log request fails with another message than `HTTP 404` or
 `HTTP 410` leaves the run as it is, with the name of the job and the reason in the output. For
 `HTTP 404` or `HTTP 410`, the annotation of the job gives the cause.

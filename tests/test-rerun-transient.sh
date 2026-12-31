@@ -100,7 +100,13 @@ case "$path" in
     ;;
   */annotations) file="$GH_STUB/$(basename "${path%/annotations}").annotations"; [ -f "$file" ] || file="$GH_STUB/none" ;;
   */jobs) file="$GH_STUB/jobs" ;;
-  */actions/runs/*) file="$GH_STUB/run" ;;
+  */actions/runs/*)
+    reads=0
+    if [ -f "$GH_STUB/run-reads" ]; then reads=$(wc -l <"$GH_STUB/run-reads"); fi
+    echo "$path" >>"$GH_STUB/run-reads"
+    file="$GH_STUB/run"
+    if [ "$reads" -ge 1 ] && [ -f "$GH_STUB/run.2" ]; then file="$GH_STUB/run.2"; fi
+    ;;
   */pulls/*)
     reads=0
     if [ -f "$GH_STUB/pull-reads" ]; then reads=$(wc -l <"$GH_STUB/pull-reads"); fi
@@ -268,6 +274,14 @@ registry >"$work/stub/11.log"
 echo '{"state":"open","head":{"sha":"def"}}' >"$work/stub/pull.2"
 check "a newer commit during the wait leaves the run" "sleep 300 " "$(run_case)"
 check "the script reads the pull request again after the wait" "2" "$(wc -l <"$work/stub/pull-reads" | tr -d ' ')"
+
+case_start
+registry >"$work/stub/11.log"
+edit run '.run_attempt = 2'
+cp "$work/stub/run" "$work/stub/run.2"
+edit run '.run_attempt = 1'
+check "a new attempt during the wait leaves the run" "sleep 300 " "$(run_case)"
+check "the script reads the run again after the wait" "2" "$(wc -l <"$work/stub/run-reads" | tr -d ' ')"
 
 if [ "$failures" -gt 0 ]; then
   echo "$failures checks failed."

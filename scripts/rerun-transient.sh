@@ -189,7 +189,10 @@ if [ "$registry" = true ]; then
     leave "RERUN_TRANSIENT_REGISTRY_WAIT_SECONDS is not a whole number of seconds: $delay"
   echo "Waiting $delay seconds for the container registry."
   sleep "$delay"
-  # The wait can last minutes, and the pull request can get a new commit or close in that time.
+  # The wait can last minutes, and another rerun can start the new attempt in that time. The pull
+  # request can also get a new commit or close. Read both again before the request.
+  run=$(gh api "repos/$repository/actions/runs/$run_id")
+  [ "$(field .run_attempt)" = 1 ] || leave "the run had its new attempt."
   open=$(gh api "repos/$repository/pulls/$pull" --jq '.state + " " + .head.sha')
   [ "$open" = "open $(field .head_sha)" ] || leave "the pull request is closed or has a newer commit."
 fi
