@@ -1286,7 +1286,7 @@ holds the rule. It uses no model and stores no state: GitHub counts the attempts
 
 | The log of a failed job shows | Result |
 | --- | --- |
-| A download, a registry, a Git server or the network that failed, a server that answered 429 or 5xx, a runner that stopped, or a time limit | The failed jobs run again, and one comment on the pull request names each job and its cause |
+| A download, a registry (also a layer that it does not serve), a Git server or the network that failed, a server that answered 429 or 5xx, a runner that stopped, or a time limit | The failed jobs run again, and one comment on the pull request names each job and its cause |
 | A failed test or policy, also when the log holds the text of a network error | No new attempt |
 | No known cause | No new attempt |
 | GitHub started no job, such as for a spending limit | No new attempt |
@@ -1295,6 +1295,15 @@ One failed job with no temporary cause is enough for no new attempt, because the
 a new commit, which runs each check again. The job also leaves a run that is not the first attempt, a run
 that is not of a pull request, a pull request of a fork, and a pull request that is closed or has a newer
 commit. It never changes the code, a check or the pull request, and it never merges.
+
+The line `BLOB_UNKNOWN: blob unknown to registry` is a registry cause. After a registry cause the script
+waits 5 minutes before it starts the new attempt, because an outage can last some minutes.
+`RERUN_TRANSIENT_REGISTRY_WAIT_SECONDS` replaces the wait; a value that is not a whole number of seconds
+prints the name of the variable and its value and leaves the run. After the wait the script reads the
+pull request again and leaves the run when the pull request is closed or has a newer commit. The script
+reads a log with colors. A job whose log request fails with another message than `HTTP 404` or
+`HTTP 410` leaves the run as it is, with the name of the job and the reason in the output. For
+`HTTP 404` or `HTTP 410`, the annotation of the job gives the cause.
 
 Name only checks in `workflows`. A second attempt of a release or a deploy can do a step twice.
 
