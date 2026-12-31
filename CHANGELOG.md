@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.31.1](https://github.com/dan-petty/github-workflows/compare/v0.31.0...v0.31.1) (2026-12-31)
+
+
+### Bug Fixes
+
+* read a log with colors and wait for a registry ([#378](https://github.com/dan-petty/github-workflows/issues/378)) ([4986ca2](https://github.com/dan-petty/github-workflows/commit/4986ca261f1c05fe2db360328b667fb1a266b714))
+
 ## [0.31.0](https://github.com/dan-petty/github-workflows/compare/v0.30.0...v0.31.0) (2026-12-31)
 
 
