@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.32.0](https://github.com/dan-petty/github-workflows/compare/v0.31.1...v0.32.0) (2026-12-31)
+
+
+### Features
+
+* **rerun:** start failed jobs of a push to the default branch ([#381](https://github.com/dan-petty/github-workflows/issues/381)) ([d16dd4e](https://github.com/dan-petty/github-workflows/commit/d16dd4ec40709d768b68562eeafa941f11280d18))
+
 ## [0.31.1](https://github.com/dan-petty/github-workflows/compare/v0.31.0...v0.31.1) (2026-12-31)
 
 
