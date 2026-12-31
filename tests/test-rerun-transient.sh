@@ -114,6 +114,13 @@ case "$path" in
     file="$GH_STUB/pull"
     if [ "$reads" -ge 1 ] && [ -f "$GH_STUB/pull.2" ]; then file="$GH_STUB/pull.2"; fi
     ;;
+  repos/owner/example) file="$GH_STUB/repository" ;;
+  */git/ref/heads/main)
+    file="$GH_STUB/branch"
+    # The second read, after the wait, gets its own answer when a case gives one.
+    if [ -f "$GH_STUB/branch-read" ] && [ -f "$GH_STUB/branch.2" ]; then file="$GH_STUB/branch.2"; fi
+    : >"$GH_STUB/branch-read"
+    ;;
   *) echo "the stub has no answer for $path" >&2; exit 1 ;;
 esac
 if [ -n "$jq" ]; then jq -r "$jq" "$file"; else cat "$file"; fi
@@ -174,9 +181,51 @@ case_start
 edit run '.conclusion = "success"'
 check "a run that passed" "" "$(run_case)"
 
+# A push to the default branch: the same run with no pull request.
+push_start() {
+  case_start
+  edit run '.event = "push" | .head_branch = "main" | .pull_requests = []'
+  echo '{"default_branch":"main"}' >"$work/stub/repository"
+  echo '{"object":{"sha":"abc"}}' >"$work/stub/branch"
+}
+new_attempt="write repos/owner/example/actions/runs/1/rerun-failed-jobs "
+
+push_start
+check "a push to the default branch: one new attempt and no comment" "$new_attempt" "$(run_case)"
+check "the summary names the job and the cause of a push" "true" \
+  "$(if grep -qF -- "- \`Validate\`: a schema download failed" "$work/stub/summary"; then echo true; else echo false; fi)"
+
+push_start
+check "--dry-run of a push writes nothing" "" "$(run_case --dry-run)"
+
+push_start
+edit run '.head_branch = "topic"'
+check "a push to another branch" "" "$(run_case)"
+
+push_start
+edit branch '.object.sha = "def"'
+check "a push with a newer commit on the default branch" "" "$(run_case)"
+
+push_start
+edit run '.run_attempt = 2'
+check "a second attempt of a push gets no third" "" "$(run_case)"
+
+push_start
+log "FAILED tests/test_a.py::test_a - AssertionError" "$exit_one" >"$work/stub/11.log"
+check "a push with a fault of the change" "" "$(run_case)"
+
+push_start
+registry >"$work/stub/11.log"
+check "a registry fault of a push waits before the new attempt" "sleep 300 $new_attempt" "$(run_case)"
+
+push_start
+registry >"$work/stub/11.log"
+echo '{"object":{"sha":"def"}}' >"$work/stub/branch.2"
+check "a newer commit on the default branch during the wait leaves the run" "sleep 300 " "$(run_case)"
+
 case_start
-edit run '.event = "push"'
-check "a run of a push" "" "$(run_case)"
+edit run '.event = "schedule"'
+check "a run of a schedule" "" "$(run_case)"
 
 case_start
 edit run '.head_repository.full_name = "other/example"'
