@@ -1,0 +1,20 @@
+flowchart LR
+    bot["Renovate"]
+    runner["Your caller workflows"]
+
+    subgraph shared["github-workflows"]
+        template["Copier template"]
+        code["lint.yml"]
+        tests["k8s-validate.yml"]
+        container["image.yml"]
+        flag["release.yml"]
+        website["pages.yml"]
+    end
+
+    template -->|writes| runner
+    bot -.->|next release| runner
+    runner -->|pinned commit| code
+    runner --> tests
+    runner --> container
+    runner --> flag
+    runner --> website

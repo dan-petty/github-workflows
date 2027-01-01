@@ -17,6 +17,16 @@ ready.
 Built by [Daniel Petty](https://danielpetty.com), who takes on consulting work in Kubernetes, CI/CD
 and DevSecOps.
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/parts-dark.png">
+  <img src="docs/assets/parts-light.png" width="1200" height="630" alt="The Copier template writes the caller workflows of your repository, and each caller starts a shared workflow at a pinned commit">
+</picture>
+
+_Figure 1. How the parts work together. The Copier template writes the common caller workflows of
+your repository, and you add others. Each caller starts a shared workflow at a pinned commit. The
+picture shows some of them, and the table below has them all. The dotted line is a step beside that
+flow: Renovate proposes the next release._
+
 ## Workflows
 
 | Workflow | What it does |
@@ -61,6 +71,7 @@ inputs and the permissions that it needs.
 | Path | Content |
 | --- | --- |
 | `.github/workflows/` | The reusable workflows ("Workflows"), CI (`ci.yml`), and the callers of this repository: the image check (`image-caller.yml`), the label sync (`labels-caller.yml`), the documentation site (`pages-caller.yml`), the title check (`pr-title-caller.yml`), the releases (`release-caller.yml`) and the new attempt after a temporary failure (`rerun-transient-caller.yml`). |
+| `docs/assets/` | The picture of this page. `parts.mmd` is its text ([how to draw it again](https://github.com/dan-petty/devops-cli/blob/main/docs/DESIGN.md#make-a-picture)). |
 | `scripts/` | The scripts that the reusable workflows `advisories.yml` (`publish-advisories.sh`), `image.yml` (`image-check.sh`), `k8s-validate.yml` (`k8s-validate.sh` and `run-checks.sh`), `opentofu.yml` (`opentofu-check.sh`), `private-data.yml` (`private-data-scan.sh`), `rerun-transient.yml` (`rerun-transient.sh`) and `trivy-db.yml` (`trivy-db.sh`) run. |
 | `.kube-linter.yaml` | The shared kube-linter config of `k8s-validate.yml`. |
 | `.gitleaks.toml` | The shared rules of the private-data guard ("Private-data guard"). |
