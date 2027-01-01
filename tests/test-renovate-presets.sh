@@ -351,8 +351,9 @@ fi
 # branch takes the schedule of its first update, so a schedule holds for an image only when the same
 # rule gives the image its group. So for a stack image, in a devcontainer.json and in a Dockerfile,
 # the last rule that sets a group and the last rule that sets a schedule are one rule, and no other
-# package can join the group: each name that the rule matches is a stack image of devtools. The image
-# of the CI jobs, devtools itself, gets no schedule from this preset.
+# package can join the group: each name that the rule matches is a stack image of devtools. The rule
+# has no other condition and does not turn the updates off. The image of the CI jobs, devtools itself,
+# gets no schedule from this preset.
 # shellcheck disable=SC2016  # jq variables, not shell variables
 cases=$((cases + 1))
 if jq -e '
@@ -374,7 +375,8 @@ if jq -e '
       last_rule(.[0]; .[1]; "schedule") as $weekly
       | $weekly != null
         and $weekly == last_rule(.[0]; .[1]; "groupName")
-        and all($rules[$weekly].matchPackageNames[]; startswith("ghcr.io/dan-petty/devtools/")))
+        and all($rules[$weekly].matchPackageNames[]; startswith("ghcr.io/dan-petty/devtools/"))
+        and ($rules[$weekly] | .enabled != false and (keys | map(select(startswith("match"))) == ["matchPackageNames"])))
   and last_rule("github-actions"; "ghcr.io/dan-petty/devtools"; "schedule") == null
 ' "$root/renovate/base.json" >/dev/null; then
   echo "ok   renovate/base.json: the stack images of devtools wait for their schedule on a branch of their own"
