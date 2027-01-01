@@ -85,6 +85,14 @@ branch that starts with one of them. A repository that updates the `renovate` np
 the same rule in its own `renovate.json`. The rule of the vulnerability alerts keeps its limit of 4
 concurrent pull requests.
 
+The stack images of dan-petty/devtools (`ghcr.io/dan-petty/devtools/base`, `/python`, `/fullstack`,
+`/rust` and `/java`) are the images of the dev containers, and devtools makes 2 to 10 releases a day.
+Their updates run on the schedule `* 0-3 * * 1` (Monday before 04:00 UTC), in a group of their own.
+The Renovate CronJob runs every 2 hours, so a repository gets at most 2 of these pull requests in a
+week. With the full Monday, it gets one for each release of that day. The rule does not match
+`ghcr.io/dan-petty/devtools`, the image of the CI jobs. To get a fix before Monday, select the update
+in the Dependency Dashboard.
+
 `base.json` groups multi-manager tools (`uv`, `ruff`, `rumdl`, `actionlint`) after the ecosystem
 groups so that every pin of one release moves in one pull request.
 

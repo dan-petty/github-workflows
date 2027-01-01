@@ -347,6 +347,44 @@ else
   failures=$((failures + 1))
 fi
 
+# devtools makes several releases a day, and each dev container pins one of its stack images. A group
+# branch takes the schedule of its first update, so a schedule holds for an image only when the same
+# rule gives the image its group. So for a stack image, in a devcontainer.json and in a Dockerfile,
+# the last rule that sets a group and the last rule that sets a schedule are one rule, and no other
+# package can join the group: each name that the rule matches is a stack image of devtools. The rule
+# has no other condition and does not turn the updates off. The image of the CI jobs, devtools itself,
+# gets no schedule from this preset.
+# shellcheck disable=SC2016  # jq variables, not shell variables
+cases=$((cases + 1))
+if jq -e '
+  def names($name): any(.matchPackageNames[]?;
+    if startswith("/") then . as $p | $name | test($p[1:-1])
+    elif . == "*" then true
+    elif endswith("/*") then . as $p | $name | startswith($p[:-1]) and (ltrimstr($p[:-1]) | contains("/") | not)
+    else . == $name end) or .matchPackageNames == null;
+  .packageRules as $rules
+  | def last_rule($manager; $name; $key):
+      [range(0; $rules | length) as $i | $rules[$i]
+        | select(.[$key] != null)
+        | select((.matchManagers // [$manager]) | index($manager) != null)
+        | select((.matchDatasources // ["docker"]) | index("docker") != null)
+        | select((.matchDepTypes // ["image"]) | index("image") != null)
+        | select(names($name)) | $i] | max;
+  all(("devcontainer", "dockerfile") as $manager
+      | ("base", "fullstack", "rust") as $stack | [$manager, "ghcr.io/dan-petty/devtools/\($stack)"];
+      last_rule(.[0]; .[1]; "schedule") as $weekly
+      | $weekly != null
+        and $weekly == last_rule(.[0]; .[1]; "groupName")
+        and all($rules[$weekly].matchPackageNames[]; startswith("ghcr.io/dan-petty/devtools/"))
+        and ($rules[$weekly] | .enabled != false and (keys | map(select(startswith("match"))) == ["matchPackageNames"])))
+  and last_rule("github-actions"; "ghcr.io/dan-petty/devtools"; "schedule") == null
+' "$root/renovate/base.json" >/dev/null; then
+  echo "ok   renovate/base.json: the stack images of devtools wait for their schedule on a branch of their own"
+else
+  echo "FAIL renovate/base.json: a stack image of devtools has no schedule or shares its branch"
+  failures=$((failures + 1))
+fi
+
 # The terraform manager reads the versions of hashicorp/terraform for required_version, but the
 # repositories run OpenTofu (#373). So a rule of base.json turns off the terraform manager for the
 # dependency type required_version, in each file, with no other condition. The root
