@@ -19,4 +19,4 @@ Kind: documents. Changes: `docs/assets/`, `README.md` and `.github/workflows/pag
 ## Workflow follow-up
 
 - Pending an agent: after the merge, open the home page of the site in the light and the dark theme. The check passes when each theme shows its own picture.
-- Pending a person: upload `docs/assets/parts-light.png` as the social preview of the repository.
+- Pending a person: upload `docs/assets/parts-light.png` as the social preview of the repository, because no command can do it.

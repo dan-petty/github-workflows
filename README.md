@@ -19,13 +19,14 @@ and DevSecOps.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/parts-dark.png">
-  <img src="docs/assets/parts-light.png" width="1200" height="630" alt="The Copier template writes the caller workflows of your repository, and each caller starts a shared workflow at a pinned commit">
+  <img src="docs/assets/parts-light.png" width="1200" height="630" alt="The Copier template writes the common caller workflows of your repository, and each caller starts a shared workflow at a pinned commit">
 </picture>
 
 _Figure 1. How the parts work together. The Copier template writes the common caller workflows of
-your repository, and you add others. Each caller starts a shared workflow at a pinned commit. The
-picture shows some of them, and the table below has them all. The dotted line is a step beside that
-flow: Renovate proposes the next release._
+your repository. Of the workflows in the picture, it can write the callers of `release.yml` and
+`pages.yml`, and you add the others. Each caller starts a shared workflow at a pinned commit, and the
+table below has all of them. The dotted line is a step beside that flow: Renovate proposes the next
+release._
 
 ## Workflows
 

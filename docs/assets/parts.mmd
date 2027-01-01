@@ -12,8 +12,8 @@ flowchart LR
     end
 
     template -->|writes| runner
-    bot -.->|next release| runner
-    runner -->|pinned commit| code
+    bot -.->|proposes a release| runner
+    runner -->|starts| code
     runner --> tests
     runner --> container
     runner --> flag
