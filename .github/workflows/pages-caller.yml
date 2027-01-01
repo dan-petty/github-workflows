@@ -8,6 +8,7 @@ on:
       - main
     paths:
       - "README.md"
+      - "docs/assets/**"
       - "CHANGELOG.md"
       - "templates/README.md"
       - "renovate/README.md"
