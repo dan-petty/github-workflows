@@ -151,6 +151,13 @@
       "schedule": ["* * * * 1"]
     },
     {
+      "description": "The stack images of dan-petty/devtools, such as devtools/rust, are the images of the dev containers. devtools makes several releases a day, so an update waits for the start of Monday: the full day gives one pull request for each release of that Monday. The group gives these images a branch of their own, so no other image decides the schedule. The pattern does not match devtools itself, the image of the CI jobs.",
+      "matchPackageNames": ["ghcr.io/dan-petty/devtools/*"],
+      "groupName": "devtools stack images",
+      "separateMinorPatch": false,
+      "schedule": ["* 0-3 * * 1"]
+    },
+    {
       "description": "SearXNG tags carry a date and commit hash; match the date prefix and ignore the commit hash.",
       "matchPackageNames": ["searxng/searxng", "docker.io/searxng/searxng"],
       "versioning": "regex:^(?<major>\\d+)\\.(?<minor>\\d+)\\.(?<patch>\\d+)-[0-9a-f]+$"
